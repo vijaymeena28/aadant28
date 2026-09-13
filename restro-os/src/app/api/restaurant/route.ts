@@ -1,0 +1,142 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+
+// GET — Apne restaurant ki info lo
+export async function GET() {
+  try {
+    const session = await getSession();
+    if (!session.userId) {
+      return NextResponse.json(
+        { success: false, error: "Not logged in" },
+        { status: 401 }
+      );
+    }
+
+    // User ke saare restaurants nikaalo
+    const restaurantUsers = await db.restaurantUser.findMany({
+      where: { userId: session.userId, isActive: true },
+      include: {
+        restaurant: {
+          include: {
+            outlets: true,
+          },
+        },
+      },
+    });
+
+    const restaurants = restaurantUsers.map((ru) => ({
+      ...ru.restaurant,
+      role: ru.role,
+    }));
+
+    return NextResponse.json({ success: true, data: restaurants });
+  } catch (error) {
+    console.error("Get restaurant error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
+
+// POST — Naya restaurant banao
+export async function POST(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session.userId) {
+      return NextResponse.json(
+        { success: false, error: "Not logged in" },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const { name, description, address, city, phone, email, gstNumber, googleReviewUrl } = body;
+
+    if (!name || name.trim().length < 2) {
+      return NextResponse.json(
+        { success: false, error: "Restaurant ka naam daalo (minimum 2 characters)" },
+        { status: 400 }
+      );
+    }
+
+    // Slug banao — URL mein use hoga
+    const baseSlug = name
+      .toLowerCase()
+      .trim()
+      .replace(/[^\w\s-]/g, "")
+      .replace(/[\s_]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    // Check if slug already exists — unique hona chahiye
+    let slug = baseSlug;
+    let counter = 1;
+    while (await db.restaurant.findUnique({ where: { slug } })) {
+      slug = `${baseSlug}-${counter}`;
+      counter++;
+    }
+
+    // Transaction — restaurant + owner link + default outlet sab ek saath
+    const result = await db.$transaction(async (tx) => {
+      // Restaurant banao
+      const restaurant = await tx.restaurant.create({
+        data: {
+          name: name.trim(),
+          slug,
+          description: description?.trim() || null,
+          address: address?.trim() || null,
+          city: city?.trim() || null,
+          phone: phone?.trim() || null,
+          email: email?.trim() || null,
+          gstNumber: gstNumber?.trim() || null,
+          googleReviewUrl: googleReviewUrl?.trim() || null,
+          taxPercent: 5, // Default 5% GST
+        },
+      });
+
+      // Owner ko restaurant se link karo
+      await tx.restaurantUser.create({
+        data: {
+          userId: session.userId,
+          restaurantId: restaurant.id,
+          role: "OWNER",
+        },
+      });
+
+      // Default outlet banao
+      const outlet = await tx.outlet.create({
+        data: {
+          restaurantId: restaurant.id,
+          name: "Main Branch",
+          address: address?.trim() || null,
+          city: city?.trim() || null,
+          phone: phone?.trim() || null,
+        },
+      });
+
+      return { restaurant, outlet };
+    });
+
+    // Session update — ab restaurant linked hai
+    session.restaurantId = result.restaurant.id;
+    session.restaurantName = result.restaurant.name;
+    session.role = "OWNER";
+    await session.save();
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        restaurant: result.restaurant,
+        outlet: result.outlet,
+      },
+    });
+  } catch (error) {
+    console.error("Create restaurant error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
