@@ -1,0 +1,200 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+
+// POST — Naya menu item banao
+export async function POST(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session.userId || !session.restaurantId) {
+      return NextResponse.json(
+        { success: false, error: "Not logged in" },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const {
+      categoryId,
+      name,
+      description,
+      basePrice,
+      foodType,
+      isBestseller,
+      variants,
+      addons,
+    } = body;
+
+    if (!categoryId || !name || basePrice === undefined) {
+      return NextResponse.json(
+        { success: false, error: "Category, name aur price zaroori hai" },
+        { status: 400 }
+      );
+    }
+
+    // Verify category belongs to this restaurant
+    const category = await db.menuCategory.findFirst({
+      where: { id: categoryId },
+      include: { outlet: true },
+    });
+
+    if (!category || category.outlet.restaurantId !== session.restaurantId) {
+      return NextResponse.json(
+        { success: false, error: "Invalid category" },
+        { status: 403 }
+      );
+    }
+
+    const count = await db.menuItem.count({
+      where: { categoryId },
+    });
+
+    // Item + variants + addons sab ek saath banao
+    const item = await db.menuItem.create({
+      data: {
+        categoryId,
+        outletId: category.outletId,
+        name: name.trim(),
+        description: description?.trim() || null,
+        basePrice: parseFloat(basePrice),
+        foodType: foodType || "VEG",
+        isBestseller: isBestseller || false,
+        sortOrder: count + 1,
+        variants: variants?.length
+          ? {
+              create: variants.map((v: any, i: number) => ({
+                name: v.name.trim(),
+                price: parseFloat(v.price),
+                sortOrder: i + 1,
+              })),
+            }
+          : undefined,
+        addons: addons?.length
+          ? {
+              create: addons.map((a: any, i: number) => ({
+                name: a.name.trim(),
+                price: parseFloat(a.price),
+                sortOrder: i + 1,
+              })),
+            }
+          : undefined,
+      },
+      include: {
+        variants: true,
+        addons: true,
+      },
+    });
+
+    return NextResponse.json({ success: true, data: item });
+  } catch (error) {
+    console.error("Create item error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
+
+// PATCH — Item update karo (availability, bestseller, etc.)
+export async function PATCH(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session.userId || !session.restaurantId) {
+      return NextResponse.json(
+        { success: false, error: "Not logged in" },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const { itemId, ...updates } = body;
+
+    if (!itemId) {
+      return NextResponse.json(
+        { success: false, error: "Item ID required" },
+        { status: 400 }
+      );
+    }
+
+    // Verify item belongs to restaurant
+    const item = await db.menuItem.findFirst({
+      where: { id: itemId },
+      include: { category: { include: { outlet: true } } },
+    });
+
+    if (!item || item.category.outlet.restaurantId !== session.restaurantId) {
+      return NextResponse.json(
+        { success: false, error: "Item not found" },
+        { status: 404 }
+      );
+    }
+
+    // Allowed fields only
+    const allowedUpdates: any = {};
+    if (updates.isAvailable !== undefined) allowedUpdates.isAvailable = updates.isAvailable;
+    if (updates.isBestseller !== undefined) allowedUpdates.isBestseller = updates.isBestseller;
+    if (updates.name) allowedUpdates.name = updates.name.trim();
+    if (updates.description !== undefined) allowedUpdates.description = updates.description?.trim() || null;
+    if (updates.basePrice !== undefined) allowedUpdates.basePrice = parseFloat(updates.basePrice);
+    if (updates.foodType) allowedUpdates.foodType = updates.foodType;
+
+    const updated = await db.menuItem.update({
+      where: { id: itemId },
+      data: allowedUpdates,
+      include: { variants: true, addons: true },
+    });
+
+    return NextResponse.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Update item error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE — Item delete karo
+export async function DELETE(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session.userId || !session.restaurantId) {
+      return NextResponse.json(
+        { success: false, error: "Not logged in" },
+        { status: 401 }
+      );
+    }
+
+    const { searchParams } = new URL(request.url);
+    const itemId = searchParams.get("itemId");
+
+    if (!itemId) {
+      return NextResponse.json(
+        { success: false, error: "Item ID required" },
+        { status: 400 }
+      );
+    }
+
+    const item = await db.menuItem.findFirst({
+      where: { id: itemId },
+      include: { category: { include: { outlet: true } } },
+    });
+
+    if (!item || item.category.outlet.restaurantId !== session.restaurantId) {
+      return NextResponse.json(
+        { success: false, error: "Item not found" },
+        { status: 404 }
+      );
+    }
+
+    await db.menuItem.delete({ where: { id: itemId } });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Delete item error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
