@@ -1,0 +1,152 @@
+"use client";
+
+import { useState, useEffect } from "react";
+
+interface KOTItem {
+  name: string;
+  variant: string | null;
+  qty: number;
+  addons: string[];
+  instruction: string | null;
+}
+
+interface KOT {
+  id: string;
+  kotNumber: number;
+  tableLabel: string;
+  status: string;
+  items: KOTItem[];
+  instructions: string | null;
+  createdAt: string;
+}
+
+export default function KOTPage() {
+  const [orders, setOrders] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchOrders = async () => {
+    try {
+      const res = await fetch("/api/orders?today=true");
+      const data = await res.json();
+      if (data.success) {
+        // Sirf active orders dikhao (NEW, ACCEPTED, PREPARING)
+        const active = data.data.filter((o: any) =>
+          ["NEW", "ACCEPTED", "PREPARING"].includes(o.status)
+        );
+        setOrders(active);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchOrders();
+    const interval = setInterval(fetchOrders, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const updateStatus = async (orderId: string, status: string) => {
+    await fetch("/api/orders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId, status }),
+    });
+    fetchOrders();
+  };
+
+  const timeAgo = (date: string) => {
+    const diff = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
+    if (diff < 60) return "Just now";
+    if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
+    return `${Math.floor(diff / 3600)} hr ago`;
+  };
+
+  if (loading) return <p className="text-gray-500 py-20 text-center">Loading KOT...</p>;
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">🍳 Kitchen Orders (KOT)</h1>
+          <p className="text-gray-500 text-sm">{orders.length} active orders • Auto-refreshes</p>
+        </div>
+      </div>
+
+      {orders.length === 0 ? (
+        <div className="bg-white rounded-xl border p-10 text-center">
+          <p className="text-4xl mb-3">👨‍🍳</p>
+          <p className="text-gray-500">No active orders for kitchen</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {orders.map((order) => (
+            <div key={order.id} className={`rounded-xl border-2 p-4 ${
+              order.status === "NEW" ? "bg-blue-50 border-blue-300 animate-pulse" :
+              order.status === "ACCEPTED" ? "bg-purple-50 border-purple-300" :
+              "bg-yellow-50 border-yellow-300"
+            }`}>
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <span className="font-bold text-xl">KOT #{order.orderNumber}</span>
+                  <span className="ml-2 text-sm bg-white px-2 py-0.5 rounded font-medium">
+                    🪑 {order.tableLabel}
+                  </span>
+                </div>
+                <span className="text-xs text-gray-500">{timeAgo(order.createdAt)}</span>
+              </div>
+
+              {/* Items — BIG for kitchen */}
+              <div className="bg-white rounded-lg p-3 mb-3">
+                {order.items.map((item: any, i: number) => (
+                  <div key={i} className="mb-2 last:mb-0 pb-2 last:pb-0 border-b last:border-0">
+                    <p className="font-bold text-base">
+                      {item.quantity} × {item.name}
+                      {item.variant && <span className="font-normal text-gray-500"> ({item.variant})</span>}
+                    </p>
+                    {item.addons.length > 0 && (
+                      <p className="text-sm text-blue-600 ml-4">+ {item.addons.join(", ")}</p>
+                    )}
+                    {item.instruction && (
+                      <p className="text-sm text-red-500 font-medium ml-4">⚠️ {item.instruction}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {order.specialInstruction && (
+                <p className="text-sm text-red-600 font-medium mb-3">
+                  📝 {order.specialInstruction}
+                </p>
+              )}
+
+              {/* Actions */}
+              <div className="flex gap-2">
+                {order.status === "NEW" && (
+                  <button onClick={() => updateStatus(order.id, "ACCEPTED")}
+                    className="flex-1 py-2.5 bg-purple-500 hover:bg-purple-600 text-white font-bold rounded-lg transition">
+                    ✅ Accept
+                  </button>
+                )}
+                {order.status === "ACCEPTED" && (
+                  <button onClick={() => updateStatus(order.id, "PREPARING")}
+                    className="flex-1 py-2.5 bg-yellow-500 hover:bg-yellow-600 text-white font-bold rounded-lg transition">
+                    🍳 Start Cooking
+                  </button>
+                )}
+                {order.status === "PREPARING" && (
+                  <button onClick={() => updateStatus(order.id, "READY")}
+                    className="flex-1 py-2.5 bg-green-500 hover:bg-green-600 text-white font-bold rounded-lg transition">
+                    🎉 Ready!
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

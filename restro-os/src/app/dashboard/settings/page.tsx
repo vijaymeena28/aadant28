@@ -1,0 +1,187 @@
+"use client";
+
+import { useState, useEffect } from "react";
+
+export default function SettingsPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [form, setForm] = useState({
+    name: "",
+    description: "",
+    address: "",
+    city: "",
+    phone: "",
+    email: "",
+    gstNumber: "",
+    googleReviewUrl: "",
+    taxPercent: "",
+    collectCustomerName: true,
+    collectCustomerPhone: true,
+  });
+
+  useEffect(() => {
+    const fetchRestaurant = async () => {
+      try {
+        const res = await fetch("/api/restaurant");
+        const data = await res.json();
+        if (data.success && data.data.length > 0) {
+          const r = data.data[0];
+          setForm({
+            name: r.name || "",
+            description: r.description || "",
+            address: r.address || "",
+            city: r.city || "",
+            phone: r.phone || "",
+            email: r.email || "",
+            gstNumber: r.gstNumber || "",
+            googleReviewUrl: r.googleReviewUrl || "",
+            taxPercent: r.taxPercent || "0",
+            collectCustomerName: r.collectCustomerName ?? true,
+            collectCustomerPhone: r.collectCustomerPhone ?? true,
+          });
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchRestaurant();
+  }, []);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { name, value, type } = e.target;
+    if (type === "checkbox") {
+      setForm({ ...form, [name]: (e.target as HTMLInputElement).checked });
+    } else {
+      setForm({ ...form, [name]: value });
+    }
+    setMessage("");
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/restaurant", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMessage("✅ Settings saved successfully!");
+      } else {
+        setMessage("❌ " + (data.error || "Failed to save"));
+      }
+    } catch {
+      setMessage("❌ Something went wrong");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <p className="text-gray-500 py-20 text-center">Loading settings...</p>;
+
+  return (
+    <div className="max-w-2xl">
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">Settings</h1>
+      <p className="text-gray-500 mb-6">Manage your restaurant details</p>
+
+      {message && (
+        <div className={`mb-4 p-3 rounded-lg text-sm ${message.startsWith("✅") ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
+          {message}
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+        <h2 className="font-semibold text-gray-900">Basic Info</h2>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Restaurant Name</label>
+          <input type="text" name="name" value={form.name} onChange={handleChange}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+          <textarea name="description" value={form.description} onChange={handleChange} rows={3}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 resize-none" />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+          <input type="email" name="email" value={form.email} onChange={handleChange}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+        <h2 className="font-semibold text-gray-900">Location & Contact</h2>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
+          <input type="text" name="address" value={form.address} onChange={handleChange}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
+            <input type="text" name="city" value={form.city} onChange={handleChange}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+            <input type="tel" name="phone" value={form.phone} onChange={handleChange}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+        <h2 className="font-semibold text-gray-900">Tax & Billing</h2>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">GST Number</label>
+            <input type="text" name="gstNumber" value={form.gstNumber} onChange={handleChange}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tax % (GST)</label>
+            <input type="number" name="taxPercent" value={form.taxPercent} onChange={handleChange}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+        <h2 className="font-semibold text-gray-900">Google Review</h2>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Google Review URL</label>
+          <input type="url" name="googleReviewUrl" value={form.googleReviewUrl} onChange={handleChange}
+            placeholder="https://g.page/your-restaurant/review"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+        <h2 className="font-semibold text-gray-900">Customer Data Collection</h2>
+        <label className="flex items-center gap-3 cursor-pointer">
+          <input type="checkbox" name="collectCustomerName" checked={form.collectCustomerName} onChange={handleChange} className="accent-orange-500 w-4 h-4" />
+          <span className="text-sm">Ask customer for name</span>
+        </label>
+        <label className="flex items-center gap-3 cursor-pointer">
+          <input type="checkbox" name="collectCustomerPhone" checked={form.collectCustomerPhone} onChange={handleChange} className="accent-orange-500 w-4 h-4" />
+          <span className="text-sm">Ask customer for phone number</span>
+        </label>
+      </div>
+
+      <button onClick={handleSave} disabled={saving}
+        className="w-full py-3 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white font-semibold rounded-xl transition">
+        {saving ? "Saving..." : "💾 Save Settings"}
+      </button>
+    </div>
+  );
+}

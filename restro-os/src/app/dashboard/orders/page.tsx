@@ -1,0 +1,211 @@
+"use client";
+
+import { useState, useEffect } from "react";
+
+interface OrderItem {
+  name: string;
+  variant: string | null;
+  quantity: number;
+  price: number;
+  instruction: string | null;
+  addons: string[];
+}
+
+interface Order {
+  id: string;
+  orderNumber: number;
+  status: string;
+  tableLabel: string;
+  customerName: string | null;
+  total: number;
+  createdAt: string;
+  specialInstruction: string | null;
+  items: OrderItem[];
+}
+
+const STATUS_FLOW = ["NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED"];
+
+const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; next: string | null; nextLabel: string }> = {
+  NEW: { label: "🆕 New", color: "text-blue-700", bg: "bg-blue-50 border-blue-200", next: "ACCEPTED", nextLabel: "✅ Accept Order" },
+  ACCEPTED: { label: "✅ Accepted", color: "text-purple-700", bg: "bg-purple-50 border-purple-200", next: "PREPARING", nextLabel: "🍳 Start Preparing" },
+  PREPARING: { label: "🍳 Preparing", color: "text-yellow-700", bg: "bg-yellow-50 border-yellow-200", next: "READY", nextLabel: "🎉 Mark Ready" },
+  READY: { label: "🎉 Ready", color: "text-green-700", bg: "bg-green-50 border-green-200", next: "COMPLETED", nextLabel: "✔️ Complete" },
+  COMPLETED: { label: "✔️ Done", color: "text-gray-500", bg: "bg-gray-50 border-gray-200", next: null, nextLabel: "" },
+};
+
+export default function LiveOrdersPage() {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("ACTIVE");
+
+  const fetchOrders = async () => {
+    try {
+      const res = await fetch("/api/orders?today=true");
+      const data = await res.json();
+      if (data.success) setOrders(data.data);
+    } catch (err) {
+      console.error("Fetch error:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Auto-refresh har 5 seconds
+  useEffect(() => {
+    fetchOrders();
+    const interval = setInterval(fetchOrders, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const updateStatus = async (orderId: string, status: string) => {
+    try {
+      const res = await fetch("/api/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, status }),
+      });
+      const data = await res.json();
+      if (data.success) fetchOrders();
+      else alert(data.error);
+    } catch {
+      alert("Failed to update");
+    }
+  };
+
+  const cancelOrder = async (orderId: string) => {
+    if (!confirm("Order cancel karna hai?")) return;
+    updateStatus(orderId, "CANCELLED");
+  };
+
+  const timeAgo = (date: string) => {
+    const diff = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
+    if (diff < 60) return "Just now";
+    if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
+    return `${Math.floor(diff / 3600)} hr ago`;
+  };
+
+  // Filter orders
+  const activeStatuses = ["NEW", "ACCEPTED", "PREPARING", "READY"];
+  const filteredOrders = filter === "ACTIVE"
+    ? orders.filter((o) => activeStatuses.includes(o.status))
+    : orders.filter((o) => o.status === filter);
+
+  const newCount = orders.filter((o) => o.status === "NEW").length;
+  const activeCount = orders.filter((o) => activeStatuses.includes(o.status)).length;
+
+  if (loading) return <p className="text-gray-500 py-20 text-center">Loading orders...</p>;
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Live Orders</h1>
+          <p className="text-gray-500 text-sm">
+            {activeCount} active • {newCount} new • Auto-refreshes every 5s
+          </p>
+        </div>
+        <button onClick={fetchOrders} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium transition">
+          🔄 Refresh
+        </button>
+      </div>
+
+      {/* Filter Tabs */}
+      <div className="flex gap-2 mb-6 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+        {[
+          { key: "ACTIVE", label: `Active (${activeCount})` },
+          { key: "NEW", label: `New (${newCount})` },
+          { key: "ACCEPTED", label: "Accepted" },
+          { key: "PREPARING", label: "Preparing" },
+          { key: "READY", label: "Ready" },
+          { key: "COMPLETED", label: "Completed" },
+          { key: "CANCELLED", label: "Cancelled" },
+        ].map((tab) => (
+          <button key={tab.key} onClick={() => setFilter(tab.key)}
+            className={`whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition ${
+              filter === tab.key ? "bg-orange-500 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}>
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Orders */}
+      {filteredOrders.length === 0 ? (
+        <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
+          <p className="text-3xl mb-3">📭</p>
+          <p className="text-gray-500">No orders yet</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filteredOrders.map((order) => {
+            const config = STATUS_CONFIG[order.status] || STATUS_CONFIG.NEW;
+            return (
+              <div key={order.id} className={`rounded-xl border-2 p-4 ${config.bg} ${order.status === "NEW" ? "animate-pulse" : ""}`}>
+                {/* Header */}
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <span className="font-bold text-lg">#{order.orderNumber}</span>
+                    <span className="ml-2 text-sm text-gray-500">🪑 {order.tableLabel}</span>
+                  </div>
+                  <span className={`text-sm font-semibold ${config.color}`}>{config.label}</span>
+                </div>
+
+                {/* Customer */}
+                {order.customerName && (
+                  <p className="text-sm text-gray-600 mb-2">👤 {order.customerName}</p>
+                )}
+
+                {/* Items */}
+                <div className="bg-white/70 rounded-lg p-3 mb-3">
+                  {order.items.map((item, i) => (
+                    <div key={i} className="text-sm mb-1.5 last:mb-0">
+                      <div className="flex justify-between">
+                        <span>
+                          <span className="font-medium">{item.quantity}×</span> {item.name}
+                          {item.variant && <span className="text-gray-400"> ({item.variant})</span>}
+                        </span>
+                        <span className="text-gray-500">₹{item.price}</span>
+                      </div>
+                      {item.addons.length > 0 && (
+                        <p className="text-xs text-gray-400 ml-5">+ {item.addons.join(", ")}</p>
+                      )}
+                      {item.instruction && (
+                        <p className="text-xs text-orange-500 ml-5">📝 {item.instruction}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {order.specialInstruction && (
+                  <p className="text-xs text-orange-600 mb-2">📝 {order.specialInstruction}</p>
+                )}
+
+                {/* Total + Time */}
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-bold text-lg">₹{order.total.toFixed(0)}</span>
+                  <span className="text-xs text-gray-400">{timeAgo(order.createdAt)}</span>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex gap-2">
+                  {config.next && (
+                    <button onClick={() => updateStatus(order.id, config.next!)}
+                      className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-lg text-sm transition">
+                      {config.nextLabel}
+                    </button>
+                  )}
+                  {order.status !== "COMPLETED" && order.status !== "CANCELLED" && (
+                    <button onClick={() => cancelOrder(order.id)}
+                      className="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg text-sm transition">
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

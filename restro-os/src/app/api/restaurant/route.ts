@@ -140,3 +140,48 @@ export async function POST(request: Request) {
     );
   }
 }
+// PATCH — Restaurant update karo
+export async function PATCH(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session.userId || !session.restaurantId) {
+      return NextResponse.json(
+        { success: false, error: "Not logged in" },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+
+    const updated = await db.restaurant.update({
+      where: { id: session.restaurantId },
+      data: {
+        name: body.name?.trim() || undefined,
+        description: body.description?.trim() || undefined,
+        address: body.address?.trim() || undefined,
+        city: body.city?.trim() || undefined,
+        phone: body.phone?.trim() || undefined,
+        email: body.email?.trim() || undefined,
+        gstNumber: body.gstNumber?.trim() || undefined,
+        googleReviewUrl: body.googleReviewUrl?.trim() || undefined,
+        taxPercent: body.taxPercent !== undefined ? parseFloat(body.taxPercent) : undefined,
+        collectCustomerName: body.collectCustomerName,
+        collectCustomerPhone: body.collectCustomerPhone,
+      },
+    });
+
+    // Session mein naam update karo
+    if (body.name) {
+      session.restaurantName = body.name.trim();
+      await session.save();
+    }
+
+    return NextResponse.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Update restaurant error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
