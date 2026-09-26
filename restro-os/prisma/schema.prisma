@@ -426,4 +426,49 @@ model AuditLog {
   @@index([restaurantId, createdAt])
   @@index([userId])
   @@map("audit_logs")
+}// ===========================================
+// PLAN — Subscription plans
+// ===========================================
+
+model Plan {
+  id            String   @id @default(uuid())
+  name          String   @unique
+  displayName   String
+  description   String?
+  price         Decimal  @db.Decimal(10, 2)
+  duration      Int      @default(30)
+  isActive      Boolean  @default(true)
+  features      Json?
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+// ===========================================
+// SUBSCRIPTION — Restaurant ka active plan
+// ===========================================
+
+model Subscription {
+  id               String   @id @default(uuid())
+  restaurantId     String?
+  userId           String
+  planId           String
+  status           String   @default("PENDING")
+  razorpayOrderId  String?
+  razorpayPaymentId String?
+  amount           Decimal  @db.Decimal(10, 2)
+  startDate        DateTime?
+  endDate          DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@index([userId])
+  @@index([restaurantId])
+  @@map("subscriptions")
 }

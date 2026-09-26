@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { Logo } from "@/components/Logo";
 
 const menuItems = [
   { name: "Dashboard", href: "/dashboard", icon: "📊" },
@@ -12,6 +13,7 @@ const menuItems = [
   { name: "Billing", href: "/dashboard/billing", icon: "🧾" },
   { name: "Customers", href: "/dashboard/customers", icon: "👥" },
   { name: "Settings", href: "/dashboard/settings", icon: "⚙️" },
+  { name: "Subscription", href: "/dashboard/subscribe", icon: "💳" },
 ];
 
 interface SidebarProps {
@@ -31,20 +33,13 @@ export function DashboardSidebar({ userName, restaurantName, role }: SidebarProp
 
   return (
     <aside className="fixed left-0 top-0 h-screen w-64 bg-gray-900 text-white flex flex-col">
-      {/* Logo */}
       <div className="p-5 border-b border-gray-800">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-orange-500 rounded-lg flex items-center justify-center">
-            <span className="text-white font-bold">R</span>
-          </div>
-          <span className="font-bold text-lg">RestroOS</span>
-        </div>
+        <Logo size={32} light />
         {restaurantName && (
           <p className="text-xs text-gray-400 mt-2 truncate">{restaurantName}</p>
         )}
       </div>
 
-      {/* Menu Items */}
       <nav className="flex-1 py-4 overflow-y-auto">
         {menuItems.map((item) => {
           const isActive = pathname === item.href;
@@ -65,7 +60,6 @@ export function DashboardSidebar({ userName, restaurantName, role }: SidebarProp
         })}
       </nav>
 
-      {/* User Info + Logout */}
       <div className="p-4 border-t border-gray-800">
         <div className="mb-3">
           <p className="text-sm font-medium truncate">{userName}</p>

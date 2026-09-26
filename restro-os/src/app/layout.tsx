@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "RestroOS — Restaurant Management Platform",
+  title: "cafora28 — Restaurant Management Platform",
   description: "Complete restaurant management SaaS platform",
 };
 
