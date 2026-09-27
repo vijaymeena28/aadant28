@@ -281,6 +281,7 @@ model DiningSession {
   orders   Order[]
   invoice  Invoice?
 
+  @@index([tableId, status])
   @@map("dining_sessions")
 }
 
@@ -381,7 +382,7 @@ model KOT {
 
 model Invoice {
   id              String        @id @default(uuid())
-  invoiceNumber   String        @unique
+  invoiceNumber   String
   sessionId       String        @unique
   restaurantId    String
   outletId        String
@@ -398,6 +399,11 @@ model Invoice {
   restaurantGst   String?
   restaurantAddr  String?
   notes           String?
+  tableLabel      String?
+  customerName    String?
+  customerPhone   String?
+  paidAt          DateTime?
+  createdBy       String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -405,6 +411,7 @@ model Invoice {
   restaurant Restaurant    @relation(fields: [restaurantId], references: [id])
   outlet     Outlet        @relation(fields: [outletId], references: [id])
 
+  @@unique([restaurantId, invoiceNumber])
   @@index([restaurantId, createdAt])
   @@map("invoices")
 }
@@ -426,7 +433,39 @@ model AuditLog {
   @@index([restaurantId, createdAt])
   @@index([userId])
   @@map("audit_logs")
-}// ===========================================
+}
+
+// ===========================================
+// COUNTER — Atomic sequence numbers (order, KOT, invoice)
+// key examples: "order:<restaurantId>:2026-09-28", "invoice:<restaurantId>"
+// ===========================================
+
+model Counter {
+  key   String @id
+  value Int    @default(0)
+
+  @@map("counters")
+}
+
+// ===========================================
+// PUSH SUBSCRIPTION — Staff ke phone/browser pe order notification
+// ===========================================
+
+model PushSubscription {
+  id           String   @id @default(uuid())
+  userId       String
+  restaurantId String
+  endpoint     String   @unique
+  p256dh       String
+  auth         String
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  @@index([restaurantId])
+  @@map("push_subscriptions")
+}
+
+// ===========================================
 // PLAN — Subscription plans
 // ===========================================
 

@@ -23,10 +23,11 @@ export default function TablesPage() {
   const [selectedAreaId, setSelectedAreaId] = useState("");
   const [qrModal, setQrModal] = useState<{
     show: boolean;
+    tableId: string;
     label: string;
     qrImage: string;
     qrUrl: string;
-  }>({ show: false, label: "", qrImage: "", qrUrl: "" });
+  }>({ show: false, tableId: "", label: "", qrImage: "", qrUrl: "" });
 
   // Data load karo
   const fetchData = async () => {
@@ -66,7 +67,7 @@ export default function TablesPage() {
       } else {
         alert(data.error);
       }
-    } catch (err) {
+    } catch {
       alert("Something went wrong");
     }
   };
@@ -90,7 +91,7 @@ export default function TablesPage() {
       } else {
         alert(data.error);
       }
-    } catch (err) {
+    } catch {
       alert("Something went wrong");
     }
   };
@@ -103,6 +104,7 @@ export default function TablesPage() {
       if (data.success) {
         setQrModal({
           show: true,
+          tableId,
           label,
           qrImage: data.data.qrImage,
           qrUrl: data.data.qrUrl,
@@ -110,9 +112,64 @@ export default function TablesPage() {
       } else {
         alert(data.error);
       }
-    } catch (err) {
+    } catch {
       alert("QR generation failed");
     }
+  };
+
+  // Common helper — API call + refresh
+  const callApi = async (url: string, method: "PATCH" | "DELETE", body?: object) => {
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.error);
+        return false;
+      }
+      fetchData();
+      return true;
+    } catch {
+      alert("Something went wrong");
+      return false;
+    }
+  };
+
+  const handleRenameArea = (area: DiningArea) => {
+    const name = prompt("Dining area ka naya naam", area.name);
+    if (name && name.trim() && name.trim() !== area.name) {
+      callApi("/api/dining-areas", "PATCH", { diningAreaId: area.id, name });
+    }
+  };
+
+  const handleDeleteArea = (area: DiningArea) => {
+    if (!confirm(`"${area.name}" delete karna hai?`)) return;
+    callApi(`/api/dining-areas?diningAreaId=${area.id}`, "DELETE");
+  };
+
+  const handleRenameTable = (table: Table) => {
+    const label = prompt("Table ka naya label", table.label);
+    if (label && label.trim() && label.trim() !== table.label) {
+      callApi("/api/tables", "PATCH", { tableId: table.id, label });
+    }
+  };
+
+  const handleDeleteTable = (table: Table) => {
+    if (!confirm(`Table "${table.label}" delete karna hai? Iska QR kaam karna band kar dega.`)) return;
+    callApi(`/api/tables?tableId=${table.id}`, "DELETE");
+  };
+
+  const handleToggleQR = (table: Table) => {
+    callApi("/api/tables", "PATCH", { tableId: table.id, qrActive: !table.qrActive });
+  };
+
+  const handleRegenerateQR = async () => {
+    if (!confirm("Naya QR banana hai? Purana printed QR turant kaam karna band kar dega.")) return;
+    const ok = await callApi("/api/tables", "PATCH", { tableId: qrModal.tableId, regenerateQr: true });
+    if (ok) handleShowQR(qrModal.tableId, qrModal.label);
   };
 
   // QR download karo
@@ -200,12 +257,18 @@ export default function TablesPage() {
       ) : (
         diningAreas.map((area) => (
           <div key={area.id} className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
-            <h3 className="font-semibold text-gray-900 mb-3">
-              📍 {area.name}
-              <span className="text-sm font-normal text-gray-500 ml-2">
-                ({area.tables.length} tables)
-              </span>
-            </h3>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-gray-900">
+                📍 {area.name}
+                <span className="text-sm font-normal text-gray-500 ml-2">
+                  ({area.tables.length} tables)
+                </span>
+              </h3>
+              <div className="flex gap-3 text-xs">
+                <button onClick={() => handleRenameArea(area)} className="text-gray-500 hover:text-gray-800">✏️ Rename</button>
+                <button onClick={() => handleDeleteArea(area)} className="text-red-500 hover:text-red-700">🗑️ Delete</button>
+              </div>
+            </div>
 
             {area.tables.length === 0 ? (
               <p className="text-sm text-gray-400">No tables in this area yet</p>
@@ -216,13 +279,23 @@ export default function TablesPage() {
                     key={table.id}
                     className="border border-gray-200 rounded-lg p-3 text-center hover:border-orange-300 hover:shadow-sm transition"
                   >
-                    <p className="font-semibold text-gray-900 mb-2">{table.label}</p>
+                    <p className="font-semibold text-gray-900 mb-1">{table.label}</p>
+                    {!table.qrActive && (
+                      <p className="text-[10px] text-red-600 bg-red-50 rounded px-1 mb-1">QR OFF</p>
+                    )}
                     <button
                       onClick={() => handleShowQR(table.id, table.label)}
                       className="text-xs text-orange-500 hover:text-orange-600 font-medium"
                     >
                       📱 View QR
                     </button>
+                    <div className="flex justify-center gap-2 mt-2 text-xs">
+                      <button onClick={() => handleToggleQR(table)} title={table.qrActive ? "QR band karo" : "QR chalu karo"} className="text-gray-500 hover:text-gray-800">
+                        {table.qrActive ? "⏸️" : "▶️"}
+                      </button>
+                      <button onClick={() => handleRenameTable(table)} title="Rename" className="text-gray-500 hover:text-gray-800">✏️</button>
+                      <button onClick={() => handleDeleteTable(table)} title="Delete" className="text-red-500 hover:text-red-700">🗑️</button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -256,7 +329,13 @@ export default function TablesPage() {
                 ⬇️ Download QR
               </button>
               <button
-                onClick={() => setQrModal({ show: false, label: "", qrImage: "", qrUrl: "" })}
+                onClick={handleRegenerateQR}
+                className="flex-1 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 font-medium rounded-lg text-sm transition"
+              >
+                🔄 New QR
+              </button>
+              <button
+                onClick={() => setQrModal({ show: false, tableId: "", label: "", qrImage: "", qrUrl: "" })}
                 className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg text-sm transition"
               >
                 Close

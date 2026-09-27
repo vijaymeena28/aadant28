@@ -42,7 +42,7 @@ export default function RegisterPage() {
       }
 
       router.push("/dashboard");
-    } catch (err) {
+    } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);
     }

@@ -1,0 +1,5 @@
+# Secrets — kabhi commit mat karna
+.env
+.env.*
+!.env.example
+node_modules/

@@ -1,0 +1,12 @@
+{
+  "name": "cafora28 — Restaurant Dashboard",
+  "short_name": "cafora28",
+  "start_url": "/dashboard/orders",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "icons": [
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

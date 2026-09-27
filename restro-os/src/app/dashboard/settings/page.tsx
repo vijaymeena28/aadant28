@@ -16,6 +16,7 @@ export default function SettingsPage() {
     gstNumber: "",
     googleReviewUrl: "",
     taxPercent: "",
+    serviceChargePercent: "",
     collectCustomerName: true,
     collectCustomerPhone: true,
   });
@@ -37,6 +38,7 @@ export default function SettingsPage() {
             gstNumber: r.gstNumber || "",
             googleReviewUrl: r.googleReviewUrl || "",
             taxPercent: r.taxPercent || "0",
+            serviceChargePercent: r.serviceChargePercent || "0",
             collectCustomerName: r.collectCustomerName ?? true,
             collectCustomerPhone: r.collectCustomerPhone ?? true,
           });
@@ -152,6 +154,12 @@ export default function SettingsPage() {
             <label className="block text-sm font-medium text-gray-700 mb-1">Tax % (GST)</label>
             <input type="number" name="taxPercent" value={form.taxPercent} onChange={handleChange}
               className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Service Charge %</label>
+            <input type="number" name="serviceChargePercent" value={form.serviceChargePercent} onChange={handleChange}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            <p className="text-xs text-gray-500 mt-1">Bill pe lagega (0 = off)</p>
           </div>
         </div>
       </div>

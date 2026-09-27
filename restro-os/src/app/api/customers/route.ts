@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 
 export async function GET() {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });
-    }
+    const auth = await requireAuth("customers");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const customers = await db.customer.findMany({
-      where: { restaurantId: session.restaurantId },
+      where: { restaurantId: ctx.restaurantId },
       orderBy: { lastVisit: "desc" },
     });
 

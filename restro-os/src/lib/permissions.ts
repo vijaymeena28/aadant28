@@ -1,0 +1,47 @@
+// Role-based access — client (sidebar) aur server (APIs) dono yahi use karte hain
+// Is file mein server-only import mat daalna
+
+export type Role = "OWNER" | "MANAGER" | "CASHIER" | "KITCHEN" | "WAITER";
+
+export const ROLES: Role[] = ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"];
+
+export type Section =
+  | "dashboard"
+  | "orders"
+  | "kot"
+  | "menu"
+  | "tables"
+  | "billing"
+  | "customers"
+  | "staff"
+  | "settings"
+  | "subscription";
+
+const ACCESS: Record<Section, Role[]> = {
+  dashboard: ["OWNER", "MANAGER", "CASHIER"],
+  orders: ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"],
+  kot: ["OWNER", "MANAGER", "KITCHEN"],
+  menu: ["OWNER", "MANAGER"],
+  tables: ["OWNER", "MANAGER"],
+  billing: ["OWNER", "MANAGER", "CASHIER"],
+  customers: ["OWNER", "MANAGER", "CASHIER"],
+  staff: ["OWNER", "MANAGER"],
+  settings: ["OWNER", "MANAGER"],
+  subscription: ["OWNER"],
+};
+
+export function canAccess(role: string | undefined | null, section: Section) {
+  if (!role) return false;
+  return ACCESS[section].includes(role as Role);
+}
+
+export function rolesFor(section: Section): Role[] {
+  return ACCESS[section];
+}
+
+// Login ke baad kis page pe bhejna hai
+export function homeFor(role: string | undefined | null) {
+  if (canAccess(role, "dashboard")) return "/dashboard";
+  if (canAccess(role, "kot")) return "/dashboard/kot";
+  return "/dashboard/orders";
+}

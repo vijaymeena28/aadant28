@@ -1,20 +1,16 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 
 // GET — Saare dining areas lao
 export async function GET() {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const outlet = await db.outlet.findFirst({
-      where: { restaurantId: session.restaurantId, isActive: true },
+      where: { restaurantId: ctx.restaurantId, isActive: true },
     });
 
     if (!outlet) {
@@ -39,13 +35,9 @@ export async function GET() {
 // POST — Naya dining area banao
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const body = await request.json();
     const { name } = body;
@@ -58,7 +50,7 @@ export async function POST(request: Request) {
     }
 
     const outlet = await db.outlet.findFirst({
-      where: { restaurantId: session.restaurantId, isActive: true },
+      where: { restaurantId: ctx.restaurantId, isActive: true },
     });
 
     if (!outlet) {
@@ -88,5 +80,70 @@ export async function POST(request: Request) {
       { success: false, error: "Something went wrong" },
       { status: 500 }
     );
+  }
+}
+
+// PATCH — Dining area rename karo
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const { diningAreaId, name } = await request.json();
+
+    if (!name || !String(name).trim()) {
+      return NextResponse.json({ success: false, error: "Dining area ka naam daalo" }, { status: 400 });
+    }
+
+    const area = await db.diningArea.findFirst({
+      where: { id: diningAreaId, isActive: true, outlet: { restaurantId: ctx.restaurantId } },
+    });
+    if (!area) {
+      return NextResponse.json({ success: false, error: "Dining area not found" }, { status: 404 });
+    }
+
+    const updated = await db.diningArea.update({
+      where: { id: area.id },
+      data: { name: String(name).trim() },
+    });
+
+    return NextResponse.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Update dining area error:", error);
+    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
+  }
+}
+
+// DELETE — Khaali dining area hatao (soft delete — purana data safe rahe)
+export async function DELETE(request: Request) {
+  try {
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const diningAreaId = new URL(request.url).searchParams.get("diningAreaId");
+
+    const area = await db.diningArea.findFirst({
+      where: { id: diningAreaId || "", isActive: true, outlet: { restaurantId: ctx.restaurantId } },
+      include: { _count: { select: { tables: { where: { isActive: true } } } } },
+    });
+    if (!area) {
+      return NextResponse.json({ success: false, error: "Dining area not found" }, { status: 404 });
+    }
+
+    if (area._count.tables > 0) {
+      return NextResponse.json(
+        { success: false, error: "Pehle is area ki saari tables delete karo" },
+        { status: 400 }
+      );
+    }
+
+    await db.diningArea.update({ where: { id: area.id }, data: { isActive: false } });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Delete dining area error:", error);
+    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
   }
 }

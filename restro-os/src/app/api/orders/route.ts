@@ -1,42 +1,50 @@
 import { NextResponse } from "next/server";
+import { Prisma, OrderStatus } from "@prisma/client";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { requireAuth, jsonError } from "@/lib/api";
+import { startOfToday } from "@/lib/time";
+
+const ORDER_STATUSES: OrderStatus[] = ["NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED", "CANCELLED"];
+
+// Kaunsa status kahan ja sakta hai — COMPLETED/CANCELLED final hain
+const NEXT_ALLOWED: Record<OrderStatus, OrderStatus[]> = {
+  NEW: ["ACCEPTED", "PREPARING", "CANCELLED"],
+  ACCEPTED: ["PREPARING", "READY", "CANCELLED"],
+  PREPARING: ["READY", "CANCELLED"],
+  READY: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+// Cancel se paise ka hisaab badalta hai — kitchen/waiter nahi kar sakte
+const CAN_CANCEL = ["OWNER", "MANAGER", "CASHIER"];
 
 // GET — Restaurant ke orders lao
 export async function GET(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("orders");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
     const today = searchParams.get("today");
 
-    const where: any = { restaurantId: session.restaurantId };
+    const where: Prisma.OrderWhereInput = { restaurantId: ctx.restaurantId };
 
-    // Status filter
-    if (status) {
-      where.status = status;
+    if (status && ORDER_STATUSES.includes(status as OrderStatus)) {
+      where.status = status as OrderStatus;
     }
 
-    // Today filter
     if (today === "true") {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      where.createdAt = { gte: todayStart };
+      where.createdAt = { gte: startOfToday() };
     }
 
     const orders = await db.order.findMany({
       where,
       include: {
-        items: {
-          include: { addons: true },
-        },
+        items: { include: { addons: true } },
+        kot: { select: { kotNumber: true } },
         session: {
           include: {
             table: { select: { label: true } },
@@ -45,15 +53,16 @@ export async function GET(request: Request) {
         },
       },
       orderBy: { createdAt: "desc" },
-      take: 100,
+      take: 200,
     });
 
-    // Format response
     const formatted = orders.map((order) => ({
       id: order.id,
       orderNumber: order.orderNumber,
+      kotNumber: order.kot?.kotNumber ?? null,
       status: order.status,
       roundNumber: order.roundNumber,
+      sessionId: order.sessionId,
       tableLabel: order.session.table.label,
       customerName: order.session.customer?.name || null,
       customerPhone: order.session.customer?.phone || null,
@@ -75,108 +84,90 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: true, data: formatted });
   } catch (error) {
     console.error("Get orders error:", error);
-    return NextResponse.json(
-      { success: false, error: "Something went wrong" },
-      { status: 500 }
-    );
+    return jsonError("Something went wrong", 500);
   }
 }
 
 // PATCH — Order status update karo
 export async function PATCH(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("orders");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const body = await request.json();
-    const { orderId, status } = body;
+    const { orderId, status } = body as { orderId?: string; status?: OrderStatus };
 
-    if (!orderId || !status) {
-      return NextResponse.json(
-        { success: false, error: "Order ID aur status zaroori hai" },
-        { status: 400 }
-      );
+    if (!orderId || !status || !ORDER_STATUSES.includes(status)) {
+      return jsonError("Order ID aur valid status zaroori hai", 400);
     }
 
-    const validStatuses = ["ACCEPTED", "PREPARING", "READY", "COMPLETED", "CANCELLED"];
-    if (!validStatuses.includes(status)) {
-      return NextResponse.json(
-        { success: false, error: "Invalid status" },
-        { status: 400 }
-      );
+    if (status === "CANCELLED" && !CAN_CANCEL.includes(ctx.role)) {
+      return jsonError("Order cancel karne ki permission nahi hai", 403);
     }
 
     // Verify order belongs to restaurant
     const order = await db.order.findFirst({
-      where: { id: orderId, restaurantId: session.restaurantId },
+      where: { id: orderId, restaurantId: ctx.restaurantId },
+      include: { session: { select: { status: true } } },
     });
 
-    if (!order) {
-      return NextResponse.json(
-        { success: false, error: "Order not found" },
-        { status: 404 }
-      );
+    if (!order) return jsonError("Order not found", 404);
+
+    if (!NEXT_ALLOWED[order.status].includes(status)) {
+      return jsonError(`Order ${order.status} se ${status} nahi ho sakta`, 400);
     }
 
-    // Update order + add status history
+    if (status === "CANCELLED" && order.session.status !== "ACTIVE") {
+      return jsonError("Bill ban chuka hai — ab order cancel nahi ho sakta", 400);
+    }
+
+    // Session yahan close NAHI hota — table ka bill settle karne pe (Billing) hota hai.
+    // Warna customer ka doosra round nayi session mein chala jaata tha.
     const updated = await db.$transaction(async (tx) => {
-      const updatedOrder = await tx.order.update({
-        where: { id: orderId },
+      // Optimistic check — do staff ek saath click karein toh double update na ho
+      const res = await tx.order.updateMany({
+        where: { id: orderId, status: order.status },
         data: { status },
       });
+      if (res.count === 0) return null;
 
       await tx.orderStatusHistory.create({
         data: {
           orderId,
           fromStatus: order.status,
           toStatus: status,
-          changedBy: session.userId,
+          changedBy: ctx.userId,
         },
       });
 
-      // KOT status bhi update karo
       if (status === "PREPARING") {
-        await tx.kOT.updateMany({
-          where: { orderId },
-          data: { status: "PREPARING" },
-        });
-      } else if (status === "COMPLETED" || status === "READY") {
-        await tx.kOT.updateMany({
-          where: { orderId },
-          data: { status: "COMPLETED" },
+        await tx.kOT.updateMany({ where: { orderId }, data: { status: "PREPARING" } });
+      } else if (status === "READY" || status === "COMPLETED" || status === "CANCELLED") {
+        await tx.kOT.updateMany({ where: { orderId }, data: { status: "COMPLETED" } });
+      }
+
+      // Cancel hua toh customer ka spend/order count wapas ghatao
+      if (status === "CANCELLED" && order.customerId) {
+        await tx.customer.update({
+          where: { id: order.customerId },
+          data: {
+            totalOrders: { decrement: 1 },
+            totalSpend: { decrement: order.total },
+          },
         });
       }
 
-      // Session close karo agar COMPLETED
-      if (status === "COMPLETED") {
-        const sessionOrders = await tx.order.findMany({
-          where: { sessionId: order.sessionId },
-        });
-        const allCompleted = sessionOrders.every(
-          (o) => o.id === orderId ? true : o.status === "COMPLETED" || o.status === "CANCELLED"
-        );
-        if (allCompleted) {
-          await tx.diningSession.update({
-            where: { id: order.sessionId },
-            data: { status: "CLOSED", closedAt: new Date() },
-          });
-        }
-      }
-
-      return updatedOrder;
+      return tx.order.findUnique({ where: { id: orderId } });
     });
+
+    if (!updated) {
+      return jsonError("Order kisi aur ne update kar diya. Refresh karo.", 409);
+    }
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     console.error("Update order error:", error);
-    return NextResponse.json(
-      { success: false, error: "Something went wrong" },
-      { status: 500 }
-    );
+    return jsonError("Something went wrong", 500);
   }
 }

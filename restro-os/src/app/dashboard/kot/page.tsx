@@ -1,24 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-
-interface KOTItem {
-  name: string;
-  variant: string | null;
-  qty: number;
-  addons: string[];
-  instruction: string | null;
-}
-
-interface KOT {
-  id: string;
-  kotNumber: number;
-  tableLabel: string;
-  status: string;
-  items: KOTItem[];
-  instructions: string | null;
-  createdAt: string;
-}
+import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 
 export default function KOTPage() {
   const [orders, setOrders] = useState<any[]>([]);
@@ -49,11 +32,14 @@ export default function KOTPage() {
   }, []);
 
   const updateStatus = async (orderId: string, status: string) => {
-    await fetch("/api/orders", {
+    const res = await fetch("/api/orders", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ orderId, status }),
     });
+    const data = await res.json();
+    if (!data.success) alert(data.error);
+    window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
     fetchOrders();
   };
 
@@ -90,7 +76,7 @@ export default function KOTPage() {
             }`}>
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <span className="font-bold text-xl">KOT #{order.orderNumber}</span>
+                  <span className="font-bold text-xl">KOT #{order.kotNumber ?? order.orderNumber}</span>
                   <span className="ml-2 text-sm bg-white px-2 py-0.5 rounded font-medium">
                     🪑 {order.tableLabel}
                   </span>

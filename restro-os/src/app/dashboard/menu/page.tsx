@@ -80,6 +80,32 @@ export default function MenuPage() {
     }
   };
 
+  // Category rename
+  const handleRenameCategory = async (cat: Category) => {
+    const name = prompt("Category ka naya naam", cat.name);
+    if (!name || !name.trim() || name.trim() === cat.name) return;
+    const res = await fetch("/api/menu/categories", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ categoryId: cat.id, name }),
+    });
+    const data = await res.json();
+    if (data.success) fetchMenu();
+    else alert(data.error);
+  };
+
+  // Category delete — uske saare items bhi jaayenge
+  const handleDeleteCategory = async (cat: Category) => {
+    const msg = cat.items.length
+      ? `"${cat.name}" aur uske ${cat.items.length} items delete karne hain? Ye wapas nahi aayenge!`
+      : `"${cat.name}" delete karna hai?`;
+    if (!confirm(msg)) return;
+    const res = await fetch(`/api/menu/categories?categoryId=${cat.id}`, { method: "DELETE" });
+    const data = await res.json();
+    if (data.success) fetchMenu();
+    else alert(data.error);
+  };
+
   // Item banao
   const handleAddItem = async (categoryId: string) => {
     if (!itemForm.name || !itemForm.basePrice) {
@@ -208,6 +234,9 @@ export default function MenuPage() {
                   ({cat.items.length} items)
                 </span>
               </h3>
+              <div className="flex items-center gap-3">
+              <button onClick={() => handleRenameCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800">✏️ Rename</button>
+              <button onClick={() => handleDeleteCategory(cat)} className="text-xs text-red-500 hover:text-red-700">🗑️ Delete</button>
               <button
                 onClick={() => {
                   setShowAddItem(showAddItem === cat.id ? null : cat.id);
@@ -225,6 +254,7 @@ export default function MenuPage() {
               >
                 + Add Item
               </button>
+              </div>
             </div>
 
             {/* Add Item Form */}

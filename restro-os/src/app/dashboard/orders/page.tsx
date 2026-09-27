@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 
 interface OrderItem {
   name: string;
@@ -23,7 +24,6 @@ interface Order {
   items: OrderItem[];
 }
 
-const STATUS_FLOW = ["NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED"];
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; next: string | null; nextLabel: string }> = {
   NEW: { label: "🆕 New", color: "text-blue-700", bg: "bg-blue-50 border-blue-200", next: "ACCEPTED", nextLabel: "✅ Accept Order" },
@@ -31,6 +31,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
   PREPARING: { label: "🍳 Preparing", color: "text-yellow-700", bg: "bg-yellow-50 border-yellow-200", next: "READY", nextLabel: "🎉 Mark Ready" },
   READY: { label: "🎉 Ready", color: "text-green-700", bg: "bg-green-50 border-green-200", next: "COMPLETED", nextLabel: "✔️ Complete" },
   COMPLETED: { label: "✔️ Done", color: "text-gray-500", bg: "bg-gray-50 border-gray-200", next: null, nextLabel: "" },
+  CANCELLED: { label: "✕ Cancelled", color: "text-red-600", bg: "bg-red-50 border-red-200 opacity-70", next: null, nextLabel: "" },
 };
 
 export default function LiveOrdersPage() {
@@ -65,8 +66,12 @@ export default function LiveOrdersPage() {
         body: JSON.stringify({ orderId, status }),
       });
       const data = await res.json();
+      window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
       if (data.success) fetchOrders();
-      else alert(data.error);
+      else {
+        alert(data.error);
+        fetchOrders();
+      }
     } catch {
       alert("Failed to update");
     }

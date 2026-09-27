@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 
 // GET — Apne restaurant ki info lo
 export async function GET() {
@@ -143,18 +144,30 @@ export async function POST(request: Request) {
 // PATCH — Restaurant update karo
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireAuth("settings");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
     const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
 
     const body = await request.json();
 
+    // Tax 0–28%, service charge 0–20% — galat value se bill bigadta hai
+    const pct = (v: unknown, max: number) => {
+      if (v === undefined || v === "") return undefined;
+      const n = parseFloat(String(v));
+      return Number.isFinite(n) && n >= 0 && n <= max ? n : NaN;
+    };
+    const taxPercent = pct(body.taxPercent, 28);
+    const serviceChargePercent = pct(body.serviceChargePercent, 20);
+    if (Number.isNaN(taxPercent) || Number.isNaN(serviceChargePercent)) {
+      return NextResponse.json(
+        { success: false, error: "Tax 0-28% aur service charge 0-20% ke beech hona chahiye" },
+        { status: 400 }
+      );
+    }
+
     const updated = await db.restaurant.update({
-      where: { id: session.restaurantId },
+      where: { id: ctx.restaurantId },
       data: {
         name: body.name?.trim() || undefined,
         description: body.description?.trim() || undefined,
@@ -164,7 +177,8 @@ export async function PATCH(request: Request) {
         email: body.email?.trim() || undefined,
         gstNumber: body.gstNumber?.trim() || undefined,
         googleReviewUrl: body.googleReviewUrl?.trim() || undefined,
-        taxPercent: body.taxPercent !== undefined ? parseFloat(body.taxPercent) : undefined,
+        taxPercent,
+        serviceChargePercent,
         collectCustomerName: body.collectCustomerName,
         collectCustomerPhone: body.collectCustomerPhone,
       },

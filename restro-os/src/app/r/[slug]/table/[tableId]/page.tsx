@@ -6,6 +6,16 @@ interface Variant { id: string; name: string; price: number; }
 interface Addon { id: string; name: string; price: number; }
 interface MenuItem { id: string; name: string; description: string | null; basePrice: number; image: string | null; foodType: string; isBestseller: boolean; isAvailable: boolean; variants: Variant[]; addons: Addon[]; }
 interface Category { id: string; name: string; items: MenuItem[]; }
+interface TrackedOrder { id: string; orderNumber: number; status: string; total: number; createdAt: string; items: { itemName: string; variantName: string | null; quantity: number }[]; }
+const ORDER_STATUS: Record<string, { label: string; color: string }> = {
+  NEW: { label: "📨 Order bheja gaya", color: "text-blue-600" },
+  ACCEPTED: { label: "✅ Accept ho gaya", color: "text-purple-600" },
+  PREPARING: { label: "🍳 Ban raha hai", color: "text-yellow-600" },
+  READY: { label: "🎉 Ready hai!", color: "text-green-600" },
+  COMPLETED: { label: "✔️ Serve ho gaya", color: "text-gray-500" },
+  CANCELLED: { label: "✕ Cancel hua", color: "text-red-600" },
+};
+const TRACK_TTL = 12 * 60 * 60 * 1000;
 interface CartItem { cartId: string; menuItemId: string; name: string; foodType: string; variantId: string | null; variantName: string | null; unitPrice: number; quantity: number; addons: { addonId: string; name: string; price: number }[]; totalPrice: number; specialInstruction: string; }
 
 export default function CustomerMenuPage() {
@@ -29,6 +39,45 @@ export default function CustomerMenuPage() {
   const [itemInstruction, setItemInstruction] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [trackedIds, setTrackedIds] = useState<string[]>([]);
+  const [myOrders, setMyOrders] = useState<TrackedOrder[]>([]);
+  const [showMyOrders, setShowMyOrders] = useState(false);
+  const trackKey = `restroos-orders:${tableId}`;
+
+  // Is table se pehle kiye orders yaad rakho (12 ghante tak)
+  useEffect(() => {
+    try {
+      const saved: { id: string; at: number }[] = JSON.parse(localStorage.getItem(trackKey) || "[]");
+      setTrackedIds(saved.filter((o) => Date.now() - o.at < TRACK_TTL).map((o) => o.id));
+    } catch {}
+  }, [trackKey]);
+
+  const trackOrder = (id: string) => {
+    setTrackedIds((prev) => [id, ...prev.filter((x) => x !== id)].slice(0, 20));
+    try {
+      const saved: { id: string; at: number }[] = JSON.parse(localStorage.getItem(trackKey) || "[]");
+      const fresh = [{ id, at: Date.now() }, ...saved.filter((o) => Date.now() - o.at < TRACK_TTL)].slice(0, 20);
+      localStorage.setItem(trackKey, JSON.stringify(fresh));
+    } catch {}
+  };
+
+  // Order status har 10 second refresh
+  useEffect(() => {
+    if (trackedIds.length === 0) return;
+    let stopped = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/public/orders?tableQrId=${tableId}&orderIds=${trackedIds.join(",")}`);
+        const json = await res.json();
+        if (json.success && !stopped) setMyOrders(json.data);
+      } catch {}
+    };
+    poll();
+    const interval = setInterval(poll, 10000);
+    return () => { stopped = true; clearInterval(interval); };
+  }, [trackedIds, tableId]);
+
+  const activeMyOrders = myOrders.filter((o) => !["COMPLETED", "CANCELLED"].includes(o.status));
 
   useEffect(() => {
     const fetchMenu = async () => {
@@ -73,7 +122,7 @@ export default function CustomerMenuPage() {
         }),
       });
       const json = await res.json();
-      if (json.success) { setOrderPlaced(json.data); setCart([]); setShowCart(false); setShowCheckout(false); }
+      if (json.success) { trackOrder(json.data.orderId); setOrderPlaced(json.data); setCart([]); setShowCart(false); setShowCheckout(false); }
       else { alert(json.error || "Order failed"); }
     } catch { alert("Something went wrong"); }
     finally { setPlacing(false); }
@@ -91,10 +140,10 @@ export default function CustomerMenuPage() {
         <p className="text-gray-500 mb-4">Order #{orderPlaced.orderNumber}</p>
         <div className="bg-white rounded-xl border p-4 mb-6 text-left">
           <div className="flex justify-between text-sm mb-2"><span className="text-gray-500">Items</span><span>{orderPlaced.items}</span></div>
-          <div className="flex justify-between text-sm mb-2"><span className="text-gray-500">Status</span><span className="text-orange-500 font-medium">🆕 NEW</span></div>
+          <div className="flex justify-between text-sm mb-2"><span className="text-gray-500">Status</span>{(() => { const live = myOrders.find((o) => o.id === orderPlaced.orderId); const st = ORDER_STATUS[live?.status || "NEW"]; return <span className={`font-medium ${st.color}`}>{st.label}</span>; })()}</div>
           <div className="flex justify-between font-bold"><span>Total</span><span>₹{orderPlaced.total.toFixed(2)}</span></div>
         </div>
-        <p className="text-sm text-gray-400 mb-4">Your order has been sent to the kitchen!</p>
+        <p className="text-sm text-gray-400 mb-4">Status apne aap update hota rahega. Aur kuch chahiye toh menu se phir order karo!</p>
         {data.restaurant.googleReviewUrl && (
           <a href={data.restaurant.googleReviewUrl} target="_blank" rel="noopener noreferrer" className="inline-block px-6 py-2.5 bg-blue-500 hover:bg-blue-600 text-white rounded-xl text-sm font-medium">⭐ Share your experience on Google</a>
         )}
@@ -134,6 +183,40 @@ export default function CustomerMenuPage() {
           </div>
         )}
       </div>
+
+      {myOrders.length > 0 && (
+        <div className="max-w-lg mx-auto px-4 pt-3">
+          <button onClick={() => setShowMyOrders(true)} className="w-full flex items-center justify-between bg-white border rounded-xl px-4 py-3 text-sm shadow-sm">
+            <span className="font-medium">📋 My Orders ({myOrders.length})</span>
+            {activeMyOrders[0] ? (
+              <span className={ORDER_STATUS[activeMyOrders[0].status]?.color}>#{activeMyOrders[0].orderNumber} {ORDER_STATUS[activeMyOrders[0].status]?.label}</span>
+            ) : (
+              <span className="text-gray-400">View →</span>
+            )}
+          </button>
+        </div>
+      )}
+
+      {showMyOrders && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
+          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto">
+            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">My Orders</h2><button onClick={() => setShowMyOrders(false)} className="text-gray-400 text-xl">✕</button></div>
+            {myOrders.map((o) => (
+              <div key={o.id} className="border rounded-xl p-3 mb-3">
+                <div className="flex justify-between mb-1">
+                  <span className="font-bold">Order #{o.orderNumber}</span>
+                  <span className={`text-sm font-medium ${ORDER_STATUS[o.status]?.color}`}>{ORDER_STATUS[o.status]?.label}</span>
+                </div>
+                {o.items.map((it, i) => (
+                  <p key={i} className="text-sm text-gray-600">{it.quantity}× {it.itemName}{it.variantName ? ` (${it.variantName})` : ""}</p>
+                ))}
+                <p className="text-sm font-medium mt-1">₹{o.total.toFixed(2)}</p>
+              </div>
+            ))}
+            <p className="text-xs text-gray-400 text-center">Status har 10 second mein update hota hai</p>
+          </div>
+        </div>
+      )}
 
       <div className="max-w-lg mx-auto px-4 py-4 pb-28">
         {data.categories.map((cat: Category) => {

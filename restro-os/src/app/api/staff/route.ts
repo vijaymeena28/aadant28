@@ -1,0 +1,188 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import bcrypt from "bcryptjs";
+import { UserRole } from "@prisma/client";
+import { db } from "@/lib/db";
+import { requireAuth, jsonError, type AuthContext } from "@/lib/api";
+
+// Owner sab add kar sakta hai (owner chhod ke), Manager sirf neeche wale roles
+function assignableRoles(actorRole: string): UserRole[] {
+  if (actorRole === "OWNER") return ["MANAGER", "CASHIER", "KITCHEN", "WAITER"];
+  if (actorRole === "MANAGER") return ["CASHIER", "KITCHEN", "WAITER"];
+  return [];
+}
+
+// Kisi staff member ko change karne ka haq hai ya nahi
+async function findManageable(ctx: AuthContext, restaurantUserId: string) {
+  const member = await db.restaurantUser.findFirst({
+    where: { id: restaurantUserId, restaurantId: ctx.restaurantId },
+  });
+  if (!member) return { error: jsonError("Staff member not found", 404) };
+  if (member.userId === ctx.userId) return { error: jsonError("Apna khud ka role/access change nahi kar sakte", 400) };
+  if (!assignableRoles(ctx.role).includes(member.role)) {
+    return { error: jsonError("Is member ko change karne ki permission nahi hai", 403) };
+  }
+  return { member };
+}
+
+// GET — Restaurant ka staff
+export async function GET() {
+  try {
+    const auth = await requireAuth("staff");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const members = await db.restaurantUser.findMany({
+      where: { restaurantId: ctx.restaurantId },
+      include: { user: { select: { name: true, email: true, phone: true, isActive: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        myRole: ctx.role,
+        assignableRoles: assignableRoles(ctx.role),
+        staff: members.map((m) => ({
+          id: m.id,
+          userId: m.userId,
+          name: m.user.name,
+          email: m.user.email,
+          phone: m.user.phone,
+          role: m.role,
+          isActive: m.isActive && m.user.isActive,
+          isMe: m.userId === ctx.userId,
+          createdAt: m.createdAt,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error("Get staff error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}
+
+const createSchema = z.object({
+  name: z.string().trim().min(2, "Naam daalo").max(80),
+  email: z.string().trim().toLowerCase().email("Valid email daalo"),
+  phone: z.string().trim().max(15).optional(),
+  password: z.string().min(8, "Password minimum 8 characters").max(100),
+  role: z.enum(["MANAGER", "CASHIER", "KITCHEN", "WAITER"]),
+});
+
+// POST — Naya staff member add karo
+export async function POST(request: Request) {
+  try {
+    const auth = await requireAuth("staff");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const parsed = createSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
+    const { name, email, phone, password, role } = parsed.data;
+
+    if (!assignableRoles(ctx.role).includes(role)) {
+      return jsonError(`Aap ${role} add nahi kar sakte`, 403);
+    }
+
+    const existingUser = await db.user.findUnique({
+      where: { email },
+      include: { restaurantUsers: { where: { restaurantId: ctx.restaurantId } } },
+    });
+
+    if (existingUser?.restaurantUsers.length) {
+      return jsonError("Ye email pehle se aapke staff mein hai", 409);
+    }
+
+    // Email ka account pehle se hai (kisi aur restaurant ka) — naya password set nahi karte
+    if (existingUser) {
+      return jsonError(
+        "Is email se pehle se account bana hua hai. Staff ke liye alag email use karo.",
+        409
+      );
+    }
+
+    const member = await db.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          name,
+          email,
+          phone: phone || null,
+          password: await bcrypt.hash(password, 12),
+        },
+      });
+      return tx.restaurantUser.create({
+        data: { userId: user.id, restaurantId: ctx.restaurantId, role },
+      });
+    });
+
+    return NextResponse.json({ success: true, data: { id: member.id } });
+  } catch (error) {
+    console.error("Create staff error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}
+
+// PATCH — Role change / access on-off / password reset
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth("staff");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const { restaurantUserId, role, isActive, password } = await request.json();
+
+    const found = await findManageable(ctx, restaurantUserId);
+    if (found.error) return found.error;
+    const member = found.member;
+
+    if (role !== undefined && !assignableRoles(ctx.role).includes(role)) {
+      return jsonError("Ye role assign nahi kar sakte", 403);
+    }
+
+    if (password !== undefined && (typeof password !== "string" || password.length < 8)) {
+      return jsonError("Password minimum 8 characters", 400);
+    }
+
+    await db.$transaction(async (tx) => {
+      await tx.restaurantUser.update({
+        where: { id: member.id },
+        data: {
+          role: role ?? undefined,
+          isActive: typeof isActive === "boolean" ? isActive : undefined,
+        },
+      });
+      if (password) {
+        await tx.user.update({
+          where: { id: member.userId },
+          data: { password: await bcrypt.hash(password, 12) },
+        });
+      }
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Update staff error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}
+
+// DELETE — Staff ko restaurant se hatao
+export async function DELETE(request: Request) {
+  try {
+    const auth = await requireAuth("staff");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const id = new URL(request.url).searchParams.get("id") || "";
+    const found = await findManageable(ctx, id);
+    if (found.error) return found.error;
+
+    await db.restaurantUser.delete({ where: { id: found.member.id } });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Delete staff error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}

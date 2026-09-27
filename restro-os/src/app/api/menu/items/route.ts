@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
+
+function isValidPrice(p: unknown) {
+  const n = typeof p === "number" ? p : parseFloat(String(p));
+  return Number.isFinite(n) && n >= 0 && n <= 100000;
+}
 
 // POST — Naya menu item banao
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("menu");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const body = await request.json();
     const {
@@ -32,13 +33,26 @@ export async function POST(request: Request) {
       );
     }
 
+    // Price hamesha 0 ya usse zyada — negative price se ulta bill banta
+    const prices = [
+      basePrice,
+      ...(variants || []).map((v: { price: unknown }) => v.price),
+      ...(addons || []).map((a: { price: unknown }) => a.price),
+    ];
+    if (prices.some((p) => !isValidPrice(p))) {
+      return NextResponse.json(
+        { success: false, error: "Price 0 se 1,00,000 ke beech hona chahiye" },
+        { status: 400 }
+      );
+    }
+
     // Verify category belongs to this restaurant
     const category = await db.menuCategory.findFirst({
       where: { id: categoryId },
       include: { outlet: true },
     });
 
-    if (!category || category.outlet.restaurantId !== session.restaurantId) {
+    if (!category || category.outlet.restaurantId !== ctx.restaurantId) {
       return NextResponse.json(
         { success: false, error: "Invalid category" },
         { status: 403 }
@@ -98,13 +112,9 @@ export async function POST(request: Request) {
 // PATCH — Item update karo (availability, bestseller, etc.)
 export async function PATCH(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("menu");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const body = await request.json();
     const { itemId, ...updates } = body;
@@ -122,7 +132,7 @@ export async function PATCH(request: Request) {
       include: { category: { include: { outlet: true } } },
     });
 
-    if (!item || item.category.outlet.restaurantId !== session.restaurantId) {
+    if (!item || item.category.outlet.restaurantId !== ctx.restaurantId) {
       return NextResponse.json(
         { success: false, error: "Item not found" },
         { status: 404 }
@@ -135,7 +145,15 @@ export async function PATCH(request: Request) {
     if (updates.isBestseller !== undefined) allowedUpdates.isBestseller = updates.isBestseller;
     if (updates.name) allowedUpdates.name = updates.name.trim();
     if (updates.description !== undefined) allowedUpdates.description = updates.description?.trim() || null;
-    if (updates.basePrice !== undefined) allowedUpdates.basePrice = parseFloat(updates.basePrice);
+    if (updates.basePrice !== undefined) {
+      if (!isValidPrice(updates.basePrice)) {
+        return NextResponse.json(
+          { success: false, error: "Price 0 se 1,00,000 ke beech hona chahiye" },
+          { status: 400 }
+        );
+      }
+      allowedUpdates.basePrice = parseFloat(updates.basePrice);
+    }
     if (updates.foodType) allowedUpdates.foodType = updates.foodType;
 
     const updated = await db.menuItem.update({
@@ -157,13 +175,9 @@ export async function PATCH(request: Request) {
 // DELETE — Item delete karo
 export async function DELETE(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("menu");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const { searchParams } = new URL(request.url);
     const itemId = searchParams.get("itemId");
@@ -180,7 +194,7 @@ export async function DELETE(request: Request) {
       include: { category: { include: { outlet: true } } },
     });
 
-    if (!item || item.category.outlet.restaurantId !== session.restaurantId) {
+    if (!item || item.category.outlet.restaurantId !== ctx.restaurantId) {
       return NextResponse.json(
         { success: false, error: "Item not found" },
         { status: 404 }

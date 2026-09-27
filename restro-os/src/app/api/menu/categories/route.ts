@@ -1,20 +1,16 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 
 // GET — Saari categories lao
 export async function GET() {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("menu");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const outlet = await db.outlet.findFirst({
-      where: { restaurantId: session.restaurantId, isActive: true },
+      where: { restaurantId: ctx.restaurantId, isActive: true },
     });
 
     if (!outlet) {
@@ -48,13 +44,9 @@ export async function GET() {
 // POST — Nayi category banao
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("menu");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const body = await request.json();
     const { name, description } = body;
@@ -67,7 +59,7 @@ export async function POST(request: Request) {
     }
 
     const outlet = await db.outlet.findFirst({
-      where: { restaurantId: session.restaurantId, isActive: true },
+      where: { restaurantId: ctx.restaurantId, isActive: true },
     });
 
     if (!outlet) {
@@ -97,5 +89,66 @@ export async function POST(request: Request) {
       { success: false, error: "Something went wrong" },
       { status: 500 }
     );
+  }
+}
+
+// PATCH — Category rename karo
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth("menu");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const { categoryId, name, description } = await request.json();
+
+    const category = await db.menuCategory.findFirst({
+      where: { id: categoryId, outlet: { restaurantId: ctx.restaurantId } },
+    });
+    if (!category) {
+      return NextResponse.json({ success: false, error: "Category not found" }, { status: 404 });
+    }
+
+    if (name !== undefined && !String(name).trim()) {
+      return NextResponse.json({ success: false, error: "Category ka naam daalo" }, { status: 400 });
+    }
+
+    const updated = await db.menuCategory.update({
+      where: { id: category.id },
+      data: {
+        name: name !== undefined ? String(name).trim() : undefined,
+        description: description !== undefined ? String(description).trim() || null : undefined,
+      },
+    });
+
+    return NextResponse.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Update category error:", error);
+    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
+  }
+}
+
+// DELETE — Category + uske saare items delete
+// Purane orders pe asar nahi — order mein item ka naam/price copy hota hai
+export async function DELETE(request: Request) {
+  try {
+    const auth = await requireAuth("menu");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const categoryId = new URL(request.url).searchParams.get("categoryId");
+
+    const category = await db.menuCategory.findFirst({
+      where: { id: categoryId || "", outlet: { restaurantId: ctx.restaurantId } },
+    });
+    if (!category) {
+      return NextResponse.json({ success: false, error: "Category not found" }, { status: 404 });
+    }
+
+    await db.menuCategory.delete({ where: { id: category.id } });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Delete category error:", error);
+    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
   }
 }

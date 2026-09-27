@@ -1,21 +1,17 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 
 // GET — Saare dining areas + tables lao
 export async function GET() {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     // Restaurant ka outlet dhundho
     const outlet = await db.outlet.findFirst({
-      where: { restaurantId: session.restaurantId, isActive: true },
+      where: { restaurantId: ctx.restaurantId, isActive: true },
     });
 
     if (!outlet) {
@@ -53,13 +49,9 @@ export async function GET() {
 // POST — Naya table banao
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const body = await request.json();
     const { diningAreaId, label } = body;
@@ -77,7 +69,7 @@ export async function POST(request: Request) {
       include: { outlet: true },
     });
 
-    if (!diningArea || diningArea.outlet.restaurantId !== session.restaurantId) {
+    if (!diningArea || diningArea.outlet.restaurantId !== ctx.restaurantId) {
       return NextResponse.json(
         { success: false, error: "Invalid dining area" },
         { status: 403 }
@@ -111,5 +103,109 @@ export async function POST(request: Request) {
       { success: false, error: "Something went wrong" },
       { status: 500 }
     );
+  }
+}
+
+// PATCH — Table rename / area change / QR on-off / naya QR
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const { tableId, label, diningAreaId, qrActive, regenerateQr } = await request.json();
+
+    const table = await db.table.findFirst({
+      where: { id: tableId, isActive: true, outlet: { restaurantId: ctx.restaurantId } },
+    });
+    if (!table) {
+      return NextResponse.json({ success: false, error: "Table not found" }, { status: 404 });
+    }
+
+    const data: { label?: string; diningAreaId?: string; qrActive?: boolean; qrCodeId?: string } = {};
+
+    if (label !== undefined) {
+      const newLabel = String(label).trim();
+      if (!newLabel) {
+        return NextResponse.json({ success: false, error: "Table label daalo" }, { status: 400 });
+      }
+      const duplicate = await db.table.findFirst({
+        where: { outletId: table.outletId, label: newLabel, id: { not: table.id } },
+      });
+      if (duplicate) {
+        return NextResponse.json(
+          { success: false, error: `Table "${newLabel}" already exists` },
+          { status: 409 }
+        );
+      }
+      data.label = newLabel;
+    }
+
+    if (diningAreaId !== undefined) {
+      const area = await db.diningArea.findFirst({
+        where: { id: diningAreaId, outletId: table.outletId, isActive: true },
+      });
+      if (!area) {
+        return NextResponse.json({ success: false, error: "Invalid dining area" }, { status: 400 });
+      }
+      data.diningAreaId = area.id;
+    }
+
+    if (typeof qrActive === "boolean") data.qrActive = qrActive;
+
+    // Purana QR leak ho gaya ho toh naya banao — purana turant band
+    if (regenerateQr === true) data.qrCodeId = crypto.randomUUID();
+
+    const updated = await db.table.update({ where: { id: table.id }, data });
+
+    return NextResponse.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Update table error:", error);
+    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
+  }
+}
+
+// DELETE — Table hatao
+export async function DELETE(request: Request) {
+  try {
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const tableId = new URL(request.url).searchParams.get("tableId");
+
+    const table = await db.table.findFirst({
+      where: { id: tableId || "", isActive: true, outlet: { restaurantId: ctx.restaurantId } },
+      include: { sessions: { select: { status: true } } },
+    });
+    if (!table) {
+      return NextResponse.json({ success: false, error: "Table not found" }, { status: 404 });
+    }
+
+    if (table.sessions.some((s) => s.status === "ACTIVE")) {
+      return NextResponse.json(
+        { success: false, error: "Is table pe customer baitha hai. Pehle bill settle karo." },
+        { status: 400 }
+      );
+    }
+
+    if (table.sessions.length === 0) {
+      await db.table.delete({ where: { id: table.id } });
+    } else {
+      // Purane orders/bills is table se jude hain — soft delete, label free kar do
+      await db.table.update({
+        where: { id: table.id },
+        data: {
+          isActive: false,
+          qrActive: false,
+          label: `${table.label} (deleted ${table.id.slice(0, 6)})`,
+        },
+      });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Delete table error:", error);
+    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
   }
 }

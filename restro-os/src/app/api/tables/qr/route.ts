@@ -1,18 +1,14 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 import QRCode from "qrcode";
 
 // GET — QR code generate karo for a table
 export async function GET(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId || !session.restaurantId) {
-      return NextResponse.json(
-        { success: false, error: "Not logged in" },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAuth("tables");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
 
     const { searchParams } = new URL(request.url);
     const tableId = searchParams.get("tableId");
@@ -30,7 +26,7 @@ export async function GET(request: Request) {
       include: { outlet: true },
     });
 
-    if (!table || table.outlet.restaurantId !== session.restaurantId) {
+    if (!table || table.outlet.restaurantId !== ctx.restaurantId) {
       return NextResponse.json(
         { success: false, error: "Table not found" },
         { status: 404 }
@@ -39,7 +35,7 @@ export async function GET(request: Request) {
 
     // Restaurant slug dhundho
     const restaurant = await db.restaurant.findUnique({
-      where: { id: session.restaurantId },
+      where: { id: ctx.restaurantId },
     });
 
     if (!restaurant) {
