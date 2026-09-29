@@ -79,6 +79,7 @@ export async function POST(request: Request) {
         name: user.name,
         email: user.email,
         hasRestaurant: user.restaurantUsers.length > 0,
+        isAdmin: user.isSaasAdmin,
       },
     });
   } catch (error) {

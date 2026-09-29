@@ -32,8 +32,8 @@ export function BusinessTabs({ restaurant }: { restaurant: React.ReactNode }) {
 
   return (
     <>
-      <section id="restaurant" className="bg-[#E8F3FE] border-b border-[#D5E7FB] scroll-mt-16">
-        <div id="hotel" className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-10 flex flex-col items-center scroll-mt-16">
+      <section id="restaurant" className="bg-[#E8F3FE] border-b border-[#D5E7FB] scroll-mt-24">
+        <div id="hotel" className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-10 flex flex-col items-center scroll-mt-24">
           <p className="text-sm font-medium text-[#1558B0] mb-4">Choose your business</p>
           <div role="tablist" aria-label="Business type" className="grid grid-cols-2 gap-3 sm:gap-4 w-full max-w-lg">
             {options.map(({ key, label, sub, Icon }) => {
@@ -72,14 +72,14 @@ export function BusinessTabs({ restaurant }: { restaurant: React.ReactNode }) {
               Coming Soon
             </h1>
             <p className="mt-6 text-lg text-[#5B6B82] max-w-xl mx-auto">
-              We are building cafora28 for hotels. If your hotel runs a restaurant or café, you can start using cafora28
+              We are building AADANT28 for hotels. If your hotel runs a restaurant or café, you can start using AADANT28
               for it today.
             </p>
             <button
               onClick={() => choose("restaurant")}
               className="mt-8 px-7 py-3.5 font-semibold text-white bg-[#1E6FD9] hover:bg-[#1558B0] rounded-xl transition"
             >
-              See cafora28 for restaurants
+              See AADANT28 for restaurants
             </button>
           </div>
         </section>

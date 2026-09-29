@@ -39,7 +39,8 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/dashboard");
+      // AADANT28 admin (bina restaurant ke) seedha admin panel pe
+      router.push(data.data.isAdmin && !data.data.hasRestaurant ? "/admin" : "/dashboard");
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);
@@ -72,7 +73,12 @@ export default function LoginPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-sm font-medium text-gray-700">Password</label>
+            <Link href="/forgot-password" className="text-xs text-[#1E6FD9] hover:text-[#1558B0] font-medium">
+              Forgot password?
+            </Link>
+          </div>
           <input
             type="password"
             name="password"

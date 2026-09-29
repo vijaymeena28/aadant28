@@ -328,7 +328,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, data: { ...baseData, upi } });
     }
 
-    // Razorpay (owner ka ya cafora28 ka) — fail hua toh order cancel, customer doosra option chune
+    // Razorpay (owner ka ya AADANT28 ka) — fail hua toh order cancel, customer doosra option chune
     try {
       const rzp = await createRazorpayOrder({
         mode: paymentMode,

@@ -3,8 +3,9 @@ import { db } from "@/lib/db";
 import { handlePaymentEvent, verifyWebhookSignature } from "@/lib/payments";
 import { refreshLinkedAccountStatus } from "@/lib/linked-account";
 import { activateSubscriptionByOrder } from "@/lib/subscription-payments";
+import { markQrOrderPaid } from "@/lib/qr-orders";
 
-// cafora28 ke Razorpay account ka webhook (RAZORPAY_PLATFORM payments + linked account status)
+// AADANT28 ke Razorpay account ka webhook (RAZORPAY_PLATFORM payments + linked account status)
 // Razorpay Dashboard → Webhooks → URL: <APP_URL>/api/webhooks/razorpay
 // Events: payment.captured, order.paid, product.route.activated, product.route.needs_clarification,
 //         product.route.under_review, account.suspended
@@ -22,11 +23,14 @@ export async function POST(request: Request) {
     const event = JSON.parse(raw);
     await handlePaymentEvent(event);
 
-    // cafora28 subscription payment — sirf isi (platform) webhook se, restaurant ke webhook se nahi
+    // AADANT28 subscription payment — sirf isi (platform) webhook se, restaurant ke webhook se nahi
     if (event.event === "payment.captured" || event.event === "order.paid") {
       const payment = event.payload?.payment?.entity;
       const orderId = payment?.order_id || event.payload?.order?.entity?.id;
-      if (payment?.id && orderId) await activateSubscriptionByOrder(orderId, payment.id);
+      if (payment?.id && orderId) {
+        await activateSubscriptionByOrder(orderId, payment.id);
+        await markQrOrderPaid(orderId, payment.id); // printed QR order
+      }
     }
 
     // Linked account ka status badla

@@ -7,6 +7,7 @@ import { decrypt } from "@/lib/crypto";
 import { nextSeq } from "@/lib/counter";
 import { todayKey } from "@/lib/time";
 import { notifyRestaurant } from "@/lib/push";
+import { onOrderToKitchen } from "@/lib/inventory";
 
 export type PaymentSettingsRow = NonNullable<Awaited<ReturnType<typeof db.paymentSettings.findUnique>>>;
 
@@ -127,7 +128,7 @@ export function verifyCheckoutSignature(
   return safeEqual(expected, signature);
 }
 
-// cafora28 ke apne Razorpay account ka checkout (subscription) signature
+// AADANT28 ke apne Razorpay account ka checkout (subscription) signature
 export function verifyPlatformCheckout(razorpayOrderId: string, razorpayPaymentId: string, signature: string) {
   const expected = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET || "")
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
@@ -191,6 +192,9 @@ export async function activateOrderSideEffects(tx: Prisma.TransactionClient, ord
       data: { totalOrders: { increment: 1 }, totalSpend: { increment: order.total } },
     });
   }
+
+  // Inventory: owner ne "kitchen mein jaate hi" chuna ho toh recipe se maal ghatao
+  await onOrderToKitchen(tx, order.restaurantId, order.id);
 
   return order;
 }

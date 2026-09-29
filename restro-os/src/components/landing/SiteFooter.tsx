@@ -1,6 +1,6 @@
 import Link from "next/link";
-import Image from "next/image";
 import { BUSINESS } from "@/lib/business";
+import { FullLogo } from "@/components/Logo";
 
 const columns = [
   {
@@ -35,10 +35,7 @@ export function SiteFooter() {
     <footer className="bg-[#0F2E57] text-white/80">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
-          <div className="flex items-center gap-2">
-            <Image src="/logo.png" alt="" width={28} height={28} className="rounded ring-2 ring-white/20" />
-            <span className="font-[family-name:var(--font-display)] font-bold text-lg text-white">{BUSINESS.brand}</span>
-          </div>
+          <FullLogo imgClassName="h-16 w-auto" />
           <address className="not-italic mt-4 text-sm leading-relaxed">
             {BUSINESS.addressLines.map((l) => (
               <span key={l} className="block">{l}</span>

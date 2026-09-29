@@ -62,7 +62,7 @@ const features = [
   {
     icon: IndianRupee,
     title: "Online payments",
-    text: "Let guests pay before the order reaches the kitchen. Take UPI straight to your own account, use your Razorpay account, or accept payments through cafora28.",
+    text: "Let guests pay before the order reaches the kitchen. Take UPI straight to your own account, use your Razorpay account, or accept payments through AADANT28.",
     points: ["UPI to your account with 0% fees", "Cards and netbanking through Razorpay", "Money settles directly to your bank"],
   },
   {
@@ -100,7 +100,7 @@ const features = [
 const payments = [
   { name: "UPI to your account", note: "0% fees", text: "GPay, PhonePe, Paytm — you confirm the money arrived." },
   { name: "Your Razorpay account", note: "Auto-verified", text: "UPI, cards and netbanking, confirmed automatically." },
-  { name: "cafora28 Payments", note: "No gateway needed", text: "No Razorpay? Payments settle straight to your bank." },
+  { name: "AADANT28 Payments", note: "No gateway needed", text: "No Razorpay? Payments settle straight to your bank." },
   { name: "Pay at the counter", note: "Cash or card", text: "Order now, pay when leaving — the classic way." },
 ];
 
@@ -191,7 +191,7 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
       </section>
 
       {/* How it works — asli sequence, isliye step numbers */}
-      <section id="how" className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20 scroll-mt-16">
+      <section id="how" className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20 scroll-mt-24">
         <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl sm:text-4xl tracking-tight text-center">
           How it works
         </h2>
@@ -211,7 +211,7 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
       </section>
 
       {/* Features — ek line mein 2 */}
-      <section id="features" className="bg-[#E8F3FE] scroll-mt-16">
+      <section id="features" className="bg-[#E8F3FE] scroll-mt-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20">
           <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl sm:text-4xl tracking-tight text-center">
             Everything your restaurant gets
@@ -244,7 +244,7 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
       </section>
 
       {/* Payments */}
-      <section id="payments" className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20 scroll-mt-16">
+      <section id="payments" className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20 scroll-mt-24">
         <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl sm:text-4xl tracking-tight text-center">
           Get paid the way you want
         </h2>
@@ -263,7 +263,7 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
       </section>
 
       {/* Plans */}
-      <section id="plans" className="bg-gradient-to-b from-[#E8F3FE] to-[#F6FAFF] scroll-mt-16">
+      <section id="plans" className="bg-gradient-to-b from-[#E8F3FE] to-[#F6FAFF] scroll-mt-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20">
           <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl sm:text-4xl tracking-tight text-center">
             Subscription plans

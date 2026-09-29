@@ -99,7 +99,7 @@ export async function PATCH(request: Request) {
 
     if (body.platformEnabled !== undefined) next.platformEnabled = body.platformEnabled;
     if (next.platformEnabled && next.linkedAccountStatus !== "activated") {
-      return jsonError("cafora28 Payments can be enabled once your bank account is activated", 400);
+      return jsonError("AADANT28 Payments can be enabled once your bank account is activated", 400);
     }
 
     if (!next.counterEnabled && !next.upiEnabled && !next.razorpayEnabled && !next.platformEnabled) {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Logo } from "@/components/Logo";
+import { FullLogo } from "@/components/Logo";
 import { canAccess, homeFor, type Section } from "@/lib/permissions";
 
 const menuItems: { name: string; href: string; icon: string; section: Section }[] = [
@@ -14,8 +14,11 @@ const menuItems: { name: string; href: string; icon: string; section: Section }[
   { name: "Tables & QR", href: "/dashboard/tables", icon: "🪑", section: "tables" },
   { name: "Billing", href: "/dashboard/billing", icon: "🧾", section: "billing" },
   { name: "Customers", href: "/dashboard/customers", icon: "👥", section: "customers" },
+  { name: "Inventory", href: "/dashboard/inventory", icon: "📦", section: "inventory" },
   { name: "Rewards", href: "/dashboard/rewards", icon: "🎁", section: "rewards" },
   { name: "Staff", href: "/dashboard/staff", icon: "🧑‍🍳", section: "staff" },
+  { name: "Attendance & Salary", href: "/dashboard/hr", icon: "🗓️", section: "hr" },
+  { name: "Order QR Prints", href: "/dashboard/qr-orders", icon: "🖨️", section: "qrorders" },
   { name: "Payments", href: "/dashboard/payments", icon: "💰", section: "payments" },
   { name: "Settings", href: "/dashboard/settings", icon: "⚙️", section: "settings" },
   { name: "Subscription", href: "/dashboard/subscribe", icon: "💳", section: "subscription" },
@@ -60,7 +63,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
     <>
       {/* Mobile top bar */}
       <div className="md:hidden fixed top-0 inset-x-0 z-30 h-14 bg-[#0F2E57] text-white flex items-center justify-between px-4">
-        <Logo size={28} light />
+        <FullLogo imgClassName="h-9 w-auto" />
         <button onClick={() => setOpen(true)} className="text-2xl px-2" aria-label="Open menu">
           ☰
         </button>
@@ -75,7 +78,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
       >
         <div className="p-5 border-b border-white/10 flex items-start justify-between">
           <div className="min-w-0">
-            <Logo size={32} light />
+            <FullLogo imgClassName="w-48 h-auto" />
             {restaurantName && (
               <p className="text-xs text-[#9CC4F0] mt-2 truncate">{restaurantName}</p>
             )}
@@ -109,6 +112,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
           <div className="mb-3">
             <p className="text-sm font-medium truncate">{userName}</p>
             <p className="text-xs text-[#9CC4F0]">{role}</p>
+            <Link href="/change-password" className="text-xs text-[#C9DCF2] hover:text-white">🔑 Change password</Link>
           </div>
           <button
             onClick={handleLogout}

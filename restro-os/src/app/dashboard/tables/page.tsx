@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { makeQrCard, qrFileName } from "@/lib/qr-card";
+import { BUSINESS } from "@/lib/business";
 
 interface Table {
   id: string;
@@ -27,6 +29,8 @@ export default function TablesPage() {
     label: string;
     qrImage: string;
     qrUrl: string;
+    cardImage?: string;
+    fileName?: string;
   }>({ show: false, tableId: "", label: "", qrImage: "", qrUrl: "" });
 
   // Data load karo
@@ -102,12 +106,27 @@ export default function TablesPage() {
       const res = await fetch(`/api/tables/qr?tableId=${tableId}`);
       const data = await res.json();
       if (data.success) {
+        // QR ke upar restaurant + area + table ka naam — print karke pehchaan rahe
+        let cardImage: string | undefined;
+        try {
+          cardImage = await makeQrCard({
+            qrImage: data.data.qrImage,
+            restaurantName: data.data.restaurantName,
+            areaName: data.data.areaName,
+            tableLabel: data.data.label,
+            brand: BUSINESS.brand,
+          });
+        } catch {
+          cardImage = undefined;
+        }
         setQrModal({
           show: true,
           tableId,
           label,
           qrImage: data.data.qrImage,
           qrUrl: data.data.qrUrl,
+          cardImage,
+          fileName: qrFileName(data.data.restaurantName, data.data.areaName, data.data.label),
         });
       } else {
         alert(data.error);
@@ -175,9 +194,20 @@ export default function TablesPage() {
   // QR download karo
   const handleDownloadQR = () => {
     const link = document.createElement("a");
-    link.download = `QR-${qrModal.label}.png`;
-    link.href = qrModal.qrImage;
+    link.download = qrModal.fileName || `QR-${qrModal.label}.png`;
+    link.href = qrModal.cardImage || qrModal.qrImage;
     link.click();
+  };
+
+  // Seedha print — sirf card, poora page nahi
+  const handlePrintQR = () => {
+    const src = qrModal.cardImage || qrModal.qrImage;
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(
+      `<html><head><title>${qrModal.fileName || "QR"}</title><style>@page{margin:10mm}body{margin:0;display:flex;justify-content:center}img{width:90mm;height:auto}</style></head><body><img src="${src}" onload="setTimeout(()=>{window.print()},200)"></body></html>`
+    );
+    w.document.close();
   };
 
   if (loading) {
@@ -314,11 +344,9 @@ export default function TablesPage() {
             <p className="text-xs text-gray-500 mb-4 break-all">{qrModal.qrUrl}</p>
 
             <img
-              src={qrModal.qrImage}
+              src={qrModal.cardImage || qrModal.qrImage}
               alt={`QR for ${qrModal.label}`}
-              className="mx-auto mb-4 rounded-lg border"
-              width={250}
-              height={250}
+              className="mx-auto mb-4 rounded-lg border w-60 h-auto"
             />
 
             <div className="flex gap-3">
@@ -326,7 +354,13 @@ export default function TablesPage() {
                 onClick={handleDownloadQR}
                 className="flex-1 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
               >
-                ⬇️ Download QR
+                ⬇️ Download
+              </button>
+              <button
+                onClick={handlePrintQR}
+                className="flex-1 py-2.5 bg-[#E8F3FE] hover:bg-[#DCEBFC] text-[#1558B0] font-medium rounded-lg text-sm transition"
+              >
+                🖨️ Print
               </button>
               <button
                 onClick={handleRegenerateQR}

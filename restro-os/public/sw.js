@@ -12,8 +12,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: "/logo.png",
-      badge: "/logo.png",
+      icon: "/logo-icon.png",
+      badge: "/logo-icon.png",
       tag: data.tag,
       renotify: true,
       requireInteraction: true, // jab tak tap na karo, notification screen pe rahe

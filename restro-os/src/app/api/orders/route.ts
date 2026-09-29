@@ -3,6 +3,7 @@ import { Prisma, OrderStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { startOfToday } from "@/lib/time";
+import { onOrderCancelled } from "@/lib/inventory";
 
 const ORDER_STATUSES: OrderStatus[] = ["AWAITING_PAYMENT", "NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED", "CANCELLED"];
 
@@ -152,6 +153,9 @@ export async function PATCH(request: Request) {
       } else if (status === "READY" || status === "COMPLETED" || status === "CANCELLED") {
         await tx.kOT.updateMany({ where: { orderId }, data: { status: "COMPLETED" } });
       }
+
+      // Cancel — recipe se ghata maal wapas
+      if (status === "CANCELLED") await onOrderCancelled(tx, ctx.restaurantId, orderId, ctx.userId);
 
       // Cancel hua toh customer ka spend/order count wapas ghatao
       if (status === "CANCELLED" && order.customerId) {

@@ -320,7 +320,7 @@ export default function RewardsPage() {
               </button>
               {!program.enabled && <p className="text-xs text-gray-500 mt-1">Turn on the stamp card below to give stamps.</p>}
               <p className="text-xs text-gray-500 mt-2">
-                Rewards for app orders are applied in Billing. Use &ldquo;Give&rdquo; here only when the guest is not billed through cafora28.
+                Rewards for app orders are applied in Billing. Use &ldquo;Give&rdquo; here only when the guest is not billed through AADANT28.
               </p>
             </div>
           </div>

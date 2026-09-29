@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { nextSeq } from "@/lib/counter";
 import { startOfToday } from "@/lib/time";
+import { onBillSettled } from "@/lib/inventory";
 import {
   addStamp,
   cardState,
@@ -367,6 +368,9 @@ export async function POST(request: Request) {
           redeemedBy: ctx.userId,
         });
       }
+
+      // Inventory: owner ne "bill settle pe" chuna ho toh ab maal ghatao
+      await onBillSettled(tx, ctx.restaurantId, billable.map((o) => o.id), ctx.userId);
 
       let stamp = null;
       if (s.customerId) {

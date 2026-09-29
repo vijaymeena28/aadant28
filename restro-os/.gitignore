@@ -37,3 +37,6 @@ next-env.d.ts
 
 # Secrets — kabhi commit mat karna
 .env
+
+# Local production build check
+/.next-build/

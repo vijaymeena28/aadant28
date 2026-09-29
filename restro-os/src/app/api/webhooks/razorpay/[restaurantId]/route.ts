@@ -5,8 +5,9 @@ import { handlePaymentEvent, verifyWebhookSignature } from "@/lib/payments";
 
 // Owner ke apne Razorpay account ka webhook (RAZORPAY_OWN payments)
 // Owner apne Razorpay Dashboard mein ye URL + webhook secret daalta hai (Payments settings page pe dikhta hai)
-export async function POST(request: Request, { params }: { params: { restaurantId: string } }) {
-  const settings = await db.paymentSettings.findUnique({ where: { restaurantId: params.restaurantId } });
+export async function POST(request: Request, { params }: { params: Promise<{ restaurantId: string }> }) {
+  const { restaurantId } = await params; // Next 15: params async hai
+  const settings = await db.paymentSettings.findUnique({ where: { restaurantId } });
   if (!settings?.razorpayWebhookSecretEnc) {
     return NextResponse.json({ ok: false, error: "Webhook not configured" }, { status: 404 });
   }

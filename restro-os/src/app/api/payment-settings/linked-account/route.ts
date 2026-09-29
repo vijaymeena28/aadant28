@@ -5,8 +5,8 @@ import { requireAuth, jsonError } from "@/lib/api";
 import { platformClient, platformReady } from "@/lib/payments";
 import { refreshLinkedAccountStatus } from "@/lib/linked-account";
 
-// cafora28 Payments — restaurant ka Razorpay Route "linked account"
-// Customer cafora28 ke Razorpay pe pay karta hai, Razorpay 1% fee kaat ke baaki seedha is bank account mein bhejta hai
+// AADANT28 Payments — restaurant ka Razorpay Route "linked account"
+// Customer AADANT28 ke Razorpay pe pay karta hai, Razorpay 1% fee kaat ke baaki seedha is bank account mein bhejta hai
 
 const schema = z.object({
   legalBusinessName: z.string().trim().min(3).max(120),
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    if (!platformReady()) return jsonError("cafora28 Payments is not available yet", 503);
+    if (!platformReady()) return jsonError("AADANT28 Payments is not available yet", 503);
 
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);

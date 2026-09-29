@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { Menu, X } from "lucide-react";
+import { FullLogo } from "@/components/Logo";
 
 const menuLinks = [
   { label: "For Restaurants", href: "/#restaurant" },
@@ -26,16 +26,17 @@ export function LandingHeader() {
 
   return (
     <header className="sticky top-0 z-40 bg-[#0F2E57] text-white shadow-[0_6px_20px_-12px_rgba(11,37,69,0.8)]">
-      <div className="mx-auto max-w-6xl h-16 px-4 sm:px-6 grid grid-cols-[1fr_auto_1fr] items-center">
-        <Link href="/" className="justify-self-start rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7DB8F5]" aria-label="cafora28 home">
-          <Image src="/logo.png" alt="cafora28 logo" width={38} height={38} className="rounded-lg ring-2 ring-white/30" priority />
+      <div className="mx-auto max-w-6xl h-20 md:h-24 px-4 sm:px-6 grid grid-cols-[1fr_auto_1fr] items-center">
+        <Link href="/" className="justify-self-start rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7DB8F5]" aria-label="AADANT28 home">
+          <FullLogo imgClassName="h-12 sm:h-14 md:h-[72px] w-auto" />
         </Link>
 
-        <Link href="/" className="font-[family-name:var(--font-display)] font-extrabold text-2xl tracking-tight">
-          cafora28
+        {/* Logo mein naam hai — chhoti screen pe beech wala naam chhupa do */}
+        <Link href="/" className="hidden md:block font-[family-name:var(--font-display)] font-extrabold text-3xl tracking-wide">
+          AADANT28
         </Link>
 
-        <div className="justify-self-end flex items-center gap-1 sm:gap-2">
+        <div className="col-start-3 justify-self-end flex items-center gap-1 sm:gap-2">
           <Link href="/login" className="hidden sm:inline-block px-3 py-2 text-sm font-medium text-white/90 hover:text-white">
             Log in
           </Link>
@@ -58,8 +59,8 @@ export function LandingHeader() {
 
       {open && (
         <>
-          <div className="fixed inset-0 top-16 bg-[#0B2545]/30" onClick={() => setOpen(false)} />
-          <nav className="absolute right-4 sm:right-6 top-[4.5rem] w-64 bg-white text-[#0B2545] rounded-2xl shadow-2xl border border-[#E3EDF7] p-2">
+          <div className="fixed inset-0 top-20 md:top-24 bg-[#0B2545]/30" onClick={() => setOpen(false)} />
+          <nav className="absolute right-4 sm:right-6 top-[5.5rem] md:top-[6.5rem] w-64 bg-white text-[#0B2545] rounded-2xl shadow-2xl border border-[#E3EDF7] p-2">
             {menuLinks.map((l) => (
               <a
                 key={l.href}

@@ -62,7 +62,7 @@ export default async function DashboardLayout({
         </div>
       );
     }
-    const path = headers().get("x-pathname") || "";
+    const path = (await headers()).get("x-pathname") || "";
     if (!path.startsWith("/dashboard/subscribe")) {
       redirect("/dashboard/subscribe");
     }

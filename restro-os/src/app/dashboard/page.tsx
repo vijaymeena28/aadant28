@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { startOfToday } from "@/lib/time";
 import { canAccess, homeFor } from "@/lib/permissions";
+import { isLow } from "@/lib/inventory";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -21,16 +22,16 @@ export default async function DashboardPage() {
   });
 
   if (!restaurantUser) {
-    redirect("/dashboard/setup");
+    // Admin ka apna restaurant nahi — admin panel pe bhejo
+    const me = await db.user.findUnique({ where: { id: session.userId }, select: { isSaasAdmin: true } });
+    redirect(me?.isSaasAdmin ? "/admin" : "/dashboard/setup");
   }
 
   const restaurant = restaurantUser.restaurant;
 
+  // Session mein restaurant nahi — cookie yahan nahi likh sakte, route handler se bharo
   if (!session.restaurantId) {
-    session.restaurantId = restaurant.id;
-    session.restaurantName = restaurant.name;
-    session.role = restaurantUser.role;
-    await session.save();
+    redirect("/api/auth/refresh-session");
   }
 
   // Kitchen/Waiter ko seedha unke page pe bhejo
@@ -65,6 +66,16 @@ export default async function DashboardPage() {
   const collected = Number(invoiceTotals._sum.total || 0);
   const orderValue = Number(orderTotals._sum.total || 0);
 
+  // Inventory: kam stock wale items (alert level set ho tab)
+  const lowStock = canAccess(restaurantUser.role, "inventory")
+    ? (
+        await db.stockItem.findMany({
+          where: { restaurantId: restaurant.id, isActive: true, lowStockLevel: { gt: 0 } },
+          select: { name: true, currentQty: true, lowStockLevel: true },
+        })
+      ).filter(isLow)
+    : [];
+
   const stats = [
     { label: "Today's Orders", value: String(totalOrders), sub: `${countOf("CANCELLED")} cancelled`, icon: "📦", color: "bg-[#E8F3FE] text-[#1558B0]" },
     { label: "Collected", value: `₹${collected.toFixed(0)}`, sub: `${invoiceTotals._count} bills • ₹${orderValue.toFixed(0)} ordered`, icon: "💰", color: "bg-emerald-50 text-emerald-700" },
@@ -86,6 +97,16 @@ export default async function DashboardPage() {
           </div>
         ))}
       </div>
+
+      {lowStock.length > 0 && (
+        <Link href="/dashboard/inventory" className="block bg-red-50 border border-red-200 rounded-xl p-4 mb-6 hover:bg-red-100 transition">
+          <p className="font-semibold text-red-700">⚠️ {lowStock.length} item{lowStock.length > 1 ? "s are" : " is"} low on stock</p>
+          <p className="text-sm text-red-600 mt-0.5">
+            {lowStock.slice(0, 5).map((i) => i.name).join(", ")}
+            {lowStock.length > 5 ? ` +${lowStock.length - 5} more` : ""} — tap to open Inventory
+          </p>
+        </Link>
+      )}
 
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <h2 className="font-semibold text-gray-900 mb-4">Quick Actions</h2>

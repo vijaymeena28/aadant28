@@ -287,14 +287,14 @@ export default function PaymentsPage() {
         </details>
       </section>
 
-      {/* Option 3: cafora28 Payments (Route) */}
+      {/* Option 3: AADANT28 Payments (Route) */}
       <section className="bg-white rounded-xl border p-5 mb-4">
         <div className="flex items-start justify-between gap-4 mb-3">
           <div>
-            <h2 className="font-semibold text-gray-900">🏦 cafora28 Payments</h2>
+            <h2 className="font-semibold text-gray-900">🏦 AADANT28 Payments</h2>
             <p className="text-sm text-gray-500">
-              No Razorpay account? Accept online payments through cafora28. Razorpay sends the money
-              <b> directly to your bank account</b> — cafora28 never holds it. Platform fee: <b>{s.platformFeePercent}%</b> per payment.
+              No Razorpay account? Accept online payments through AADANT28. Razorpay sends the money
+              <b> directly to your bank account</b> — AADANT28 never holds it. Platform fee: <b>{s.platformFeePercent}%</b> per payment.
             </p>
           </div>
           <Toggle
@@ -309,7 +309,7 @@ export default function PaymentsPage() {
         )}
 
         {!s.platformAvailable ? (
-          <p className="text-sm text-gray-500">cafora28 Payments is not available yet.</p>
+          <p className="text-sm text-gray-500">AADANT28 Payments is not available yet.</p>
         ) : (
           <>
             {linkedStatus && (
@@ -334,7 +334,7 @@ export default function PaymentsPage() {
             {showBankForm && (
               <div className="border rounded-lg p-4 mt-2 bg-gray-50">
                 <p className="text-xs text-gray-500 mb-3">
-                  These details are sent securely to Razorpay for KYC. cafora28 does not store your full bank account number.
+                  These details are sent securely to Razorpay for KYC. AADANT28 does not store your full bank account number.
                 </p>
                 <p className="text-xs font-semibold text-gray-700 mb-2">Business</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
@@ -384,7 +384,7 @@ export default function PaymentsPage() {
 
             {s.linkedAccountStatus && s.linkedAccountStatus !== "activated" && !showBankForm && (
               <p className="text-xs text-gray-500 mt-3">
-                Razorpay usually verifies accounts within 1–3 working days. You can enable cafora28 Payments once the status is Active.
+                Razorpay usually verifies accounts within 1–3 working days. You can enable AADANT28 Payments once the status is Active.
               </p>
             )}
           </>

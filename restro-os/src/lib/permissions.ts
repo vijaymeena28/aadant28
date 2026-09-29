@@ -17,7 +17,10 @@ export type Section =
   | "settings"
   | "subscription"
   | "payments"
-  | "rewards";
+  | "rewards"
+  | "qrorders"
+  | "inventory"
+  | "hr";
 
 const ACCESS: Record<Section, Role[]> = {
   dashboard: ["OWNER", "MANAGER", "CASHIER"],
@@ -32,6 +35,9 @@ const ACCESS: Record<Section, Role[]> = {
   subscription: ["OWNER"],
   payments: ["OWNER"],
   rewards: ["OWNER", "MANAGER", "CASHIER"],
+  qrorders: ["OWNER", "MANAGER"],
+  inventory: ["OWNER", "MANAGER", "KITCHEN"],
+  hr: ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"],
 };
 
 export function canAccess(role: string | undefined | null, section: Section) {

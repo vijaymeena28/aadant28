@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     // Table dhundho + verify restaurant ownership
     const table = await db.table.findFirst({
       where: { id: tableId },
-      include: { outlet: true },
+      include: { outlet: true, diningArea: { select: { name: true } } },
     });
 
     if (!table || table.outlet.restaurantId !== ctx.restaurantId) {
@@ -62,6 +62,8 @@ export async function GET(request: Request) {
       data: {
         tableId: table.id,
         label: table.label,
+        areaName: table.diningArea.name,
+        restaurantName: restaurant.name,
         qrCodeId: table.qrCodeId,
         qrUrl,
         qrImage: qrDataUrl,

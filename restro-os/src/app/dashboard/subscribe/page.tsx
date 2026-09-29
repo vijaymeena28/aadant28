@@ -88,7 +88,7 @@ export default function SubscribePage() {
         key: d.keyId,
         amount: d.amount,
         currency: d.currency,
-        name: "cafora28",
+        name: "AADANT28",
         description: `${d.planName} subscription`,
         order_id: d.orderId,
         prefill: d.prefill,
@@ -134,7 +134,7 @@ export default function SubscribePage() {
       <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
 
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Subscription</h1>
-      <p className="text-gray-500 mb-6">Your cafora28 plan and payments</p>
+      <p className="text-gray-500 mb-6">Your AADANT28 plan and payments</p>
 
       {success && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -171,7 +171,7 @@ export default function SubscribePage() {
         </div>
       ) : (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 mb-8">
-          <p className="font-semibold text-amber-900">Choose a plan to start using cafora28</p>
+          <p className="font-semibold text-amber-900">Choose a plan to start using AADANT28</p>
           <p className="text-sm text-amber-800">
             After payment you can set up your restaurant, add your menu and start taking orders.
           </p>
