@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { canAccess, type Section } from "@/lib/permissions";
+import { userHasAccess } from "@/lib/subscription";
 
 export function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -31,11 +32,16 @@ export async function requireAuth(
   });
 
   if (!membership || !membership.isActive || !membership.user.isActive) {
-    return { error: jsonError("Access removed. Owner se contact karo.", 403) };
+    return { error: jsonError("Your access has been removed. Please contact the owner.", 403) };
   }
 
   if (!canAccess(membership.role, section)) {
-    return { error: jsonError("Aapko is kaam ki permission nahi hai", 403) };
+    return { error: jsonError("You do not have permission to do this", 403) };
+  }
+
+  // Plan expire — dashboard APIs band (subscription API iske bahar hai)
+  if (!(await userHasAccess(session.userId, session.restaurantId))) {
+    return { error: jsonError("Your subscription is not active. Please renew your plan.", 402) };
   }
 
   return {

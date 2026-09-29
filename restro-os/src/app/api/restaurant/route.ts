@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { requireAuth } from "@/lib/api";
+import { userHasAccess } from "@/lib/subscription";
 
 // GET — Apne restaurant ki info lo
 export async function GET() {
@@ -52,12 +53,20 @@ export async function POST(request: Request) {
       );
     }
 
+    // Pehle plan, phir restaurant setup
+    if (!(await userHasAccess(session.userId))) {
+      return NextResponse.json(
+        { success: false, error: "Please subscribe to a plan before setting up your restaurant." },
+        { status: 402 }
+      );
+    }
+
     const body = await request.json();
     const { name, description, address, city, phone, email, gstNumber, googleReviewUrl } = body;
 
     if (!name || name.trim().length < 2) {
       return NextResponse.json(
-        { success: false, error: "Restaurant ka naam daalo (minimum 2 characters)" },
+        { success: false, error: "Please enter a restaurant name (minimum 2 characters)" },
         { status: 400 }
       );
     }
@@ -93,7 +102,7 @@ export async function POST(request: Request) {
           email: email?.trim() || null,
           gstNumber: gstNumber?.trim() || null,
           googleReviewUrl: googleReviewUrl?.trim() || null,
-          taxPercent: 5, // Default 5% GST
+          taxPercent: 0, // GST owner Settings mein khud ON karega
         },
       });
 
@@ -115,6 +124,12 @@ export async function POST(request: Request) {
           city: city?.trim() || null,
           phone: phone?.trim() || null,
         },
+      });
+
+      // Owner ne setup se pehle jo plan liya tha, usse is restaurant se jodo
+      await tx.subscription.updateMany({
+        where: { userId: session.userId, restaurantId: null, status: "ACTIVE" },
+        data: { restaurantId: restaurant.id },
       });
 
       return { restaurant, outlet };
@@ -161,7 +176,7 @@ export async function PATCH(request: Request) {
     const serviceChargePercent = pct(body.serviceChargePercent, 20);
     if (Number.isNaN(taxPercent) || Number.isNaN(serviceChargePercent)) {
       return NextResponse.json(
-        { success: false, error: "Tax 0-28% aur service charge 0-20% ke beech hona chahiye" },
+        { success: false, error: "Tax must be 0–28% and service charge 0–20%" },
         { status: 400 }
       );
     }
@@ -177,6 +192,7 @@ export async function PATCH(request: Request) {
         email: body.email?.trim() || undefined,
         gstNumber: body.gstNumber?.trim() || undefined,
         googleReviewUrl: body.googleReviewUrl?.trim() || undefined,
+        instagramUrl: body.instagramUrl?.trim() || undefined,
         taxPercent,
         serviceChargePercent,
         collectCustomerName: body.collectCustomerName,

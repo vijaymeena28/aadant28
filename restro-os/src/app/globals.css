@@ -12,3 +12,42 @@ body {
 .card {
   @apply bg-white rounded-xl border border-gray-200 shadow-sm;
 }
+/* Landing hero — KOT ticket printer se nikalta hai */
+@keyframes ticket-print {
+  from { transform: translateY(-78%); clip-path: inset(78% 0 0 0); }
+  to { transform: translateY(0); clip-path: inset(0 0 0 0); }
+}
+@keyframes ticket-stamp {
+  0% { opacity: 0; transform: rotate(-8deg) scale(1.6); }
+  100% { opacity: 1; transform: rotate(-8deg) scale(1); }
+}
+.ticket-print {
+  animation: ticket-print 1.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.3s both;
+}
+.ticket-stamp {
+  animation: ticket-stamp 0.35s ease-out 2s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket-print,
+  .ticket-stamp {
+    animation: none;
+  }
+}
+
+/* About / Policy pages ka text */
+.legal-prose h2 {
+  @apply font-bold text-xl text-[#0B2545] mt-10 mb-3;
+  font-family: var(--font-display);
+}
+.legal-prose h2:first-child {
+  @apply mt-0;
+}
+.legal-prose p {
+  @apply text-[#3D4B61] leading-relaxed mb-4;
+}
+.legal-prose ul {
+  @apply list-disc pl-6 mb-4 space-y-1.5 text-[#3D4B61];
+}
+.legal-prose a {
+  @apply text-[#1E6FD9] underline underline-offset-2;
+}

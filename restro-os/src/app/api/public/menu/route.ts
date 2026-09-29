@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { availableModes, getPaymentSettings } from "@/lib/payments";
+import { restaurantHasAccess } from "@/lib/subscription";
+import { getActiveRewards, getProgram } from "@/lib/loyalty";
 
 // GET — Public menu data (no login needed)
 export async function GET(request: Request) {
@@ -27,6 +30,7 @@ export async function GET(request: Request) {
         currency: true,
         taxPercent: true,
         googleReviewUrl: true,
+        instagramUrl: true,
         collectCustomerName: true,
         collectCustomerPhone: true,
         requireConsent: true,
@@ -37,6 +41,14 @@ export async function GET(request: Request) {
       return NextResponse.json(
         { success: false, error: "Restaurant not found" },
         { status: 404 }
+      );
+    }
+
+    // Restaurant ka plan expire — online ordering band
+    if (!(await restaurantHasAccess(restaurant.id))) {
+      return NextResponse.json(
+        { success: false, error: "Online ordering is not available right now. Please order with the staff." },
+        { status: 403 }
       );
     }
 
@@ -86,6 +98,19 @@ export async function GET(request: Request) {
     // Sirf woh categories bhejo jinme items hain
     const filteredCategories = categories.filter((cat) => cat.items.length > 0);
 
+    // Owner ne kaunse payment options ON kiye hain (koi secret nahi)
+    const paymentModes = availableModes(await getPaymentSettings(restaurant.id));
+
+    // Stamp card ON hai toh customer ko rewards dikhao
+    const program = await getProgram(restaurant.id);
+    const loyalty = program.enabled
+      ? {
+          cardName: program.cardName,
+          stampIcon: program.stampIcon,
+          rewards: (await getActiveRewards(restaurant.id)).map((r) => ({ title: r.title, stampsRequired: r.stampsRequired })),
+        }
+      : null;
+
     return NextResponse.json({
       success: true,
       data: {
@@ -100,6 +125,8 @@ export async function GET(request: Request) {
           qrCodeId: table.qrCodeId,
         },
         categories: filteredCategories,
+        paymentModes,
+        loyalty,
       },
     });
   } catch (error) {

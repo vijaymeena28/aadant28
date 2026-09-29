@@ -1,0 +1,45 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { handlePaymentEvent, verifyWebhookSignature } from "@/lib/payments";
+import { refreshLinkedAccountStatus } from "@/lib/linked-account";
+import { activateSubscriptionByOrder } from "@/lib/subscription-payments";
+
+// cafora28 ke Razorpay account ka webhook (RAZORPAY_PLATFORM payments + linked account status)
+// Razorpay Dashboard → Webhooks → URL: <APP_URL>/api/webhooks/razorpay
+// Events: payment.captured, order.paid, product.route.activated, product.route.needs_clarification,
+//         product.route.under_review, account.suspended
+export async function POST(request: Request) {
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  if (!secret) return NextResponse.json({ ok: false }, { status: 500 });
+
+  const raw = await request.text();
+  const signature = request.headers.get("x-razorpay-signature") || "";
+  if (!verifyWebhookSignature(raw, signature, secret)) {
+    return NextResponse.json({ ok: false, error: "Invalid signature" }, { status: 400 });
+  }
+
+  try {
+    const event = JSON.parse(raw);
+    await handlePaymentEvent(event);
+
+    // cafora28 subscription payment — sirf isi (platform) webhook se, restaurant ke webhook se nahi
+    if (event.event === "payment.captured" || event.event === "order.paid") {
+      const payment = event.payload?.payment?.entity;
+      const orderId = payment?.order_id || event.payload?.order?.entity?.id;
+      if (payment?.id && orderId) await activateSubscriptionByOrder(orderId, payment.id);
+    }
+
+    // Linked account ka status badla
+    const accountId: string | undefined = event.account_id;
+    if (accountId && /^(product\.route\.|account\.)/.test(event.event || "")) {
+      const settings = await db.paymentSettings.findFirst({ where: { linkedAccountId: accountId } });
+      if (settings) await refreshLinkedAccountStatus(settings.restaurantId);
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Platform webhook error:", error);
+    // 500 pe Razorpay retry karega
+    return NextResponse.json({ ok: false }, { status: 500 });
+  }
+}

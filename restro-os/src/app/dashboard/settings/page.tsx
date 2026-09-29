@@ -6,6 +6,8 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  // GST lena hai ya nahi — owner ka faisla. OFF = 0%
+  const [gstOn, setGstOn] = useState(false);
   const [form, setForm] = useState({
     name: "",
     description: "",
@@ -15,6 +17,7 @@ export default function SettingsPage() {
     email: "",
     gstNumber: "",
     googleReviewUrl: "",
+    instagramUrl: "",
     taxPercent: "",
     serviceChargePercent: "",
     collectCustomerName: true,
@@ -28,6 +31,7 @@ export default function SettingsPage() {
         const data = await res.json();
         if (data.success && data.data.length > 0) {
           const r = data.data[0];
+          setGstOn(Number(r.taxPercent) > 0);
           setForm({
             name: r.name || "",
             description: r.description || "",
@@ -37,7 +41,8 @@ export default function SettingsPage() {
             email: r.email || "",
             gstNumber: r.gstNumber || "",
             googleReviewUrl: r.googleReviewUrl || "",
-            taxPercent: r.taxPercent || "0",
+            instagramUrl: r.instagramUrl || "",
+            taxPercent: Number(r.taxPercent) > 0 ? String(Number(r.taxPercent)) : "5",
             serviceChargePercent: r.serviceChargePercent || "0",
             collectCustomerName: r.collectCustomerName ?? true,
             collectCustomerPhone: r.collectCustomerPhone ?? true,
@@ -68,7 +73,7 @@ export default function SettingsPage() {
       const res = await fetch("/api/restaurant", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, taxPercent: gstOn ? form.taxPercent : "0" }),
       });
       const data = await res.json();
       if (data.success) {
@@ -102,19 +107,19 @@ export default function SettingsPage() {
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Restaurant Name</label>
           <input type="text" name="name" value={form.name} onChange={handleChange}
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
         </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
           <textarea name="description" value={form.description} onChange={handleChange} rows={3}
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 resize-none" />
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] resize-none" />
         </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
           <input type="email" name="email" value={form.email} onChange={handleChange}
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
         </div>
       </div>
 
@@ -124,19 +129,19 @@ export default function SettingsPage() {
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
           <input type="text" name="address" value={form.address} onChange={handleChange}
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
             <input type="text" name="city" value={form.city} onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
             <input type="tel" name="phone" value={form.phone} onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
           </div>
         </div>
       </div>
@@ -148,46 +153,63 @@ export default function SettingsPage() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">GST Number</label>
             <input type="text" name="gstNumber" value={form.gstNumber} onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Tax % (GST)</label>
-            <input type="number" name="taxPercent" value={form.taxPercent} onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-1 cursor-pointer">
+              <input type="checkbox" checked={gstOn} onChange={(e) => { setGstOn(e.target.checked); setMessage(""); }} className="w-4 h-4 accent-[#1E6FD9]" />
+              Charge GST to customers
+            </label>
+            {gstOn ? (
+              <div className="flex items-center gap-2">
+                <input type="number" name="taxPercent" value={form.taxPercent} onChange={handleChange} min={0} max={28} step="0.5"
+                  className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+                <span className="text-sm text-gray-500">%</span>
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500 mt-1">GST is off — menu prices are the final prices.</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Service Charge %</label>
             <input type="number" name="serviceChargePercent" value={form.serviceChargePercent} onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
-            <p className="text-xs text-gray-500 mt-1">Bill pe lagega (0 = off)</p>
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+            <p className="text-xs text-gray-500 mt-1">Applied to the final bill (0 = off)</p>
           </div>
         </div>
       </div>
 
       <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
-        <h2 className="font-semibold text-gray-900">Google Review</h2>
+        <h2 className="font-semibold text-gray-900">Google Review &amp; Instagram</h2>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Google Review URL</label>
           <input type="url" name="googleReviewUrl" value={form.googleReviewUrl} onChange={handleChange}
             placeholder="https://g.page/your-restaurant/review"
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Instagram Page URL</label>
+          <input type="url" name="instagramUrl" value={form.instagramUrl} onChange={handleChange}
+            placeholder="https://instagram.com/your-restaurant"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+          <p className="text-xs text-gray-500 mt-1">Guests see a Follow button after ordering.</p>
         </div>
       </div>
 
       <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
         <h2 className="font-semibold text-gray-900">Customer Data Collection</h2>
         <label className="flex items-center gap-3 cursor-pointer">
-          <input type="checkbox" name="collectCustomerName" checked={form.collectCustomerName} onChange={handleChange} className="accent-orange-500 w-4 h-4" />
+          <input type="checkbox" name="collectCustomerName" checked={form.collectCustomerName} onChange={handleChange} className="accent-[#1E6FD9] w-4 h-4" />
           <span className="text-sm">Ask customer for name</span>
         </label>
         <label className="flex items-center gap-3 cursor-pointer">
-          <input type="checkbox" name="collectCustomerPhone" checked={form.collectCustomerPhone} onChange={handleChange} className="accent-orange-500 w-4 h-4" />
+          <input type="checkbox" name="collectCustomerPhone" checked={form.collectCustomerPhone} onChange={handleChange} className="accent-[#1E6FD9] w-4 h-4" />
           <span className="text-sm">Ask customer for phone number</span>
         </label>
       </div>
 
       <button onClick={handleSave} disabled={saving}
-        className="w-full py-3 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white font-semibold rounded-xl transition">
+        className="w-full py-3 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-xl transition">
         {saving ? "Saving..." : "💾 Save Settings"}
       </button>
     </div>

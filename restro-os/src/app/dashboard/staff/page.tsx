@@ -13,10 +13,10 @@ interface StaffMember {
 }
 
 const ROLE_INFO: Record<string, { label: string; desc: string; color: string }> = {
-  OWNER: { label: "Owner", desc: "Sab kuch", color: "bg-gray-900 text-white" },
-  MANAGER: { label: "Manager", desc: "Menu, tables, billing, staff, settings", color: "bg-purple-100 text-purple-700" },
+  OWNER: { label: "Owner", desc: "Full access", color: "bg-gray-900 text-white" },
+  MANAGER: { label: "Manager", desc: "Menu, tables, billing, staff, settings", color: "bg-indigo-100 text-indigo-700" },
   CASHIER: { label: "Cashier", desc: "Orders, billing, customers", color: "bg-green-100 text-green-700" },
-  KITCHEN: { label: "Kitchen", desc: "KOT aur order status", color: "bg-yellow-100 text-yellow-700" },
+  KITCHEN: { label: "Kitchen", desc: "KOT and order status", color: "bg-yellow-100 text-yellow-700" },
   WAITER: { label: "Waiter", desc: "Live orders", color: "bg-blue-100 text-blue-700" },
 };
 
@@ -80,12 +80,12 @@ export default function StaffPage() {
   };
 
   const resetPassword = (m: StaffMember) => {
-    const password = prompt(`${m.name} ka naya password (min 8 characters)`);
+    const password = prompt(`New password for ${m.name} (min 8 characters)`);
     if (password) update(m.id, { password });
   };
 
   const remove = async (m: StaffMember) => {
-    if (!confirm(`${m.name} ko staff se hatana hai?`)) return;
+    if (!confirm(`Remove ${m.name} from your staff?`)) return;
     const res = await fetch(`/api/staff?id=${m.id}`, { method: "DELETE" });
     const data = await res.json();
     if (data.success) fetchStaff();
@@ -101,11 +101,11 @@ export default function StaffPage() {
       <div className="flex items-center justify-between mb-6 gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Staff</h1>
-          <p className="text-gray-500 text-sm">Har staff ka alag login — sirf apne kaam ka access</p>
+          <p className="text-gray-500 text-sm">Each staff member gets their own login with role-based access</p>
         </div>
         <button
           onClick={() => setShowForm(!showForm)}
-          className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg text-sm transition whitespace-nowrap"
+          className="px-4 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition whitespace-nowrap"
         >
           + Add Staff
         </button>
@@ -114,29 +114,29 @@ export default function StaffPage() {
       {showForm && (
         <div className="bg-white rounded-xl border p-5 mb-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-            <input placeholder="Naam" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
-            <input placeholder="Email (login ke liye)" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            <input placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+            <input placeholder="Email (used for login)" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
+              className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
             <input placeholder="Phone (optional)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+              className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
             <input placeholder="Password (min 8)" type="text" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" />
+              className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
           </div>
           <div className="flex flex-wrap gap-2 mb-4">
             {assignable.map((r) => (
               <button key={r} onClick={() => setForm({ ...form, role: r })}
-                className={`px-3 py-2 rounded-lg text-left border text-sm transition ${form.role === r ? "border-orange-500 bg-orange-50" : "hover:bg-gray-50"}`}>
+                className={`px-3 py-2 rounded-lg text-left border text-sm transition ${form.role === r ? "border-[#1E6FD9] bg-[#E8F3FE]" : "hover:bg-gray-50"}`}>
                 <p className="font-medium">{ROLE_INFO[r].label}</p>
                 <p className="text-xs text-gray-500">{ROLE_INFO[r].desc}</p>
               </button>
             ))}
           </div>
           <button onClick={handleAdd} disabled={saving}
-            className="px-5 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white font-medium rounded-lg text-sm transition">
+            className="px-5 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-medium rounded-lg text-sm transition">
             {saving ? "Saving..." : "Save Staff"}
           </button>
-          <p className="text-xs text-gray-500 mt-2">Staff ko ye email aur password de do — wo /login se login karenge.</p>
+          <p className="text-xs text-gray-500 mt-2">Share this email and password with the staff member — they can sign in at /login.</p>
         </div>
       )}
 

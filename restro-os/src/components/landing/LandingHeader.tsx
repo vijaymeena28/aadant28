@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { Menu, X } from "lucide-react";
+
+const menuLinks = [
+  { label: "For Restaurants", href: "/#restaurant" },
+  { label: "For Hotels", href: "/#hotel" },
+  { label: "Features", href: "/#features" },
+  { label: "Pricing", href: "/pricing" },
+  { label: "About Us", href: "/about" },
+  { label: "Contact Us", href: "/contact" },
+];
+
+// Dark blue header — logo left, naam center, login/register + menu right
+export function LandingHeader() {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-40 bg-[#0F2E57] text-white shadow-[0_6px_20px_-12px_rgba(11,37,69,0.8)]">
+      <div className="mx-auto max-w-6xl h-16 px-4 sm:px-6 grid grid-cols-[1fr_auto_1fr] items-center">
+        <Link href="/" className="justify-self-start rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7DB8F5]" aria-label="cafora28 home">
+          <Image src="/logo.png" alt="cafora28 logo" width={38} height={38} className="rounded-lg ring-2 ring-white/30" priority />
+        </Link>
+
+        <Link href="/" className="font-[family-name:var(--font-display)] font-extrabold text-2xl tracking-tight">
+          cafora28
+        </Link>
+
+        <div className="justify-self-end flex items-center gap-1 sm:gap-2">
+          <Link href="/login" className="hidden sm:inline-block px-3 py-2 text-sm font-medium text-white/90 hover:text-white">
+            Log in
+          </Link>
+          <Link
+            href="/register"
+            className="hidden sm:inline-block px-4 py-2 text-sm font-semibold bg-white text-[#0F2E57] hover:bg-[#E8F3FE] rounded-lg transition"
+          >
+            Register
+          </Link>
+          <button
+            onClick={() => setOpen(!open)}
+            aria-label={open ? "Close menu" : "Open menu"}
+            aria-expanded={open}
+            className="ml-1 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7DB8F5]"
+          >
+            {open ? <X size={22} /> : <Menu size={22} />}
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <>
+          <div className="fixed inset-0 top-16 bg-[#0B2545]/30" onClick={() => setOpen(false)} />
+          <nav className="absolute right-4 sm:right-6 top-[4.5rem] w-64 bg-white text-[#0B2545] rounded-2xl shadow-2xl border border-[#E3EDF7] p-2">
+            {menuLinks.map((l) => (
+              <a
+                key={l.href}
+                href={l.href}
+                onClick={() => setOpen(false)}
+                className="block px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-[#E8F3FE]"
+              >
+                {l.label}
+              </a>
+            ))}
+            <div className="border-t border-[#E3EDF7] my-2" />
+            <Link href="/login" className="block px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-[#E8F3FE]">
+              Log in
+            </Link>
+            <Link href="/register" className="block mt-1 px-4 py-2.5 rounded-lg text-sm font-semibold text-center text-white bg-[#1E6FD9] hover:bg-[#1558B0]">
+              Register your restaurant
+            </Link>
+          </nav>
+        </>
+      )}
+    </header>
+  );
+}

@@ -28,7 +28,7 @@ export default function PrintBillPage() {
 
   const inv = data.invoice;
   const r = data.restaurant;
-  if (!inv) return <p className="p-6 text-center text-gray-500">Is table ka bill abhi nahi bana.</p>;
+  if (!inv) return <p className="p-6 text-center text-gray-500">No bill has been generated for this table yet.</p>;
 
   const dt = new Date(inv.createdAt).toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -77,12 +77,19 @@ export default function PrintBillPage() {
         )}
         <div className="border-t border-dashed border-black my-1" />
         <div className="flex justify-between font-bold text-sm"><span>TOTAL</span><span>₹{inv.total.toFixed(2)}</span></div>
-        <p>Paid via {inv.paymentMethod}</p>
+        {inv.paidOnline > 0 && inv.paidOnline < inv.total ? (
+          <>
+            <p>Paid online: ₹{inv.paidOnline.toFixed(2)}</p>
+            <p>Paid at counter ({inv.paymentMethod}): ₹{(inv.total - inv.paidOnline).toFixed(2)}</p>
+          </>
+        ) : (
+          <p>Paid via {inv.paymentMethod === "ONLINE" ? "Online payment" : inv.paymentMethod}</p>
+        )}
         <div className="border-t border-dashed border-black my-1" />
         <p className="text-center mt-2">Thank you! Visit again 🙏</p>
 
         <div className="no-print mt-6 flex gap-2">
-          <button onClick={() => window.print()} className="flex-1 py-2 bg-orange-500 text-white rounded-lg font-sans text-sm">
+          <button onClick={() => window.print()} className="flex-1 py-2 bg-[#1E6FD9] text-white rounded-lg font-sans text-sm">
             🖨️ Print
           </button>
           <button onClick={() => window.close()} className="flex-1 py-2 bg-gray-100 rounded-lg font-sans text-sm">

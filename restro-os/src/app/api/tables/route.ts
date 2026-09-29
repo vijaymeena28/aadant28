@@ -58,7 +58,7 @@ export async function POST(request: Request) {
 
     if (!diningAreaId || !label) {
       return NextResponse.json(
-        { success: false, error: "Dining area aur table label daalo" },
+        { success: false, error: "Please enter a dining area and table label" },
         { status: 400 }
       );
     }
@@ -127,7 +127,7 @@ export async function PATCH(request: Request) {
     if (label !== undefined) {
       const newLabel = String(label).trim();
       if (!newLabel) {
-        return NextResponse.json({ success: false, error: "Table label daalo" }, { status: 400 });
+        return NextResponse.json({ success: false, error: "Please enter a table label" }, { status: 400 });
       }
       const duplicate = await db.table.findFirst({
         where: { outletId: table.outletId, label: newLabel, id: { not: table.id } },
@@ -184,7 +184,7 @@ export async function DELETE(request: Request) {
 
     if (table.sessions.some((s) => s.status === "ACTIVE")) {
       return NextResponse.json(
-        { success: false, error: "Is table pe customer baitha hai. Pehle bill settle karo." },
+        { success: false, error: "This table is currently occupied. Please settle the bill first." },
         { status: 400 }
       );
     }

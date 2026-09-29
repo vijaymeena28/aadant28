@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
     if (!categoryId || !name || basePrice === undefined) {
       return NextResponse.json(
-        { success: false, error: "Category, name aur price zaroori hai" },
+        { success: false, error: "Category, name and price are required" },
         { status: 400 }
       );
     }
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     ];
     if (prices.some((p) => !isValidPrice(p))) {
       return NextResponse.json(
-        { success: false, error: "Price 0 se 1,00,000 ke beech hona chahiye" },
+        { success: false, error: "Price must be between 0 and 1,00,000" },
         { status: 400 }
       );
     }
@@ -148,7 +148,7 @@ export async function PATCH(request: Request) {
     if (updates.basePrice !== undefined) {
       if (!isValidPrice(updates.basePrice)) {
         return NextResponse.json(
-          { success: false, error: "Price 0 se 1,00,000 ke beech hona chahiye" },
+          { success: false, error: "Price must be between 0 and 1,00,000" },
           { status: 400 }
         );
       }

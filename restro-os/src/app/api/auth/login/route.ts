@@ -10,7 +10,7 @@ export async function POST(request: Request) {
 
     if (!email || !password) {
       return NextResponse.json(
-        { success: false, error: "Email aur password daalo" },
+        { success: false, error: "Please enter your email and password" },
         { status: 400 }
       );
     }
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json(
-        { success: false, error: "Email ya password galat hai" },
+        { success: false, error: "Invalid email or password" },
         { status: 401 }
       );
     }
@@ -38,14 +38,14 @@ export async function POST(request: Request) {
 
     if (!isValidPassword) {
       return NextResponse.json(
-        { success: false, error: "Email ya password galat hai" },
+        { success: false, error: "Invalid email or password" },
         { status: 401 }
       );
     }
 
     if (!user.isActive) {
       return NextResponse.json(
-        { success: false, error: "Account suspended hai. Support se contact karo." },
+        { success: false, error: "Your account has been suspended. Please contact support." },
         { status: 403 }
       );
     }
@@ -63,6 +63,11 @@ export async function POST(request: Request) {
       session.restaurantId = ru.restaurant.id;
       session.restaurantName = ru.restaurant.name;
       session.role = ru.role;
+    } else {
+      // Pichhle user ka restaurant session mein na reh jaaye
+      delete session.restaurantId;
+      delete session.restaurantName;
+      delete session.role;
     }
 
     await session.save();

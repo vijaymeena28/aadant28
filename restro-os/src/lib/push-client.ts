@@ -37,17 +37,17 @@ export async function enablePush(): Promise<{ ok: boolean; error?: string }> {
   if (isIosNotInstalled()) {
     return {
       ok: false,
-      error: "iPhone pe: Safari mein Share → 'Add to Home Screen' karo, phir wahan se app kholke ON karo.",
+      error: "On iPhone: in Safari tap Share → 'Add to Home Screen', then open the app from your home screen and turn this on.",
     };
   }
-  if (!pushSupported()) return { ok: false, error: "Ye browser notifications support nahi karta" };
+  if (!pushSupported()) return { ok: false, error: "This browser does not support notifications" };
 
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  if (!publicKey) return { ok: false, error: "Server pe push keys set nahi hain" };
+  if (!publicKey) return { ok: false, error: "Push notifications are not configured on the server" };
 
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
-    return { ok: false, error: "Notification permission nahi mili. Browser settings se Allow karo." };
+    return { ok: false, error: "Notification permission was denied. Please allow it in your browser settings." };
   }
 
   const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });

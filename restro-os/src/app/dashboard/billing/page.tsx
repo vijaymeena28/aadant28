@@ -8,6 +8,7 @@ interface BillItem {
   addons: string[];
   quantity: number;
   total: number;
+  paidOnline?: boolean;
 }
 
 interface OpenTable {
@@ -17,9 +18,19 @@ interface OpenTable {
   customerPhone: string | null;
   startedAt: string;
   pendingInKitchen: number;
+  awaitingVerification: number;
+  loyalty: {
+    cardName: string;
+    stampIcon: string;
+    stamps: number;
+    size: number;
+    minBillAmount: number;
+    available: { id: string; title: string; stampsRequired: number; discount: number }[];
+  } | null;
+  amounts: { paidSubtotal: number; paidTax: number; paidTotal: number; unpaidSubtotal: number };
   orders: { id: string; orderNumber: number; status: string; total: number }[];
   items: BillItem[];
-  preview: { subtotal: number };
+  preview: { subtotal: number; total: number; paidOnline: number; due: number };
 }
 
 interface InvoiceRow {
@@ -53,6 +64,7 @@ export default function BillingPage() {
   const [discount, setDiscount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("CASH");
   const [notes, setNotes] = useState("");
+  const [rewardId, setRewardId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const fetchBilling = useCallback(async () => {
@@ -83,16 +95,29 @@ export default function BillingPage() {
     setDiscount("");
     setPaymentMethod("CASH");
     setNotes("");
+    setRewardId(null);
   };
 
   // Live preview — server bhi same formula use karta hai
+  // Online paid orders pe discount/service charge nahi — sirf baaki (counter) hisse pe
   const bill = (() => {
-    const subtotal = settling?.preview.subtotal || 0;
-    const d = Math.min(Math.max(parseFloat(discount) || 0, 0), subtotal);
-    const taxable = subtotal - d;
+    const a = settling?.amounts || { paidSubtotal: 0, paidTax: 0, paidTotal: 0, unpaidSubtotal: 0 };
+    // Loyalty reward ki chhoot bhi discount mein judti hai
+    const rewardOff = settling?.loyalty?.available.find((r) => r.id === rewardId)?.discount ?? 0;
+    const d = Math.min(Math.max(parseFloat(discount) || 0, 0) + rewardOff, a.unpaidSubtotal);
+    const taxable = a.unpaidSubtotal - d;
     const sc = round2((taxable * serviceChargePercent) / 100);
-    const tax = round2(((taxable + sc) * taxPercent) / 100);
-    return { subtotal, discount: d, serviceCharge: sc, tax, total: round2(taxable + sc + tax) };
+    const dueTax = round2(((taxable + sc) * taxPercent) / 100);
+    const due = round2(taxable + sc + dueTax);
+    return {
+      subtotal: round2(a.paidSubtotal + a.unpaidSubtotal),
+      discount: d,
+      serviceCharge: sc,
+      tax: round2(a.paidTax + dueTax),
+      paidOnline: a.paidTotal,
+      due,
+      total: round2(a.paidTotal + due),
+    };
   })();
 
   const handleSettle = async () => {
@@ -107,6 +132,7 @@ export default function BillingPage() {
           discount: bill.discount,
           paymentMethod,
           notes: notes || undefined,
+          rewardId: rewardId || undefined,
         }),
       });
       const data = await res.json();
@@ -145,7 +171,7 @@ export default function BillingPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Billing</h1>
-      <p className="text-gray-500 mb-6">Table ka bill banao, payment lo, table free karo</p>
+      <p className="text-gray-500 mb-6">Generate bills, collect payments and free up tables</p>
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -159,7 +185,7 @@ export default function BillingPage() {
         </div>
         <div className="bg-white rounded-xl border p-5">
           <p className="text-sm text-gray-500 mb-1">Open Tables</p>
-          <p className="text-2xl font-bold text-orange-600">{openTables.length}</p>
+          <p className="text-2xl font-bold text-[#1558B0]">{openTables.length}</p>
         </div>
         <div className="bg-white rounded-xl border p-5">
           <p className="text-sm text-gray-500 mb-1">Cash / UPI / Card</p>
@@ -175,7 +201,7 @@ export default function BillingPage() {
       {openTables.length === 0 ? (
         <div className="bg-white rounded-xl border p-8 text-center mb-8">
           <p className="text-3xl mb-2">🪑</p>
-          <p className="text-gray-500">Abhi koi table occupied nahi hai</p>
+          <p className="text-gray-500">No tables are occupied right now</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-8">
@@ -195,14 +221,21 @@ export default function BillingPage() {
               </p>
               {t.pendingInKitchen > 0 && (
                 <p className="text-xs text-yellow-700 bg-yellow-50 rounded px-2 py-1 mb-2">
-                  ⏳ {t.pendingInKitchen} order kitchen mein hai
+                  ⏳ {t.pendingInKitchen} order(s) in the kitchen
                 </p>
               )}
               <div className="flex items-center justify-between mt-3">
-                <span className="font-bold text-lg">₹{t.preview.subtotal.toFixed(0)}</span>
+                <span className="font-bold text-lg">
+                  ₹{t.preview.total.toFixed(0)}
+                  {t.preview.paidOnline > 0 && (
+                    <span className="block text-xs font-medium text-green-600">
+                      ₹{t.preview.paidOnline.toFixed(0)} paid online
+                    </span>
+                  )}
+                </span>
                 <button
                   onClick={() => openSettle(t)}
-                  className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-lg text-sm transition"
+                  className="px-4 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold rounded-lg text-sm transition"
                 >
                   {t.items.length === 0 ? "Close Table" : "🧾 Settle Bill"}
                 </button>
@@ -217,7 +250,7 @@ export default function BillingPage() {
       {invoices.length === 0 ? (
         <div className="bg-white rounded-xl border p-8 text-center">
           <p className="text-3xl mb-2">🧾</p>
-          <p className="text-gray-500">Aaj koi bill nahi bana</p>
+          <p className="text-gray-500">No bills generated today</p>
         </div>
       ) : (
         <div className="bg-white rounded-xl border overflow-x-auto">
@@ -244,7 +277,7 @@ export default function BillingPage() {
                     <a
                       href={`/print/bill/${inv.sessionId}`}
                       target="_blank"
-                      className="text-sm text-orange-500 hover:text-orange-600 font-medium"
+                      className="text-sm text-[#1E6FD9] hover:text-[#1558B0] font-medium"
                     >
                       🖨️ Print
                     </a>
@@ -267,14 +300,21 @@ export default function BillingPage() {
 
             {settling.pendingInKitchen > 0 && (
               <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3 mb-4">
-                ⚠️ {settling.pendingInKitchen} order abhi kitchen mein hai. Pehle Live Orders se
-                Ready ya Cancel karo.
+                ⚠️ {settling.pendingInKitchen} order(s) still in the kitchen. Mark them Ready or
+                cancel them from Live Orders first.
+              </p>
+            )}
+
+            {settling.awaitingVerification > 0 && (
+              <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3 mb-4">
+                💳 A UPI payment for this table is waiting for verification. Confirm it from Live
+                Orders first.
               </p>
             )}
 
             {settling.items.length === 0 ? (
               <p className="text-sm text-gray-500 mb-4">
-                Is table ke saare orders cancel hain. Table free karni hai?
+                All orders for this table were cancelled. Close the table?
               </p>
             ) : (
               <>
@@ -287,10 +327,43 @@ export default function BillingPage() {
                           <span className="text-gray-400"> + {item.addons.join(", ")}</span>
                         )}
                       </span>
-                      <span>₹{item.total.toFixed(2)}</span>
+                      <span>
+                        {item.paidOnline && <span className="text-xs text-green-600 mr-1">✓ paid</span>}
+                        ₹{item.total.toFixed(2)}
+                      </span>
                     </div>
                   ))}
                 </div>
+
+                {settling.loyalty && (
+                  <div className="rounded-lg border border-[#CFE3F9] bg-[#F6FAFF] p-3 mb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-[#0B2545]">
+                        {settling.loyalty.stampIcon} {settling.loyalty.cardName}: {settling.loyalty.stamps}/{settling.loyalty.size}
+                      </p>
+                      <p className="text-xs text-[#5B6B82]">
+                        {bill.total >= settling.loyalty.minBillAmount ? "+1 stamp on this bill" : `No stamp under ₹${settling.loyalty.minBillAmount}`}
+                      </p>
+                    </div>
+                    {settling.loyalty.available.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {settling.loyalty.available.map((r) => (
+                          <button
+                            key={r.id}
+                            onClick={() => setRewardId(rewardId === r.id ? null : r.id)}
+                            className={`text-xs font-semibold rounded-lg px-3 py-1.5 border transition ${
+                              rewardId === r.id
+                                ? "bg-emerald-600 border-emerald-600 text-white"
+                                : "bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                            }`}
+                          >
+                            🎁 {rewardId === r.id ? "Applied" : "Apply"}: {r.title} {r.discount > 0 ? `(−₹${r.discount.toFixed(0)})` : "(give by hand)"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3 mb-3">
                   <div>
@@ -301,7 +374,7 @@ export default function BillingPage() {
                       value={discount}
                       onChange={(e) => setDiscount(e.target.value)}
                       placeholder="0"
-                      className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
                     />
                   </div>
                   <div>
@@ -310,7 +383,7 @@ export default function BillingPage() {
                       type="text"
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
                     />
                   </div>
                 </div>
@@ -327,8 +400,15 @@ export default function BillingPage() {
                   <div className="flex justify-between font-bold text-base pt-2 border-t mt-2">
                     <span>Total</span><span>₹{bill.total.toFixed(2)}</span>
                   </div>
+                  {bill.paidOnline > 0 && (
+                    <>
+                      <div className="flex justify-between text-green-600"><span>Paid online</span><span>−₹{bill.paidOnline.toFixed(2)}</span></div>
+                      <div className="flex justify-between font-bold text-base"><span>Amount Due</span><span>₹{bill.due.toFixed(2)}</span></div>
+                    </>
+                  )}
                 </div>
 
+                {bill.due > 0 && (<>
                 <p className="text-xs text-gray-500 mb-2">Payment method</p>
                 <div className="grid grid-cols-4 gap-2 mb-4">
                   {PAYMENT_METHODS.map((m) => (
@@ -337,7 +417,7 @@ export default function BillingPage() {
                       onClick={() => setPaymentMethod(m.key)}
                       className={`py-2 rounded-lg text-xs font-medium border transition ${
                         paymentMethod === m.key
-                          ? "bg-orange-500 text-white border-orange-500"
+                          ? "bg-[#1E6FD9] text-white border-[#1E6FD9]"
                           : "bg-white text-gray-700 hover:bg-gray-50"
                       }`}
                     >
@@ -345,19 +425,22 @@ export default function BillingPage() {
                     </button>
                   ))}
                 </div>
+                </>)}
               </>
             )}
 
             <button
               onClick={handleSettle}
-              disabled={saving || settling.pendingInKitchen > 0}
+              disabled={saving || settling.pendingInKitchen > 0 || settling.awaitingVerification > 0}
               className="w-full py-3 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 text-white font-bold rounded-xl transition"
             >
               {saving
                 ? "Saving..."
                 : settling.items.length === 0
                 ? "Close Table"
-                : `✅ Paid ₹${bill.total.toFixed(0)} — Close Table`}
+                : bill.due === 0
+                ? "✅ Fully paid online — Close Table"
+                : `✅ Collected ₹${bill.due.toFixed(0)} — Close Table`}
             </button>
           </div>
         </div>

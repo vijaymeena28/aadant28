@@ -1,87 +1,92 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import Razorpay from "razorpay";
-import { createHmac } from "crypto";
+import { platformClient, platformReady, verifyPlatformCheckout } from "@/lib/payments";
+import { activateSubscription } from "@/lib/subscription-payments";
+import {
+  activeSubscriptionForRestaurant,
+  activeSubscriptionForUser,
+  isFreeUser,
+  subscriptionRequired,
+} from "@/lib/subscription";
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID!,
-  key_secret: process.env.RAZORPAY_KEY_SECRET!,
-});
+function jsonError(error: string, status: number) {
+  return NextResponse.json({ success: false, error }, { status });
+}
 
-// GET — Plans list + user subscription status
+async function currentUser() {
+  const session = await getSession();
+  if (!session.userId) return null;
+  const user = await db.user.findUnique({
+    where: { id: session.userId },
+    select: { id: true, email: true, name: true, phone: true, isSaasAdmin: true },
+  });
+  return user ? { ...user, restaurantId: session.restaurantId } : null;
+}
+
+// GET — Plans + is user/restaurant ka current plan
 export async function GET() {
   try {
-    const session = await getSession();
-    if (!session.userId) {
-      return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });
-    }
+    const user = await currentUser();
+    if (!user) return jsonError("Not logged in", 401);
 
-    const plans = await db.plan.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: "asc" },
-    });
-
-    const activeSubscription = await db.subscription.findFirst({
-      where: {
-        userId: session.userId,
-        status: "ACTIVE",
-        endDate: { gte: new Date() },
-      },
-      include: { plan: true },
-    });
+    const plans = await db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } });
+    const active = user.restaurantId
+      ? await activeSubscriptionForRestaurant(user.restaurantId)
+      : await activeSubscriptionForUser(user.id);
 
     return NextResponse.json({
       success: true,
-      data: { plans, activeSubscription },
+      data: {
+        plans: plans.map((p) => ({ ...p, price: Number(p.price) })),
+        activeSubscription: active
+          ? {
+              id: active.id,
+              planName: active.plan.displayName,
+              startDate: active.startDate,
+              endDate: active.endDate,
+              amount: Number(active.amount),
+            }
+          : null,
+        freeAccess: subscriptionRequired() ? isFreeUser(user) : true,
+        paymentsAvailable: platformReady(),
+      },
     });
   } catch (error) {
     console.error("Get plans error:", error);
-    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
+    return jsonError("Something went wrong", 500);
   }
 }
 
-// POST — Razorpay order create karo
+// POST — Razorpay order banao (naya plan ya renewal)
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId) {
-      return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });
-    }
+    const user = await currentUser();
+    if (!user) return jsonError("Not logged in", 401);
+    if (!platformReady()) return jsonError("Payments are not configured yet. Please try again later.", 503);
 
-    const body = await request.json();
-    const { planId } = body;
+    const body = await request.json().catch(() => ({}));
+    const plan = body.planId
+      ? await db.plan.findFirst({ where: { id: String(body.planId), isActive: true } })
+      : null;
+    if (!plan) return jsonError("Please select a plan", 400);
 
-    if (!planId) {
-      return NextResponse.json({ success: false, error: "Plan select karo" }, { status: 400 });
-    }
-
-    const plan = await db.plan.findUnique({ where: { id: planId } });
-    if (!plan) {
-      return NextResponse.json({ success: false, error: "Plan not found" }, { status: 404 });
-    }
-
-    // Razorpay order create karo
     const amountInPaise = Math.round(Number(plan.price) * 100);
-
-    const razorpayOrder = await razorpay.orders.create({
+    const rzpOrder = await platformClient().orders.create({
       amount: amountInPaise,
       currency: "INR",
-      receipt: `sub_${session.userId}_${Date.now()}`,
-      notes: {
-        userId: session.userId,
-        planId: plan.id,
-        planName: plan.displayName,
-      },
+      receipt: `sub_${Date.now()}`,
+      notes: { type: "subscription", userId: user.id, planId: plan.id, planName: plan.displayName },
     });
 
-    // Subscription record banao (PENDING status)
     const subscription = await db.subscription.create({
       data: {
-        userId: session.userId,
+        userId: user.id,
+        restaurantId: user.restaurantId || null,
         planId: plan.id,
         status: "PENDING",
-        razorpayOrderId: razorpayOrder.id,
+        razorpayOrderId: rzpOrder.id,
         amount: Number(plan.price),
       },
     });
@@ -90,70 +95,55 @@ export async function POST(request: Request) {
       success: true,
       data: {
         subscriptionId: subscription.id,
-        orderId: razorpayOrder.id,
+        keyId: process.env.RAZORPAY_KEY_ID,
+        orderId: rzpOrder.id,
         amount: amountInPaise,
         currency: "INR",
         planName: plan.displayName,
+        prefill: { name: user.name, email: user.email, contact: user.phone || undefined },
       },
     });
   } catch (error) {
-    console.error("Create order error:", error);
-    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
+    console.error("Create subscription order error:", error);
+    return jsonError("Could not start the payment. Please try again.", 500);
   }
 }
 
-// PATCH — Payment verify karo
+const verifySchema = z.object({
+  subscriptionId: z.string().min(1),
+  razorpayPaymentId: z.string().min(1),
+  razorpayOrderId: z.string().min(1),
+  razorpaySignature: z.string().min(1),
+});
+
+// PATCH — Checkout ke baad payment verify karke plan ACTIVE
 export async function PATCH(request: Request) {
   try {
-    const session = await getSession();
-    if (!session.userId) {
-      return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });
+    const user = await currentUser();
+    if (!user) return jsonError("Not logged in", 401);
+
+    const parsed = verifySchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return jsonError("Invalid payment details", 400);
+    const { subscriptionId, razorpayPaymentId, razorpayOrderId, razorpaySignature } = parsed.data;
+
+    const subscription = await db.subscription.findUnique({ where: { id: subscriptionId } });
+    // Order ID bhi match hona chahiye — kisi aur payment ka signature yahan nahi chalega
+    if (!subscription || subscription.userId !== user.id || subscription.razorpayOrderId !== razorpayOrderId) {
+      return jsonError("Subscription not found", 404);
     }
 
-    const body = await request.json();
-    const { subscriptionId, razorpayPaymentId, razorpayOrderId, razorpaySignature } = body;
-
-    // Subscription dhundho
-    const subscription = await db.subscription.findUnique({
-      where: { id: subscriptionId },
-      include: { plan: true },
-    });
-
-    if (!subscription || subscription.userId !== session.userId) {
-      return NextResponse.json({ success: false, error: "Subscription not found" }, { status: 404 });
+    const valid = verifyPlatformCheckout(razorpayOrderId, razorpayPaymentId, razorpaySignature);
+    if (!valid) {
+      if (subscription.status === "PENDING") {
+        await db.subscription.update({ where: { id: subscriptionId }, data: { status: "FAILED" } });
+      }
+      return jsonError("Payment verification failed", 400);
     }
 
-    // Signature verify karo
-    const expectedSignature = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET!)
-      .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-      .digest("hex");
-
-    if (expectedSignature !== razorpaySignature) {
-      await db.subscription.update({
-        where: { id: subscriptionId },
-        data: { status: "FAILED" },
-      });
-      return NextResponse.json({ success: false, error: "Payment verification failed" }, { status: 400 });
-    }
-
-    // Payment verified — subscription activate karo
-    const startDate = new Date();
-    const endDate = new Date();
-    endDate.setDate(endDate.getDate() + subscription.plan.duration);
-
-    await db.subscription.update({
-      where: { id: subscriptionId },
-      data: {
-        status: "ACTIVE",
-        razorpayPaymentId,
-        startDate,
-        endDate,
-      },
-    });
-
-    return NextResponse.json({ success: true, data: { status: "ACTIVE" } });
+    const active = await activateSubscription(subscriptionId, razorpayPaymentId);
+    return NextResponse.json({ success: true, data: { status: "ACTIVE", endDate: active?.endDate } });
   } catch (error) {
-    console.error("Verify payment error:", error);
-    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
+    console.error("Verify subscription payment error:", error);
+    return jsonError("Something went wrong", 500);
   }
 }

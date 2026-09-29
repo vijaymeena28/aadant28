@@ -1,270 +1,236 @@
 "use client";
-import { useState, useEffect } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
-import Image from "next/image";
+import Link from "next/link";
 
-declare global { interface Window { Razorpay: any; } }
+interface Plan {
+  id: string;
+  displayName: string;
+  description: string | null;
+  price: number;
+  duration: number;
+  features: unknown;
+}
 
-// ===== cafora28 brand colors (yahan se poore page ka color badal sakte ho) =====
-const GOLD = "#d4a24c";
-const GOLD_LIGHT = "#f0c96e";
-const CREAM = "#f5e6d3";
-const MUTED = "#b8a58f";
+interface ActiveSub {
+  planName: string;
+  startDate: string;
+  endDate: string;
+  amount: number;
+}
 
-const FEATURES = [
-  { icon: "📱", title: "QR Menu & Ordering", desc: "Customer table pe QR scan karke order kare — koi app nahi" },
-  { icon: "🔔", title: "Live Orders", desc: "Naye orders turant dashboard pe" },
-  { icon: "🍳", title: "Kitchen KOT", desc: "Chef ke liye saaf kitchen tickets" },
-  { icon: "🧾", title: "Billing & GST", desc: "Bill, tax aur payment tracking" },
-  { icon: "👥", title: "Customer CRM", desc: "Customers, visits aur spend ka record" },
-  { icon: "🪑", title: "Tables & QR", desc: "Har table ka unique QR code" },
-];
+type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void };
+const getRazorpay = () => (window as unknown as { Razorpay?: RazorpayCtor }).Razorpay;
 
-const PLAN_POINTS = [
-  "Unlimited menu items & categories",
-  "Unlimited tables with QR codes",
-  "Live orders + Kitchen KOT",
-  "Billing with GST",
-  "Customer CRM",
-  "Google Review button",
-];
+// Plan ke features — JSON array ho toh wahi, warna description comma se
+function planFeatures(p: Plan) {
+  if (Array.isArray(p.features)) return p.features.map(String);
+  return (p.description || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => (s.length <= 4 ? s.toUpperCase() : s.charAt(0).toUpperCase() + s.slice(1)));
+}
+
+const formatDate = (d: string) =>
+  new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
 export default function SubscribePage() {
-  const [plans, setPlans] = useState<any[]>([]);
-  const [activeSub, setActiveSub] = useState<any>(null);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [active, setActive] = useState<ActiveSub | null>(null);
+  const [freeAccess, setFreeAccess] = useState(false);
+  const [paymentsAvailable, setPaymentsAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/subscription")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success) {
-          setPlans(data.data.plans);
-          setActiveSub(data.data.activeSubscription);
-        }
-      })
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/subscription");
+      const data = await res.json();
+      if (data.success) {
+        setPlans(data.data.plans);
+        setActive(data.data.activeSubscription);
+        setFreeAccess(data.data.freeAccess);
+        setPaymentsAvailable(data.data.paymentsAvailable);
+      }
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handlePayment = async (planId: string) => {
-    setPaying(true);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handlePayment = async (plan: Plan) => {
+    const Razorpay = getRazorpay();
+    if (!Razorpay) {
+      alert("The payment page is still loading. Please try again in a moment.");
+      return;
+    }
+    setPaying(plan.id);
     try {
       const res = await fetch("/api/subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId }),
+        body: JSON.stringify({ planId: plan.id }),
       });
       const data = await res.json();
-      if (!data.success) { alert(data.error); return; }
-
-      const rzp = new window.Razorpay({
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
-        amount: data.data.amount,
-        currency: data.data.currency,
+      if (!data.success) {
+        alert(data.error);
+        setPaying(null);
+        return;
+      }
+      const d = data.data;
+      const rzp = new Razorpay({
+        key: d.keyId,
+        amount: d.amount,
+        currency: d.currency,
         name: "cafora28",
-        description: data.data.planName,
-        order_id: data.data.orderId,
-        handler: async (response: any) => {
-          const verifyRes = await fetch("/api/subscription", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              subscriptionId: data.data.subscriptionId,
-              razorpayPaymentId: response.razorpay_payment_id,
-              razorpayOrderId: response.razorpay_order_id,
-              razorpaySignature: response.razorpay_signature,
-            }),
-          });
-          const verifyData = await verifyRes.json();
-          if (verifyData.success) { alert("🎉 Payment Successful!"); window.location.href = "/dashboard"; }
-          else alert("Payment verification failed");
+        description: `${d.planName} subscription`,
+        order_id: d.orderId,
+        prefill: d.prefill,
+        theme: { color: "#1E6FD9" },
+        handler: async (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
+          try {
+            const verifyRes = await fetch("/api/subscription", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                subscriptionId: d.subscriptionId,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpayOrderId: response.razorpay_order_id,
+                razorpaySignature: response.razorpay_signature,
+              }),
+            });
+            const verifyData = await verifyRes.json();
+            if (verifyData.success) {
+              setSuccess(true);
+              load();
+            } else {
+              alert(`${verifyData.error}. If money was deducted, please contact support with your payment ID ${response.razorpay_payment_id}.`);
+            }
+          } finally {
+            setPaying(null);
+          }
         },
-        theme: { color: GOLD },
+        modal: { ondismiss: () => setPaying(null) },
       });
       rzp.open();
     } catch {
-      alert("Payment abhi available nahi hai. Thodi der baad try karo.");
-    } finally {
-      setPaying(false);
+      alert("Could not start the payment. Please try again.");
+      setPaying(null);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="-m-6 min-h-screen flex items-center justify-center" style={{ background: "#140d08" }}>
-        <div className="w-10 h-10 border-4 border-t-transparent rounded-full animate-spin" style={{ borderColor: GOLD, borderTopColor: "transparent" }} />
-      </div>
-    );
-  }
+  if (loading) return <p className="text-gray-500 py-20 text-center">Loading plans...</p>;
+
+  const daysLeft = active ? Math.max(0, Math.ceil((new Date(active.endDate).getTime() - Date.now()) / 86400000)) : 0;
 
   return (
-    // -m-6 dashboard ki white padding hata deta hai, taaki dark background poori jagah bhare
-    <div className="-m-6 min-h-screen relative overflow-hidden" style={{ background: "radial-gradient(ellipse at top, #2a1a0e 0%, #140d08 55%, #0b0704 100%)" }}>
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" />
+    <div className="max-w-4xl">
+      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
 
-      <style>{`
-        @keyframes cafora-float { 0%,100% { transform: translateY(0) rotateX(8deg) rotateY(-8deg); } 50% { transform: translateY(-10px) rotateX(8deg) rotateY(8deg); } }
-        @keyframes cafora-glow { 0%,100% { opacity: .35; } 50% { opacity: .6; } }
-      `}</style>
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">Subscription</h1>
+      <p className="text-gray-500 mb-6">Your cafora28 plan and payments</p>
 
-      {/* Soft golden glows */}
-      <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[700px] h-[700px] rounded-full blur-[140px] pointer-events-none"
-        style={{ background: GOLD, animation: "cafora-glow 6s ease-in-out infinite" }} />
-      <div className="absolute bottom-0 -right-40 w-[500px] h-[500px] rounded-full blur-[140px] opacity-20 pointer-events-none" style={{ background: "#8b4a1c" }} />
-
-      <div className="relative z-10 px-6">
-        {/* ===== HERO ===== */}
-        <section className="text-center pt-14 pb-10">
-          <div className="inline-block" style={{ perspective: "800px" }}>
-            <div className="w-28 h-28 rounded-3xl flex items-center justify-center mx-auto"
-              style={{
-                background: "linear-gradient(145deg, #2e1f12, #1a110a)",
-                border: `1px solid ${GOLD}55`,
-                boxShadow: `0 25px 50px -12px rgba(0,0,0,.8), 0 0 60px ${GOLD}40, inset 0 1px 0 ${GOLD}40`,
-                animation: "cafora-float 6s ease-in-out infinite",
-              }}>
-              <Image src="/logo.png" alt="cafora28" width={80} height={80} className="object-contain" />
-            </div>
+      {success && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="font-semibold text-emerald-800">🎉 Payment successful — your plan is active!</p>
+            <p className="text-sm text-emerald-700">You can now set up your restaurant and start taking orders.</p>
           </div>
+          <a href="/dashboard" className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm text-center">
+            Go to Dashboard →
+          </a>
+        </div>
+      )}
 
-          {/* 3D brand name — layered shadows se asli 3D depth */}
-          <h1 className="mt-8 font-black leading-none select-none text-6xl sm:text-7xl md:text-8xl"
-            style={{
-              color: GOLD_LIGHT,
-              letterSpacing: "-1px",
-              textShadow: `
-                0 1px 0 #d9b25a, 0 2px 0 #c9a04a, 0 3px 0 #b88e3c,
-                0 4px 0 #a67c30, 0 5px 0 #946b25, 0 6px 0 #7f5a1c,
-                0 8px 2px rgba(0,0,0,.35), 0 14px 20px rgba(0,0,0,.55),
-                0 0 40px ${GOLD}55`,
-            }}>
-            cafora28
-          </h1>
-
-          <p className="mt-6 text-lg sm:text-xl max-w-xl mx-auto" style={{ color: CREAM }}>
-            Aapke restaurant ka smart digital partner
-          </p>
-          <p className="mt-2 text-sm" style={{ color: MUTED }}>
-            QR Menu • Live Orders • Kitchen KOT • Billing • CRM
-          </p>
-        </section>
-
-        {/* ===== PLAN CARD ===== */}
-        <section className="max-w-lg mx-auto">
-          {activeSub && (
-            <div className="rounded-2xl p-4 mb-6 text-center" style={{ background: "rgba(34,197,94,.08)", border: "1px solid rgba(34,197,94,.3)" }}>
-              <p className="font-semibold text-green-400">✅ Active: {activeSub.plan.displayName}</p>
-              <p className="text-sm text-green-400/70">
-                Valid till {new Date(activeSub.endDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
-              </p>
-            </div>
+      {/* Current status */}
+      {freeAccess ? (
+        <div className="bg-[#E8F3FE] border border-[#CFE3F9] rounded-xl p-5 mb-8">
+          <p className="font-semibold text-[#0B2545]">✅ Free access account</p>
+          <p className="text-sm text-[#5B6B82]">This account can use every feature without a subscription (test/demo account).</p>
+        </div>
+      ) : active ? (
+        <div className="bg-white border-2 border-[#1E6FD9] rounded-xl p-5 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold text-[#1558B0] uppercase tracking-wide">Active plan</p>
+            <p className="text-xl font-bold text-[#0B2545]">{active.planName}</p>
+            <p className="text-sm text-[#5B6B82]">
+              Valid till <b>{formatDate(active.endDate)}</b> · {daysLeft} day{daysLeft === 1 ? "" : "s"} left
+            </p>
+          </div>
+          {daysLeft <= 7 && (
+            <span className="text-xs font-semibold text-amber-700 bg-amber-50 rounded-full px-3 py-1 self-start sm:self-center">
+              Renew soon to avoid interruption
+            </span>
           )}
+        </div>
+      ) : (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 mb-8">
+          <p className="font-semibold text-amber-900">Choose a plan to start using cafora28</p>
+          <p className="text-sm text-amber-800">
+            After payment you can set up your restaurant, add your menu and start taking orders.
+          </p>
+        </div>
+      )}
 
-          {plans.map((plan: any) => {
-            const isCurrent = activeSub?.plan.id === plan.id;
-            return (
-              <div key={plan.id} className="relative rounded-3xl p-8 backdrop-blur-xl"
-                style={{
-                  background: "linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02))",
-                  border: `1px solid ${GOLD}50`,
-                  boxShadow: `0 30px 60px -15px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08)`,
-                }}>
-                <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-xs font-bold px-5 py-1.5 rounded-full"
-                  style={{ background: `linear-gradient(90deg, ${GOLD}, ${GOLD_LIGHT})`, color: "#1a110a" }}>
-                  ⭐ LAUNCH PLAN
-                </span>
+      {!paymentsAvailable && !freeAccess && (
+        <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3 mb-6">
+          Online payments are not configured yet. Please contact support.
+        </p>
+      )}
 
-                <div className="text-center">
-                  <h2 className="text-2xl font-bold" style={{ color: CREAM }}>{plan.displayName}</h2>
-                  <div className="my-5">
-                    <span className="text-5xl font-black" style={{ color: GOLD_LIGHT }}>₹{Number(plan.price)}</span>
-                    <span className="text-base ml-1" style={{ color: MUTED }}>/ {plan.duration} din</span>
-                  </div>
-                </div>
+      {/* Plans */}
+      <h2 className="font-semibold text-gray-900 mb-3">{active ? "Renew or extend" : "Plans"}</h2>
+      {plans.length === 0 ? (
+        <p className="text-gray-500">No plans are available right now.</p>
+      ) : (
+        <div className="grid md:grid-cols-2 gap-5">
+          {plans.map((plan) => (
+            <div key={plan.id} className="bg-white rounded-2xl border border-[#D5E7FB] p-6">
+              <p className="font-bold text-xl text-[#0B2545]">{plan.displayName}</p>
+              <p className="mt-3 flex items-baseline gap-1">
+                <span className="text-4xl font-extrabold text-[#0B2545]">₹{plan.price.toLocaleString("en-IN")}</span>
+                <span className="text-[#5B6B82]">/ {plan.duration} days</span>
+              </p>
+              <ul className="mt-5 space-y-2">
+                {planFeatures(plan).map((f) => (
+                  <li key={f} className="flex gap-2 text-sm text-[#0B2545]">
+                    <span className="text-[#1E6FD9] font-bold">✓</span>
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <button
+                onClick={() => handlePayment(plan)}
+                disabled={paying !== null || !paymentsAvailable || freeAccess}
+                className="mt-6 w-full py-3 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-xl transition"
+              >
+                {paying === plan.id
+                  ? "Opening payment..."
+                  : active
+                  ? `Renew — Pay ₹${plan.price.toLocaleString("en-IN")}`
+                  : `Pay ₹${plan.price.toLocaleString("en-IN")} & Activate`}
+              </button>
+              {active && (
+                <p className="text-xs text-[#5B6B82] mt-2 text-center">
+                  {plan.duration} days will be added after {formatDate(active.endDate)}.
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
-                <ul className="space-y-2.5 mb-7">
-                  {PLAN_POINTS.map((p) => (
-                    <li key={p} className="flex items-center gap-3 text-sm" style={{ color: CREAM }}>
-                      <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
-                        style={{ background: `${GOLD}25`, color: GOLD_LIGHT }}>✓</span>
-                      {p}
-                    </li>
-                  ))}
-                </ul>
-
-                <button onClick={() => handlePayment(plan.id)} disabled={paying || isCurrent}
-                  className="w-full py-4 rounded-2xl font-bold text-lg transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
-                  style={{
-                    background: isCurrent ? "rgba(34,197,94,.15)" : `linear-gradient(90deg, ${GOLD}, ${GOLD_LIGHT})`,
-                    color: isCurrent ? "#4ade80" : "#1a110a",
-                    boxShadow: isCurrent ? "none" : `0 10px 30px -5px ${GOLD}80`,
-                  }}>
-                  {isCurrent ? "✅ Current Plan" : paying ? "Processing..." : "Subscribe Now →"}
-                </button>
-                <p className="text-xs text-center mt-3" style={{ color: MUTED }}>🔒 Secure payment via Razorpay</p>
-              </div>
-            );
-          })}
-        </section>
-
-        {/* ===== FEATURES ===== */}
-        <section className="max-w-5xl mx-auto mt-20">
-          <h2 className="text-center text-3xl font-bold" style={{ color: CREAM }}>Sab kuch ek jagah</h2>
-          <p className="text-center mt-2 mb-10" style={{ color: MUTED }}>Subscribe karte hi ye saare features unlock</p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {FEATURES.map((f) => (
-              <div key={f.title} className="rounded-2xl p-6 transition duration-300 hover:-translate-y-1"
-                style={{ background: "rgba(255,255,255,.03)", border: `1px solid ${GOLD}25` }}>
-                <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl mb-4"
-                  style={{ background: `${GOLD}18`, border: `1px solid ${GOLD}35` }}>
-                  {f.icon}
-                </div>
-                <h3 className="font-semibold" style={{ color: CREAM }}>{f.title}</h3>
-                <p className="text-sm mt-1" style={{ color: MUTED }}>{f.desc}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ===== HOW IT WORKS ===== */}
-        <section className="max-w-5xl mx-auto mt-20">
-          <h2 className="text-center text-3xl font-bold mb-10" style={{ color: CREAM }}>Kaise shuru karein</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {[
-              { n: "1", t: "Subscribe", d: "Plan lo, secure payment" },
-              { n: "2", t: "Restaurant Setup", d: "Naam, address, GST" },
-              { n: "3", t: "Menu & QR", d: "Items daalo, QR print karo" },
-              { n: "4", t: "Orders Shuru", d: "Customer scan karke order kare" },
-            ].map((s) => (
-              <div key={s.n} className="text-center">
-                <div className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3 text-xl font-black"
-                  style={{ background: `linear-gradient(145deg, ${GOLD}, #8a6424)`, color: "#1a110a", boxShadow: `0 8px 20px -4px ${GOLD}70` }}>
-                  {s.n}
-                </div>
-                <h3 className="font-semibold text-sm" style={{ color: CREAM }}>{s.t}</h3>
-                <p className="text-xs mt-1" style={{ color: MUTED }}>{s.d}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ===== BOTTOM CTA ===== */}
-        <section className="max-w-3xl mx-auto mt-20 pb-16">
-          <div className="rounded-3xl p-10 text-center"
-            style={{ background: `linear-gradient(135deg, ${GOLD}18, rgba(139,74,28,.12))`, border: `1px solid ${GOLD}40` }}>
-            <h2 className="text-2xl sm:text-3xl font-bold" style={{ color: CREAM }}>Apne restaurant ko digital banao</h2>
-            <p className="mt-2 mb-6" style={{ color: MUTED }}>Setup sirf kuch minute ka kaam hai</p>
-            <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              className="px-10 py-4 rounded-2xl font-bold text-lg transition hover:brightness-110"
-              style={{ background: `linear-gradient(90deg, ${GOLD}, ${GOLD_LIGHT})`, color: "#1a110a", boxShadow: `0 10px 30px -5px ${GOLD}80` }}>
-              Get Started →
-            </button>
-          </div>
-          <p className="text-center text-sm mt-10" style={{ color: `${MUTED}90` }}>© 2026 cafora28. All rights reserved.</p>
-        </section>
-      </div>
+      <p className="text-xs text-[#5B6B82] mt-8">
+        Payments are processed securely by Razorpay. Plans do not renew automatically. See our{" "}
+        <Link href="/refund-policy" className="text-[#1E6FD9] underline">Refund &amp; Cancellation Policy</Link> and{" "}
+        <Link href="/terms" className="text-[#1E6FD9] underline">Terms</Link>.
+      </p>
     </div>
   );
 }

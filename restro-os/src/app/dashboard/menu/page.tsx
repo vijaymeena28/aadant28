@@ -82,7 +82,7 @@ export default function MenuPage() {
 
   // Category rename
   const handleRenameCategory = async (cat: Category) => {
-    const name = prompt("Category ka naya naam", cat.name);
+    const name = prompt("New category name", cat.name);
     if (!name || !name.trim() || name.trim() === cat.name) return;
     const res = await fetch("/api/menu/categories", {
       method: "PATCH",
@@ -97,8 +97,8 @@ export default function MenuPage() {
   // Category delete — uske saare items bhi jaayenge
   const handleDeleteCategory = async (cat: Category) => {
     const msg = cat.items.length
-      ? `"${cat.name}" aur uske ${cat.items.length} items delete karne hain? Ye wapas nahi aayenge!`
-      : `"${cat.name}" delete karna hai?`;
+      ? `Delete "${cat.name}" and its ${cat.items.length} items? This cannot be undone.`
+      : `Delete "${cat.name}"?`;
     if (!confirm(msg)) return;
     const res = await fetch(`/api/menu/categories?categoryId=${cat.id}`, { method: "DELETE" });
     const data = await res.json();
@@ -109,7 +109,7 @@ export default function MenuPage() {
   // Item banao
   const handleAddItem = async (categoryId: string) => {
     if (!itemForm.name || !itemForm.basePrice) {
-      alert("Name aur Price daalo");
+      alert("Please enter a name and price");
       return;
     }
     const res = await fetch("/api/menu/items", {
@@ -164,7 +164,7 @@ export default function MenuPage() {
 
   // Delete item
   const handleDelete = async (itemId: string, name: string) => {
-    if (!confirm(`"${name}" delete karna hai? Ye wapas nahi aayega!`)) return;
+    if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
     const res = await fetch(`/api/menu/items?itemId=${itemId}`, {
       method: "DELETE",
     });
@@ -206,12 +206,12 @@ export default function MenuPage() {
             value={newCatName}
             onChange={(e) => setNewCatName(e.target.value)}
             placeholder="e.g. Starters, Main Course, Drinks"
-            className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+            className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] text-sm"
             onKeyDown={(e) => e.key === "Enter" && handleAddCategory()}
           />
           <button
             onClick={handleAddCategory}
-            className="px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg text-sm transition"
+            className="px-5 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
           >
             + Add Category
           </button>
@@ -250,7 +250,7 @@ export default function MenuPage() {
                     addons: [],
                   });
                 }}
-                className="px-4 py-2 bg-orange-50 text-orange-600 hover:bg-orange-100 font-medium rounded-lg text-sm transition"
+                className="px-4 py-2 bg-[#E8F3FE] text-[#1558B0] hover:bg-[#DCEBFC] font-medium rounded-lg text-sm transition"
               >
                 + Add Item
               </button>
@@ -259,21 +259,21 @@ export default function MenuPage() {
 
             {/* Add Item Form */}
             {showAddItem === cat.id && (
-              <div className="border border-orange-200 rounded-lg p-4 mb-4 bg-orange-50/30">
+              <div className="border border-[#CFE3F9] rounded-lg p-4 mb-4 bg-[#E8F3FE]/30">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                   <input
                     type="text"
                     placeholder="Item name (e.g. Paneer Tikka)"
                     value={itemForm.name}
                     onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
                   />
                   <input
                     type="number"
                     placeholder="Price (e.g. 280)"
                     value={itemForm.basePrice}
                     onChange={(e) => setItemForm({ ...itemForm, basePrice: e.target.value })}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
                   />
                 </div>
 
@@ -282,7 +282,7 @@ export default function MenuPage() {
                   value={itemForm.description}
                   onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
                   rows={2}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-orange-500 resize-none"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] resize-none"
                 />
 
                 <div className="flex gap-4 mb-3">
@@ -311,7 +311,7 @@ export default function MenuPage() {
                 <div className="mb-3">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-gray-700">Variants (optional)</span>
-                    <button onClick={addVariantRow} className="text-xs text-orange-500 hover:text-orange-600">
+                    <button onClick={addVariantRow} className="text-xs text-[#1E6FD9] hover:text-[#1558B0]">
                       + Add Variant
                     </button>
                   </div>
@@ -346,7 +346,7 @@ export default function MenuPage() {
                 <div className="mb-3">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-gray-700">Add-ons (optional)</span>
-                    <button onClick={addAddonRow} className="text-xs text-orange-500 hover:text-orange-600">
+                    <button onClick={addAddonRow} className="text-xs text-[#1E6FD9] hover:text-[#1558B0]">
                       + Add Add-on
                     </button>
                   </div>
@@ -380,7 +380,7 @@ export default function MenuPage() {
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleAddItem(cat.id)}
-                    className="px-5 py-2 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg text-sm transition"
+                    className="px-5 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
                   >
                     Save Item
                   </button>

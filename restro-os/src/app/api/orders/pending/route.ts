@@ -9,11 +9,16 @@ export async function GET() {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
+    const since = new Date(Date.now() - 12 * 60 * 60 * 1000);
     const orders = await db.order.findMany({
       where: {
         restaurantId: ctx.restaurantId,
-        status: "NEW",
-        createdAt: { gte: new Date(Date.now() - 12 * 60 * 60 * 1000) },
+        createdAt: { gte: since },
+        OR: [
+          { status: "NEW" },
+          // UPI: customer ne paid bataya — owner ko verify karna hai
+          { status: "AWAITING_PAYMENT", payment: { status: "CLAIMED" } },
+        ],
       },
       select: { id: true },
       orderBy: { createdAt: "asc" },

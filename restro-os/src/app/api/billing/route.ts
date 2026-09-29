@@ -4,6 +4,15 @@ import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { nextSeq } from "@/lib/counter";
 import { startOfToday } from "@/lib/time";
+import {
+  addStamp,
+  cardState,
+  getActiveRewards,
+  getProgram,
+  LoyaltyError,
+  redeemReward,
+  rewardDiscount,
+} from "@/lib/loyalty";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -24,6 +33,49 @@ function computeBill(
   return { subtotal: round2(subtotal), discount: round2(safeDiscount), serviceCharge, taxAmount, total };
 }
 
+type BillOrder = {
+  status: string;
+  paidOnline: boolean;
+  subtotal: unknown;
+  tax: unknown;
+  total: unknown;
+};
+
+// Online paid orders ka paisa aa chuka hai — discount/service charge sirf baaki (counter) hisse pe
+function splitAmounts<T extends BillOrder>(orders: T[]) {
+  const billable = orders.filter((o) => o.status !== "CANCELLED" && o.status !== "AWAITING_PAYMENT");
+  const paid = billable.filter((o) => o.paidOnline);
+  const unpaid = billable.filter((o) => !o.paidOnline);
+  const sum = (list: BillOrder[], key: "subtotal" | "tax" | "total") =>
+    round2(list.reduce((acc, o) => acc + Number(o[key]), 0));
+  return {
+    billable,
+    paidSubtotal: sum(paid, "subtotal"),
+    paidTax: sum(paid, "tax"),
+    paidTotal: sum(paid, "total"),
+    unpaidSubtotal: sum(unpaid, "subtotal"),
+  };
+}
+
+function computeInvoice(
+  orders: BillOrder[],
+  discount: number,
+  taxPercent: number,
+  serviceChargePercent: number
+) {
+  const a = splitAmounts(orders);
+  const due = computeBill(a.unpaidSubtotal, discount, taxPercent, serviceChargePercent);
+  return {
+    subtotal: round2(a.paidSubtotal + a.unpaidSubtotal),
+    discount: due.discount,
+    serviceCharge: due.serviceCharge,
+    taxAmount: round2(a.paidTax + due.taxAmount),
+    paidOnline: a.paidTotal,
+    due: due.total,
+    total: round2(a.paidTotal + due.total),
+  };
+}
+
 // Session ke orders se bill items banao (cancelled chhod ke)
 async function loadSession(sessionId: string, restaurantId: string) {
   return db.diningSession.findFirst({
@@ -34,7 +86,7 @@ async function loadSession(sessionId: string, restaurantId: string) {
       invoice: true,
       orders: {
         orderBy: { createdAt: "asc" },
-        include: { items: { include: { addons: true } } },
+        include: { items: { include: { addons: true } }, payment: { select: { status: true } } },
       },
     },
   });
@@ -46,8 +98,8 @@ function formatSession(
   s: LoadedSession,
   restaurant: { taxPercent: unknown; serviceChargePercent: unknown }
 ) {
-  const billable = s.orders.filter((o) => o.status !== "CANCELLED");
-  const subtotal = billable.reduce((sum, o) => sum + Number(o.subtotal), 0);
+  const amounts = splitAmounts(s.orders);
+  const billable = amounts.billable;
   return {
     sessionId: s.id,
     status: s.status,
@@ -56,13 +108,24 @@ function formatSession(
     customerPhone: s.customer?.phone || null,
     startedAt: s.startedAt,
     pendingInKitchen: s.orders.filter((o) => KITCHEN_PENDING.includes(o.status)).length,
+    // UPI: customer ne paid bataya, owner ne abhi verify nahi kiya
+    awaitingVerification: s.orders.filter(
+      (o) => o.status === "AWAITING_PAYMENT" && o.payment?.status === "CLAIMED"
+    ).length,
     orders: s.orders.map((o) => ({
       id: o.id,
       orderNumber: o.orderNumber,
       status: o.status,
+      paidOnline: o.paidOnline,
       total: Number(o.total),
       createdAt: o.createdAt,
     })),
+    amounts: {
+      paidSubtotal: amounts.paidSubtotal,
+      paidTax: amounts.paidTax,
+      paidTotal: amounts.paidTotal,
+      unpaidSubtotal: amounts.unpaidSubtotal,
+    },
     items: billable.flatMap((o) =>
       o.items.map((i) => ({
         name: i.itemName,
@@ -71,10 +134,11 @@ function formatSession(
         quantity: i.quantity,
         unitPrice: Number(i.totalPrice) / i.quantity,
         total: Number(i.totalPrice),
+        paidOnline: o.paidOnline,
       }))
     ),
-    preview: computeBill(
-      subtotal,
+    preview: computeInvoice(
+      s.orders,
       0,
       Number(restaurant.taxPercent) || 0,
       Number(restaurant.serviceChargePercent) || 0
@@ -87,6 +151,7 @@ function formatSession(
           taxPercent: Number(s.invoice.taxPercent),
           taxAmount: Number(s.invoice.taxAmount),
           serviceCharge: Number(s.invoice.serviceCharge),
+          paidOnline: Number(s.invoice.paidOnline),
           total: Number(s.invoice.total),
         }
       : null,
@@ -145,7 +210,12 @@ export async function GET(request: Request) {
       data: {
         taxPercent: Number(restaurant.taxPercent),
         serviceChargePercent: Number(restaurant.serviceChargePercent),
-        openTables: loaded.filter(Boolean).map((s) => formatSession(s!, restaurant)),
+        openTables: await Promise.all(
+          loaded.filter(Boolean).map(async (s) => ({
+            ...formatSession(s!, restaurant),
+            loyalty: await loyaltyForSession(s!),
+          }))
+        ),
         invoices: invoices.map((inv) => ({
           id: inv.id,
           sessionId: inv.sessionId,
@@ -170,6 +240,7 @@ const settleSchema = z.object({
   discount: z.number().min(0).max(10_000_000).default(0),
   paymentMethod: z.enum(["CASH", "UPI", "CARD", "OTHER"]),
   notes: z.string().trim().max(300).optional(),
+  rewardId: z.string().min(1).optional(),
 });
 
 // POST — Table ka bill settle karo: invoice banao + session close (table free)
@@ -183,27 +254,47 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
     }
-    const { sessionId, discount, paymentMethod, notes } = parsed.data;
+    const { sessionId, discount, paymentMethod, notes, rewardId } = parsed.data;
 
     const restaurant = await db.restaurant.findUnique({ where: { id: ctx.restaurantId } });
     if (!restaurant) return jsonError("Restaurant not found", 404);
 
     const s = await loadSession(sessionId, ctx.restaurantId);
     if (!s) return jsonError("Table session not found", 404);
-    if (s.status !== "ACTIVE" || s.invoice) return jsonError("Is table ka bill pehle hi ban chuka hai", 409);
+    if (s.status !== "ACTIVE" || s.invoice) return jsonError("The bill for this table has already been settled", 409);
 
     const pending = s.orders.filter((o) => KITCHEN_PENDING.includes(o.status));
     if (pending.length > 0) {
       return jsonError(
-        `${pending.length} order abhi kitchen mein hai. Pehle Ready/Complete ya Cancel karo.`,
+        `${pending.length} order(s) still in the kitchen. Mark them Ready/Complete or cancel them first.`,
         400
       );
     }
 
-    const billable = s.orders.filter((o) => o.status !== "CANCELLED");
-    const subtotal = billable.reduce((sum, o) => sum + Number(o.subtotal), 0);
+    const verifying = s.orders.filter((o) => o.status === "AWAITING_PAYMENT" && o.payment?.status === "CLAIMED");
+    if (verifying.length > 0) {
+      return jsonError("A UPI payment for this table is waiting for verification. Please confirm it first.", 400);
+    }
+
+    const split = splitAmounts(s.orders);
+    const billable = split.billable;
     const taxPercent = Number(restaurant.taxPercent) || 0;
-    const bill = computeBill(subtotal, discount, taxPercent, Number(restaurant.serviceChargePercent) || 0);
+
+    // Loyalty reward — uski chhoot bill ke discount mein judti hai
+    let reward: { id: string; title: string; discount: number } | null = null;
+    if (rewardId) {
+      if (!s.customerId) return jsonError("Add the customer's phone number to use a reward", 400);
+      const r = (await getActiveRewards(ctx.restaurantId)).find((x) => x.id === rewardId);
+      if (!r) return jsonError("This reward is not available", 400);
+      reward = { id: r.id, title: r.title, discount: await rewardDiscount(r, split.unpaidSubtotal) };
+    }
+
+    const bill = computeInvoice(
+      s.orders,
+      discount + (reward?.discount ?? 0),
+      taxPercent,
+      Number(restaurant.serviceChargePercent) || 0
+    );
 
     const result = await db.$transaction(async (tx) => {
       // Double-settle se bachne ke liye — sirf ACTIVE session hi close hoga
@@ -219,6 +310,16 @@ export async function POST(request: Request) {
         await tx.order.update({ where: { id: o.id }, data: { status: "COMPLETED" } });
         await tx.orderStatusHistory.create({
           data: { orderId: o.id, fromStatus: "READY", toStatus: "COMPLETED", changedBy: ctx.userId },
+        });
+      }
+
+      // Adhoore online payment wale orders (customer ne pay nahi kiya) — cancel
+      const abandoned = s.orders.filter((o) => o.status === "AWAITING_PAYMENT");
+      for (const o of abandoned) {
+        await tx.order.update({ where: { id: o.id }, data: { status: "CANCELLED" } });
+        await tx.onlinePayment.updateMany({
+          where: { orderId: o.id, status: { in: ["CREATED", "FAILED"] } },
+          data: { status: "CANCELLED" },
         });
       }
 
@@ -239,8 +340,10 @@ export async function POST(request: Request) {
           taxAmount: bill.taxAmount,
           serviceCharge: bill.serviceCharge,
           total: bill.total,
+          paidOnline: bill.paidOnline,
           paymentStatus: "PAID",
-          paymentMethod,
+          // Poora bill online pay ho chuka toh ONLINE, warna counter pe liya gaya method
+          paymentMethod: bill.due > 0 ? paymentMethod : "ONLINE",
           paidAt: new Date(),
           restaurantName: restaurant.name,
           restaurantGst: restaurant.gstNumber,
@@ -248,18 +351,72 @@ export async function POST(request: Request) {
           tableLabel: s.table.label,
           customerName: s.customer?.name || null,
           customerPhone: s.customer?.phone || null,
-          notes: notes || null,
+          notes: [notes, reward ? `Reward: ${reward.title}` : null].filter(Boolean).join(" · ") || null,
           createdBy: ctx.userId,
         },
       });
-      return { invoice };
+
+      // Pehle reward (card reset ho sakta hai), phir is visit ka stamp
+      if (reward && s.customerId) {
+        await redeemReward(tx, {
+          restaurantId: ctx.restaurantId,
+          customerId: s.customerId,
+          rewardId: reward.id,
+          discount: Math.min(reward.discount, bill.discount),
+          invoiceId: invoice.id,
+          redeemedBy: ctx.userId,
+        });
+      }
+
+      let stamp = null;
+      if (s.customerId) {
+        const program = await getProgram(ctx.restaurantId, tx);
+        if (program.enabled && bill.total >= program.minBillAmount) {
+          stamp = await addStamp(tx, {
+            restaurantId: ctx.restaurantId,
+            customerId: s.customerId,
+            source: "AUTO",
+            invoiceId: invoice.id,
+            givenBy: ctx.userId,
+          });
+        }
+      }
+
+      return { invoice, stamp };
     });
 
-    if (!result) return jsonError("Is table ka bill pehle hi ban chuka hai", 409);
+    if (!result) return jsonError("The bill for this table has already been settled", 409);
 
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
+    if (error instanceof LoyaltyError) return jsonError(error.message, 400);
     console.error("Settle bill error:", error);
     return jsonError("Something went wrong", 500);
   }
+}
+
+// Table ke customer ka stamp card — billing modal mein reward apply karne ke liye
+async function loyaltyForSession(s: LoadedSession) {
+  if (!s.customerId) return null;
+  const program = await getProgram(s.restaurantId);
+  if (!program.enabled) return null;
+  const state = await cardState(s.restaurantId, s.customerId);
+  const unpaidSubtotal = splitAmounts(s.orders).unpaidSubtotal;
+  const rewards = await getActiveRewards(s.restaurantId);
+  const available = await Promise.all(
+    state.rewards
+      .filter((r) => r.unlocked)
+      .map(async (r) => {
+        const row = rewards.find((x) => x.id === r.id)!;
+        return { id: r.id, title: r.title, stampsRequired: r.stampsRequired, discount: await rewardDiscount(row, unpaidSubtotal) };
+      })
+  );
+  return {
+    cardName: state.cardName,
+    stampIcon: state.stampIcon,
+    stamps: state.stamps,
+    size: state.size,
+    minBillAmount: state.minBillAmount,
+    available,
+  };
 }

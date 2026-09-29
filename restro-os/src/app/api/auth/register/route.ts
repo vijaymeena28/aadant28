@@ -11,14 +11,14 @@ export async function POST(request: Request) {
     // Validation
     if (!name || !email || !password) {
       return NextResponse.json(
-        { success: false, error: "Name, email aur password zaroori hai" },
+        { success: false, error: "Name, email and password are required" },
         { status: 400 }
       );
     }
 
     if (password.length < 8) {
       return NextResponse.json(
-        { success: false, error: "Password minimum 8 characters hona chahiye" },
+        { success: false, error: "Password must be at least 8 characters" },
         { status: 400 }
       );
     }
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
 
     if (existingUser) {
       return NextResponse.json(
-        { success: false, error: "Is email se account pehle se hai. Login karo." },
+        { success: false, error: "An account with this email already exists. Please log in." },
         { status: 409 }
       );
     }
@@ -54,6 +54,10 @@ export async function POST(request: Request) {
     session.email = user.email;
     session.name = user.name;
     session.isSaasAdmin = user.isSaasAdmin;
+    // Naye user ka koi restaurant nahi — pichhle login ka data hatao
+    delete session.restaurantId;
+    delete session.restaurantName;
+    delete session.role;
     await session.save();
 
     return NextResponse.json({

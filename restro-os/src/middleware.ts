@@ -4,7 +4,8 @@ import { SESSION_COOKIE, sessionOptions } from "@/lib/session-config";
 
 // Safety net — har private page/API pe login check
 // (APIs apna role check khud bhi karti hain; ye sirf doosri layer hai)
-const PUBLIC_API = ["/api/auth/", "/api/public/"];
+// Webhooks Razorpay se aate hain — unki signature route khud verify karta hai
+const PUBLIC_API = ["/api/auth/", "/api/public/", "/api/webhooks/"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -26,7 +27,12 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  if (loggedIn) return NextResponse.next();
+  if (loggedIn) {
+    // Dashboard layout ko current page chahiye (subscription page ko block na kare)
+    const headers = new Headers(request.headers);
+    headers.set("x-pathname", pathname);
+    return NextResponse.next({ request: { headers } });
+  }
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });

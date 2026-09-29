@@ -1,0 +1,27 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { decrypt } from "@/lib/crypto";
+import { handlePaymentEvent, verifyWebhookSignature } from "@/lib/payments";
+
+// Owner ke apne Razorpay account ka webhook (RAZORPAY_OWN payments)
+// Owner apne Razorpay Dashboard mein ye URL + webhook secret daalta hai (Payments settings page pe dikhta hai)
+export async function POST(request: Request, { params }: { params: { restaurantId: string } }) {
+  const settings = await db.paymentSettings.findUnique({ where: { restaurantId: params.restaurantId } });
+  if (!settings?.razorpayWebhookSecretEnc) {
+    return NextResponse.json({ ok: false, error: "Webhook not configured" }, { status: 404 });
+  }
+
+  const raw = await request.text();
+  const signature = request.headers.get("x-razorpay-signature") || "";
+  if (!verifyWebhookSignature(raw, signature, decrypt(settings.razorpayWebhookSecretEnc))) {
+    return NextResponse.json({ ok: false, error: "Invalid signature" }, { status: 400 });
+  }
+
+  try {
+    await handlePaymentEvent(JSON.parse(raw));
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Restaurant webhook error:", error);
+    return NextResponse.json({ ok: false }, { status: 500 });
+  }
+}

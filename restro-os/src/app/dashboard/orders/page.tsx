@@ -12,6 +12,16 @@ interface OrderItem {
   addons: string[];
 }
 
+interface PendingPayment {
+  orderId: string;
+  orderNumber: number;
+  tableLabel: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  amount: number;
+  items: { name: string; variant: string | null; quantity: number }[];
+}
+
 interface Order {
   id: string;
   orderNumber: number;
@@ -22,12 +32,14 @@ interface Order {
   createdAt: string;
   specialInstruction: string | null;
   items: OrderItem[];
+  paymentMode: string;
+  paidOnline: boolean;
 }
 
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; next: string | null; nextLabel: string }> = {
   NEW: { label: "🆕 New", color: "text-blue-700", bg: "bg-blue-50 border-blue-200", next: "ACCEPTED", nextLabel: "✅ Accept Order" },
-  ACCEPTED: { label: "✅ Accepted", color: "text-purple-700", bg: "bg-purple-50 border-purple-200", next: "PREPARING", nextLabel: "🍳 Start Preparing" },
+  ACCEPTED: { label: "✅ Accepted", color: "text-indigo-700", bg: "bg-indigo-50 border-indigo-200", next: "PREPARING", nextLabel: "🍳 Start Preparing" },
   PREPARING: { label: "🍳 Preparing", color: "text-yellow-700", bg: "bg-yellow-50 border-yellow-200", next: "READY", nextLabel: "🎉 Mark Ready" },
   READY: { label: "🎉 Ready", color: "text-green-700", bg: "bg-green-50 border-green-200", next: "COMPLETED", nextLabel: "✔️ Complete" },
   COMPLETED: { label: "✔️ Done", color: "text-gray-500", bg: "bg-gray-50 border-gray-200", next: null, nextLabel: "" },
@@ -38,12 +50,19 @@ export default function LiveOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("ACTIVE");
+  const [verifications, setVerifications] = useState<PendingPayment[]>([]);
+  const [canConfirm, setCanConfirm] = useState(false);
 
   const fetchOrders = async () => {
     try {
-      const res = await fetch("/api/orders?today=true");
+      const [res, payRes] = await Promise.all([fetch("/api/orders?today=true"), fetch("/api/payments")]);
       const data = await res.json();
       if (data.success) setOrders(data.data);
+      const pay = await payRes.json();
+      if (pay.success) {
+        setVerifications(pay.data.payments);
+        setCanConfirm(pay.data.canConfirm);
+      }
     } catch (err) {
       console.error("Fetch error:", err);
     } finally {
@@ -77,9 +96,33 @@ export default function LiveOrdersPage() {
     }
   };
 
-  const cancelOrder = async (orderId: string) => {
-    if (!confirm("Order cancel karna hai?")) return;
-    updateStatus(orderId, "CANCELLED");
+  const cancelOrder = async (order: Order) => {
+    const msg = order.paidOnline
+      ? `Order #${order.orderNumber} was PAID ONLINE (₹${order.total.toFixed(0)}). Cancel it? You will need to refund the customer yourself.`
+      : "Cancel this order?";
+    if (!confirm(msg)) return;
+    updateStatus(order.id, "CANCELLED");
+  };
+
+  // UPI: owner ne apne UPI app/bank mein paisa dekha ya nahi
+  const confirmPayment = async (p: PendingPayment, received: boolean) => {
+    const msg = received
+      ? `Confirm you received ₹${p.amount.toFixed(0)} for Table ${p.tableLabel}? The order will go to the kitchen.`
+      : `Payment of ₹${p.amount.toFixed(0)} not received? The order will be cancelled.`;
+    if (!confirm(msg)) return;
+    try {
+      const res = await fetch("/api/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: p.orderId, received }),
+      });
+      const data = await res.json();
+      window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
+      if (!data.success) alert(data.error);
+      fetchOrders();
+    } catch {
+      alert("Failed to update");
+    }
   };
 
   const timeAgo = (date: string) => {
@@ -114,6 +157,46 @@ export default function LiveOrdersPage() {
         </button>
       </div>
 
+      {/* UPI payments to verify */}
+      {verifications.length > 0 && (
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-4 mb-6">
+          <h2 className="font-bold text-amber-900 mb-1">💳 UPI payments to verify ({verifications.length})</h2>
+          <p className="text-xs text-amber-800 mb-3">
+            Check your UPI app or bank for the amount below. Confirm only after you see the money.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {verifications.map((p) => (
+              <div key={p.orderId} className="bg-white rounded-lg border p-3">
+                <div className="flex justify-between items-center mb-1">
+                  <span className="font-bold">#{p.orderNumber} • 🪑 {p.tableLabel}</span>
+                  <span className="font-bold text-lg">₹{p.amount.toFixed(2)}</span>
+                </div>
+                {p.customerName && (
+                  <p className="text-sm text-gray-600">👤 {p.customerName} {p.customerPhone && `• ${p.customerPhone}`}</p>
+                )}
+                <p className="text-xs text-gray-500 mb-3">
+                  {p.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
+                </p>
+                {canConfirm ? (
+                  <div className="flex gap-2">
+                    <button onClick={() => confirmPayment(p, true)}
+                      className="flex-1 py-2 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-lg text-sm transition">
+                      ✓ Payment Received
+                    </button>
+                    <button onClick={() => confirmPayment(p, false)}
+                      className="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg text-sm transition">
+                      ✕ Not Received
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-amber-700">Ask the cashier or manager to verify this payment.</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Filter Tabs */}
       <div className="flex gap-2 mb-6 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
         {[
@@ -127,7 +210,7 @@ export default function LiveOrdersPage() {
         ].map((tab) => (
           <button key={tab.key} onClick={() => setFilter(tab.key)}
             className={`whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition ${
-              filter === tab.key ? "bg-orange-500 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              filter === tab.key ? "bg-[#1E6FD9] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
             }`}>
             {tab.label}
           </button>
@@ -155,6 +238,12 @@ export default function LiveOrdersPage() {
                   <span className={`text-sm font-semibold ${config.color}`}>{config.label}</span>
                 </div>
 
+                {order.paidOnline && (
+                  <p className="text-xs font-semibold text-green-700 bg-green-100 inline-block rounded px-2 py-0.5 mb-2">
+                    ✓ Paid online
+                  </p>
+                )}
+
                 {/* Customer */}
                 {order.customerName && (
                   <p className="text-sm text-gray-600 mb-2">👤 {order.customerName}</p>
@@ -175,14 +264,14 @@ export default function LiveOrdersPage() {
                         <p className="text-xs text-gray-400 ml-5">+ {item.addons.join(", ")}</p>
                       )}
                       {item.instruction && (
-                        <p className="text-xs text-orange-500 ml-5">📝 {item.instruction}</p>
+                        <p className="text-xs text-[#1E6FD9] ml-5">📝 {item.instruction}</p>
                       )}
                     </div>
                   ))}
                 </div>
 
                 {order.specialInstruction && (
-                  <p className="text-xs text-orange-600 mb-2">📝 {order.specialInstruction}</p>
+                  <p className="text-xs text-[#1558B0] mb-2">📝 {order.specialInstruction}</p>
                 )}
 
                 {/* Total + Time */}
@@ -195,12 +284,12 @@ export default function LiveOrdersPage() {
                 <div className="flex gap-2">
                   {config.next && (
                     <button onClick={() => updateStatus(order.id, config.next!)}
-                      className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-lg text-sm transition">
+                      className="flex-1 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold rounded-lg text-sm transition">
                       {config.nextLabel}
                     </button>
                   )}
                   {order.status !== "COMPLETED" && order.status !== "CANCELLED" && (
-                    <button onClick={() => cancelOrder(order.id)}
+                    <button onClick={() => cancelOrder(order)}
                       className="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg text-sm transition">
                       ✕
                     </button>

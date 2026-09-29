@@ -86,7 +86,7 @@ export default function SetupPage() {
               onChange={handleChange}
               required
               placeholder="Spice Garden"
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
             />
           </div>
 
@@ -100,7 +100,7 @@ export default function SetupPage() {
               onChange={handleChange}
               placeholder="Authentic Indian cuisine with a modern twist"
               rows={3}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm resize-none"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm resize-none"
             />
           </div>
 
@@ -114,7 +114,7 @@ export default function SetupPage() {
               value={form.email}
               onChange={handleChange}
               placeholder="info@spicegarden.com"
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
             />
           </div>
         </div>
@@ -132,7 +132,7 @@ export default function SetupPage() {
               value={form.address}
               onChange={handleChange}
               placeholder="123 MG Road, C-Scheme"
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
             />
           </div>
 
@@ -147,7 +147,7 @@ export default function SetupPage() {
                 value={form.city}
                 onChange={handleChange}
                 placeholder="Jaipur"
-                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
               />
             </div>
             <div>
@@ -160,7 +160,7 @@ export default function SetupPage() {
                 value={form.phone}
                 onChange={handleChange}
                 placeholder="0141-2345678"
-                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
               />
             </div>
           </div>
@@ -179,7 +179,7 @@ export default function SetupPage() {
               value={form.gstNumber}
               onChange={handleChange}
               placeholder="22AAAAA0000A1Z5"
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
             />
           </div>
 
@@ -193,7 +193,7 @@ export default function SetupPage() {
               value={form.googleReviewUrl}
               onChange={handleChange}
               placeholder="https://g.page/your-restaurant/review"
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
             />
           </div>
         </div>
@@ -201,7 +201,7 @@ export default function SetupPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-3 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white font-semibold rounded-xl transition text-sm"
+          className="w-full py-3 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-xl transition text-sm"
         >
           {loading ? "Creating Restaurant..." : "Create Restaurant & Continue →"}
         </button>

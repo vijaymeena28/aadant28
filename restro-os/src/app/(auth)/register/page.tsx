@@ -69,7 +69,7 @@ export default function RegisterPage() {
             onChange={handleChange}
             required
             placeholder="Rahul Sharma"
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
           />
         </div>
 
@@ -82,7 +82,7 @@ export default function RegisterPage() {
             onChange={handleChange}
             required
             placeholder="rahul@restaurant.com"
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
           />
         </div>
 
@@ -96,7 +96,7 @@ export default function RegisterPage() {
             required
             minLength={8}
             placeholder="Minimum 8 characters"
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
           />
         </div>
 
@@ -108,14 +108,14 @@ export default function RegisterPage() {
             value={form.phone}
             onChange={handleChange}
             placeholder="9876543210"
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
           />
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-2.5 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white font-semibold rounded-lg transition text-sm"
+          className="w-full py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-lg transition text-sm"
         >
           {loading ? "Creating account..." : "Create Account"}
         </button>
@@ -123,7 +123,7 @@ export default function RegisterPage() {
 
       <p className="mt-6 text-center text-sm text-gray-500">
         Already have an account?{" "}
-        <Link href="/login" className="text-orange-500 hover:text-orange-600 font-medium">
+        <Link href="/login" className="text-[#1E6FD9] hover:text-[#1558B0] font-medium">
           Login
         </Link>
       </p>

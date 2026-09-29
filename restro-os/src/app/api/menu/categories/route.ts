@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 
     if (!name || name.trim().length < 1) {
       return NextResponse.json(
-        { success: false, error: "Category ka naam daalo" },
+        { success: false, error: "Please enter a category name" },
         { status: 400 }
       );
     }
@@ -109,7 +109,7 @@ export async function PATCH(request: Request) {
     }
 
     if (name !== undefined && !String(name).trim()) {
-      return NextResponse.json({ success: false, error: "Category ka naam daalo" }, { status: 400 });
+      return NextResponse.json({ success: false, error: "Please enter a category name" }, { status: 400 });
     }
 
     const updated = await db.menuCategory.update({

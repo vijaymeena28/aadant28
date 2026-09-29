@@ -71,7 +71,7 @@ export default function KOTPage() {
           {orders.map((order) => (
             <div key={order.id} className={`rounded-xl border-2 p-4 ${
               order.status === "NEW" ? "bg-blue-50 border-blue-300 animate-pulse" :
-              order.status === "ACCEPTED" ? "bg-purple-50 border-purple-300" :
+              order.status === "ACCEPTED" ? "bg-indigo-50 border-indigo-300" :
               "bg-yellow-50 border-yellow-300"
             }`}>
               <div className="flex items-center justify-between mb-3">
@@ -112,7 +112,7 @@ export default function KOTPage() {
               <div className="flex gap-2">
                 {order.status === "NEW" && (
                   <button onClick={() => updateStatus(order.id, "ACCEPTED")}
-                    className="flex-1 py-2.5 bg-purple-500 hover:bg-purple-600 text-white font-bold rounded-lg transition">
+                    className="flex-1 py-2.5 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-lg transition">
                     ✅ Accept
                   </button>
                 )}

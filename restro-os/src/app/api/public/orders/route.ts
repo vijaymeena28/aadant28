@@ -4,7 +4,15 @@ import { db } from "@/lib/db";
 import { nextSeq } from "@/lib/counter";
 import { todayKey } from "@/lib/time";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
-import { notifyRestaurant } from "@/lib/push";
+import { restaurantHasAccess } from "@/lib/subscription";
+import {
+  activateOrderSideEffects,
+  availableModes,
+  createRazorpayOrder,
+  getPaymentSettings,
+  notifyNewOrder,
+  upiPaymentInfo,
+} from "@/lib/payments";
 
 // Customer ko dikhane layak error — baaki sab "Something went wrong"
 class OrderError extends Error {}
@@ -15,10 +23,11 @@ const orderSchema = z.object({
   customerPhone: z
     .string()
     .trim()
-    .regex(/^[6-9]\d{9}$/, "Valid 10-digit mobile number daalo")
+    .regex(/^[6-9]\d{9}$/, "Please enter a valid 10-digit mobile number")
     .optional(),
   consentGiven: z.boolean().optional(),
   specialInstruction: z.string().trim().max(300).optional(),
+  paymentMode: z.enum(["COUNTER", "UPI_DIRECT", "RAZORPAY_OWN", "RAZORPAY_PLATFORM"]).default("COUNTER"),
   items: z
     .array(
       z.object({
@@ -37,8 +46,8 @@ const orderSchema = z.object({
           .optional(),
       })
     )
-    .min(1, "Cart khaali hai")
-    .max(50, "Ek order mein maximum 50 items"),
+    .min(1, "Your cart is empty")
+    .max(50, "A maximum of 50 items is allowed per order"),
 });
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -62,6 +71,9 @@ export async function GET(request: Request) {
         status: true,
         total: true,
         createdAt: true,
+        paymentMode: true,
+        paidOnline: true,
+        payment: { select: { status: true } },
         items: { select: { itemName: true, variantName: true, quantity: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -69,7 +81,11 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
-      data: orders.map((o) => ({ ...o, total: Number(o.total) })),
+      data: orders.map(({ payment, ...o }) => ({
+        ...o,
+        total: Number(o.total),
+        paymentStatus: payment?.status ?? null,
+      })),
     });
   } catch (error) {
     console.error("Order status error:", error);
@@ -87,14 +103,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const { tableQrId, customerName, customerPhone, consentGiven, specialInstruction, items } =
+    const { tableQrId, customerName, customerPhone, consentGiven, specialInstruction, items, paymentMode } =
       parsed.data;
 
     // Spam rokne ke liye — per IP aur per table limit
     const ip = clientIp(request);
     if (!rateLimit(`ip:${ip}`, 15, 60_000) || !rateLimit(`table:${tableQrId}`, 6, 60_000)) {
       return NextResponse.json(
-        { success: false, error: "Bahut zyada orders. Thodi der baad try karo." },
+        { success: false, error: "Too many orders. Please try again in a moment." },
         { status: 429 }
       );
     }
@@ -113,7 +129,7 @@ export async function POST(request: Request) {
       !table.outlet.restaurant.isActive
     ) {
       return NextResponse.json(
-        { success: false, error: "Ye QR code abhi active nahi hai. Staff se baat karo." },
+        { success: false, error: "This QR code is not active right now. Please ask the staff for help." },
         { status: 404 }
       );
     }
@@ -122,15 +138,32 @@ export async function POST(request: Request) {
     const outletId = table.outletId;
     const restaurantId = restaurant.id;
 
+    if (!(await restaurantHasAccess(restaurantId))) {
+      return NextResponse.json(
+        { success: false, error: "Online ordering is not available right now. Please order with the staff." },
+        { status: 403 }
+      );
+    }
+
     if (restaurant.collectCustomerPhone && !customerPhone) {
       return NextResponse.json(
-        { success: false, error: "Mobile number zaroori hai" },
+        { success: false, error: "Mobile number is required" },
         { status: 400 }
       );
     }
     if (restaurant.collectCustomerName && !customerName) {
-      return NextResponse.json({ success: false, error: "Naam zaroori hai" }, { status: 400 });
+      return NextResponse.json({ success: false, error: "Name is required" }, { status: 400 });
     }
+
+    // Owner ne ye payment option ON kiya hai ya nahi
+    const paySettings = await getPaymentSettings(restaurantId);
+    if (!availableModes(paySettings).includes(paymentMode)) {
+      return NextResponse.json(
+        { success: false, error: "This payment option is not available. Please choose another." },
+        { status: 400 }
+      );
+    }
+    const isOnline = paymentMode !== "COUNTER";
 
     // Menu items ek query mein — aur sirf ISI outlet ke
     const menuItemIds = Array.from(new Set(items.map((i) => i.menuItemId)));
@@ -145,7 +178,7 @@ export async function POST(request: Request) {
     const orderItems = items.map((item) => {
       const menuItem = menuMap.get(item.menuItemId);
       if (!menuItem) {
-        throw new OrderError("Cart ka koi item ab available nahi hai. Menu refresh karo.");
+        throw new OrderError("Some items in your cart are no longer available. Please refresh the menu.");
       }
 
       let unitPrice = Number(menuItem.basePrice);
@@ -154,7 +187,7 @@ export async function POST(request: Request) {
       if (item.variantId) {
         const variant = menuItem.variants.find((v) => v.id === item.variantId && v.isAvailable);
         if (!variant) {
-          throw new OrderError(`"${menuItem.name}" ka selected option available nahi hai`);
+          throw new OrderError(`The selected option for "${menuItem.name}" is no longer available`);
         }
         unitPrice = Number(variant.price);
         variantName = variant.name;
@@ -164,7 +197,7 @@ export async function POST(request: Request) {
       const orderAddons = (item.addons || []).map((addon) => {
         const menuAddon = menuItem.addons.find((a) => a.id === addon.addonId && a.isAvailable);
         if (!menuAddon) {
-          throw new OrderError(`"${menuItem.name}" ka add-on available nahi hai`);
+          throw new OrderError(`An add-on for "${menuItem.name}" is no longer available`);
         }
         const addonQty = addon.quantity || 1;
         addonTotal += Number(menuAddon.price) * addonQty;
@@ -204,11 +237,10 @@ export async function POST(request: Request) {
       if (customerPhone) {
         const customer = await tx.customer.upsert({
           where: { restaurantId_phone: { restaurantId, phone: customerPhone } },
+          // totalOrders/totalSpend order kitchen mein jaane pe badhte hain (activateOrderSideEffects)
           update: {
             name: customerName || undefined,
             lastVisit: new Date(),
-            totalOrders: { increment: 1 },
-            totalSpend: { increment: total },
             ...(consentGiven ? { consentGiven: true } : {}),
           },
           create: {
@@ -216,8 +248,8 @@ export async function POST(request: Request) {
             name: customerName || null,
             phone: customerPhone,
             consentGiven: consentGiven || false,
-            totalOrders: 1,
-            totalSpend: total,
+            totalOrders: 0,
+            totalSpend: 0,
           },
         });
         customerId = customer.id;
@@ -242,10 +274,9 @@ export async function POST(request: Request) {
       // 3. Round number
       const existingOrders = await tx.order.count({ where: { sessionId: session.id } });
 
-      // 4. Order + KOT number — atomic counter (IST date ke hisaab se daily reset)
-      const day = todayKey();
-      const orderNumber = await nextSeq(tx, `order:${restaurantId}:${day}`);
-      const kotNumber = await nextSeq(tx, `kot:${outletId}:${day}`);
+      // 4. Order number — atomic counter (IST date ke hisaab se daily reset)
+      const orderNumber = await nextSeq(tx, `order:${restaurantId}:${todayKey()}`);
+      const initialStatus = isOnline ? "AWAITING_PAYMENT" : "NEW";
 
       // 5. Order banao
       const order = await tx.order.create({
@@ -261,51 +292,77 @@ export async function POST(request: Request) {
           subtotal,
           tax,
           total,
+          status: initialStatus,
+          paymentMode,
           items: { create: orderItems },
-          statusHistory: { create: { fromStatus: null, toStatus: "NEW" } },
+          statusHistory: { create: { fromStatus: null, toStatus: initialStatus } },
+          ...(isOnline
+            ? { payment: { create: { restaurantId, mode: paymentMode, amount: total } } }
+            : {}),
         },
         include: { items: { include: { addons: true } } },
       });
 
-      // 6. KOT banao
-      await tx.kOT.create({
-        data: {
-          kotNumber,
-          orderId: order.id,
-          outletId,
-          tableLabel: table.label,
-          items: order.items.map((oi) => ({
-            name: oi.itemName,
-            variant: oi.variantName,
-            qty: oi.quantity,
-            addons: oi.addons.map((a) => a.addonName),
-            instruction: oi.specialInstruction,
-          })),
-          instructions: specialInstruction || null,
-        },
-      });
+      // 5. Counter order turant kitchen mein — online order payment ke baad
+      if (!isOnline) await activateOrderSideEffects(tx, order.id);
 
       return order;
     });
 
-    // Staff ke phone pe notification — fail ho toh bhi order toh ban chuka hai
-    await notifyRestaurant(restaurantId, {
-      title: `🔔 Naya Order #${result.orderNumber} — Table ${table.label}`,
-      body: `${result.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} • ₹${Number(result.total).toFixed(0)}`,
-      url: "/dashboard/orders",
-      tag: `order-${result.id}`,
-    }).catch((err) => console.error("Order push error:", err));
+    const baseData = {
+      orderId: result.id,
+      orderNumber: result.orderNumber,
+      status: result.status,
+      total: Number(result.total),
+      items: result.items.length,
+      paymentMode,
+    };
 
-    return NextResponse.json({
-      success: true,
-      data: {
+    if (paymentMode === "COUNTER") {
+      await notifyNewOrder(result.id);
+      return NextResponse.json({ success: true, data: baseData });
+    }
+
+    if (paymentMode === "UPI_DIRECT") {
+      const upi = await upiPaymentInfo(paySettings, total, `Order ${result.orderNumber} Table ${table.label}`);
+      return NextResponse.json({ success: true, data: { ...baseData, upi } });
+    }
+
+    // Razorpay (owner ka ya cafora28 ka) — fail hua toh order cancel, customer doosra option chune
+    try {
+      const rzp = await createRazorpayOrder({
+        mode: paymentMode,
+        settings: paySettings,
         orderId: result.id,
         orderNumber: result.orderNumber,
-        status: result.status,
-        total: Number(result.total),
-        items: result.items.length,
-      },
-    });
+        amount: total,
+      });
+      await db.onlinePayment.update({
+        where: { orderId: result.id },
+        data: { razorpayOrderId: rzp.razorpayOrderId, platformFee: rzp.platformFee },
+      });
+      return NextResponse.json({
+        success: true,
+        data: {
+          ...baseData,
+          razorpay: {
+            keyId: rzp.keyId,
+            orderId: rzp.razorpayOrderId,
+            amount: rzp.amountPaise,
+            currency: "INR",
+            name: restaurant.name,
+          },
+        },
+      });
+    } catch (err) {
+      console.error("Razorpay order create error:", err);
+      await db.order.update({ where: { id: result.id }, data: { status: "CANCELLED" } });
+      await db.onlinePayment.update({ where: { orderId: result.id }, data: { status: "FAILED" } });
+      return NextResponse.json(
+        { success: false, error: "Online payment is unavailable right now. Please choose another payment option." },
+        { status: 502 }
+      );
+    }
   } catch (error) {
     if (error instanceof OrderError) {
       return NextResponse.json({ success: false, error: error.message }, { status: 400 });

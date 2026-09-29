@@ -18,9 +18,9 @@ async function findManageable(ctx: AuthContext, restaurantUserId: string) {
     where: { id: restaurantUserId, restaurantId: ctx.restaurantId },
   });
   if (!member) return { error: jsonError("Staff member not found", 404) };
-  if (member.userId === ctx.userId) return { error: jsonError("Apna khud ka role/access change nahi kar sakte", 400) };
+  if (member.userId === ctx.userId) return { error: jsonError("You cannot change your own role or access", 400) };
   if (!assignableRoles(ctx.role).includes(member.role)) {
-    return { error: jsonError("Is member ko change karne ki permission nahi hai", 403) };
+    return { error: jsonError("You do not have permission to modify this member", 403) };
   }
   return { member };
 }
@@ -63,10 +63,10 @@ export async function GET() {
 }
 
 const createSchema = z.object({
-  name: z.string().trim().min(2, "Naam daalo").max(80),
-  email: z.string().trim().toLowerCase().email("Valid email daalo"),
+  name: z.string().trim().min(2, "Please enter a name").max(80),
+  email: z.string().trim().toLowerCase().email("Please enter a valid email"),
   phone: z.string().trim().max(15).optional(),
-  password: z.string().min(8, "Password minimum 8 characters").max(100),
+  password: z.string().min(8, "Password must be at least 8 characters").max(100),
   role: z.enum(["MANAGER", "CASHIER", "KITCHEN", "WAITER"]),
 });
 
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     const { name, email, phone, password, role } = parsed.data;
 
     if (!assignableRoles(ctx.role).includes(role)) {
-      return jsonError(`Aap ${role} add nahi kar sakte`, 403);
+      return jsonError(`You cannot add a ${role}`, 403);
     }
 
     const existingUser = await db.user.findUnique({
@@ -91,13 +91,13 @@ export async function POST(request: Request) {
     });
 
     if (existingUser?.restaurantUsers.length) {
-      return jsonError("Ye email pehle se aapke staff mein hai", 409);
+      return jsonError("This email is already on your staff list", 409);
     }
 
     // Email ka account pehle se hai (kisi aur restaurant ka) — naya password set nahi karte
     if (existingUser) {
       return jsonError(
-        "Is email se pehle se account bana hua hai. Staff ke liye alag email use karo.",
+        "An account with this email already exists. Please use a different email for this staff member.",
         409
       );
     }
@@ -137,11 +137,11 @@ export async function PATCH(request: Request) {
     const member = found.member;
 
     if (role !== undefined && !assignableRoles(ctx.role).includes(role)) {
-      return jsonError("Ye role assign nahi kar sakte", 403);
+      return jsonError("You cannot assign this role", 403);
     }
 
     if (password !== undefined && (typeof password !== "string" || password.length < 8)) {
-      return jsonError("Password minimum 8 characters", 400);
+      return jsonError("Password must be at least 8 characters", 400);
     }
 
     await db.$transaction(async (tx) => {

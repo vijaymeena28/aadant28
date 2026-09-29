@@ -55,7 +55,7 @@ export function OrderAlerts() {
         else alert(result.error);
       }
     } catch {
-      alert("Notification ON nahi ho paya. Dobara try karo.");
+      alert("Could not enable notifications. Please try again.");
     } finally {
       setPushBusy(false);
     }
@@ -70,7 +70,7 @@ export function OrderAlerts() {
           href="/dashboard/orders"
           className="px-4 py-3 bg-red-600 text-white font-bold rounded-xl shadow-lg animate-pulse"
         >
-          🔔 {pendingIds.length} naya order — dekho →
+          🔔 {pendingIds.length} order{pendingIds.length > 1 ? "s" : ""} need attention — view →
         </Link>
       )}
       <div className="flex gap-2">
@@ -91,7 +91,7 @@ export function OrderAlerts() {
             soundOn ? "bg-green-600 text-white" : "bg-red-600 text-white animate-pulse"
           }`}
         >
-          {soundOn ? "🔔 Sound ON" : "🔕 Sound OFF — click karo"}
+          {soundOn ? "🔔 Sound ON" : "🔕 Sound OFF — click to enable"}
         </button>
       </div>
     </div>

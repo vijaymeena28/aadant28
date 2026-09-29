@@ -4,10 +4,11 @@ import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { startOfToday } from "@/lib/time";
 
-const ORDER_STATUSES: OrderStatus[] = ["NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED", "CANCELLED"];
+const ORDER_STATUSES: OrderStatus[] = ["AWAITING_PAYMENT", "NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED", "CANCELLED"];
 
 // Kaunsa status kahan ja sakta hai — COMPLETED/CANCELLED final hain
 const NEXT_ALLOWED: Record<OrderStatus, OrderStatus[]> = {
+  AWAITING_PAYMENT: [], // payment confirm/cancel /api/payments se hota hai
   NEW: ["ACCEPTED", "PREPARING", "CANCELLED"],
   ACCEPTED: ["PREPARING", "READY", "CANCELLED"],
   PREPARING: ["READY", "CANCELLED"],
@@ -34,6 +35,9 @@ export async function GET(request: Request) {
 
     if (status && ORDER_STATUSES.includes(status as OrderStatus)) {
       where.status = status as OrderStatus;
+    } else {
+      // Jinka payment abhi baaki hai wo kitchen/staff list mein nahi — /api/payments mein dikhte hain
+      where.status = { not: "AWAITING_PAYMENT" };
     }
 
     if (today === "true") {
@@ -62,6 +66,8 @@ export async function GET(request: Request) {
       kotNumber: order.kot?.kotNumber ?? null,
       status: order.status,
       roundNumber: order.roundNumber,
+      paymentMode: order.paymentMode,
+      paidOnline: order.paidOnline,
       sessionId: order.sessionId,
       tableLabel: order.session.table.label,
       customerName: order.session.customer?.name || null,
@@ -99,11 +105,11 @@ export async function PATCH(request: Request) {
     const { orderId, status } = body as { orderId?: string; status?: OrderStatus };
 
     if (!orderId || !status || !ORDER_STATUSES.includes(status)) {
-      return jsonError("Order ID aur valid status zaroori hai", 400);
+      return jsonError("Order ID and a valid status are required", 400);
     }
 
     if (status === "CANCELLED" && !CAN_CANCEL.includes(ctx.role)) {
-      return jsonError("Order cancel karne ki permission nahi hai", 403);
+      return jsonError("You do not have permission to cancel orders", 403);
     }
 
     // Verify order belongs to restaurant
@@ -115,11 +121,11 @@ export async function PATCH(request: Request) {
     if (!order) return jsonError("Order not found", 404);
 
     if (!NEXT_ALLOWED[order.status].includes(status)) {
-      return jsonError(`Order ${order.status} se ${status} nahi ho sakta`, 400);
+      return jsonError(`Order cannot move from ${order.status} to ${status}`, 400);
     }
 
     if (status === "CANCELLED" && order.session.status !== "ACTIVE") {
-      return jsonError("Bill ban chuka hai — ab order cancel nahi ho sakta", 400);
+      return jsonError("The bill has already been settled — this order can no longer be cancelled", 400);
     }
 
     // Session yahan close NAHI hota — table ka bill settle karne pe (Billing) hota hai.
@@ -162,7 +168,7 @@ export async function PATCH(request: Request) {
     });
 
     if (!updated) {
-      return jsonError("Order kisi aur ne update kar diya. Refresh karo.", 409);
+      return jsonError("This order was updated by someone else. Please refresh.", 409);
     }
 
     return NextResponse.json({ success: true, data: updated });

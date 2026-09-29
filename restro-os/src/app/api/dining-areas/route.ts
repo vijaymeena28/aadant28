@@ -44,7 +44,7 @@ export async function POST(request: Request) {
 
     if (!name || name.trim().length < 1) {
       return NextResponse.json(
-        { success: false, error: "Dining area ka naam daalo" },
+        { success: false, error: "Please enter a dining area name" },
         { status: 400 }
       );
     }
@@ -93,7 +93,7 @@ export async function PATCH(request: Request) {
     const { diningAreaId, name } = await request.json();
 
     if (!name || !String(name).trim()) {
-      return NextResponse.json({ success: false, error: "Dining area ka naam daalo" }, { status: 400 });
+      return NextResponse.json({ success: false, error: "Please enter a dining area name" }, { status: 400 });
     }
 
     const area = await db.diningArea.findFirst({
@@ -134,7 +134,7 @@ export async function DELETE(request: Request) {
 
     if (area._count.tables > 0) {
       return NextResponse.json(
-        { success: false, error: "Pehle is area ki saari tables delete karo" },
+        { success: false, error: "Please delete all tables in this area first" },
         { status: 400 }
       );
     }

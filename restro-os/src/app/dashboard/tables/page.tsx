@@ -139,26 +139,26 @@ export default function TablesPage() {
   };
 
   const handleRenameArea = (area: DiningArea) => {
-    const name = prompt("Dining area ka naya naam", area.name);
+    const name = prompt("New dining area name", area.name);
     if (name && name.trim() && name.trim() !== area.name) {
       callApi("/api/dining-areas", "PATCH", { diningAreaId: area.id, name });
     }
   };
 
   const handleDeleteArea = (area: DiningArea) => {
-    if (!confirm(`"${area.name}" delete karna hai?`)) return;
+    if (!confirm(`Delete "${area.name}"?`)) return;
     callApi(`/api/dining-areas?diningAreaId=${area.id}`, "DELETE");
   };
 
   const handleRenameTable = (table: Table) => {
-    const label = prompt("Table ka naya label", table.label);
+    const label = prompt("New table label", table.label);
     if (label && label.trim() && label.trim() !== table.label) {
       callApi("/api/tables", "PATCH", { tableId: table.id, label });
     }
   };
 
   const handleDeleteTable = (table: Table) => {
-    if (!confirm(`Table "${table.label}" delete karna hai? Iska QR kaam karna band kar dega.`)) return;
+    if (!confirm(`Delete table "${table.label}"? Its QR code will stop working.`)) return;
     callApi(`/api/tables?tableId=${table.id}`, "DELETE");
   };
 
@@ -167,7 +167,7 @@ export default function TablesPage() {
   };
 
   const handleRegenerateQR = async () => {
-    if (!confirm("Naya QR banana hai? Purana printed QR turant kaam karna band kar dega.")) return;
+    if (!confirm("Generate a new QR code? The old printed QR will stop working immediately.")) return;
     const ok = await callApi("/api/tables", "PATCH", { tableId: qrModal.tableId, regenerateQr: true });
     if (ok) handleShowQR(qrModal.tableId, qrModal.label);
   };
@@ -202,12 +202,12 @@ export default function TablesPage() {
             value={newAreaName}
             onChange={(e) => setNewAreaName(e.target.value)}
             placeholder="e.g. Ground Floor, Terrace, Garden"
-            className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+            className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] text-sm"
             onKeyDown={(e) => e.key === "Enter" && handleAddArea()}
           />
           <button
             onClick={handleAddArea}
-            className="px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg text-sm transition"
+            className="px-5 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
           >
             + Add Area
           </button>
@@ -222,7 +222,7 @@ export default function TablesPage() {
             <select
               value={selectedAreaId}
               onChange={(e) => setSelectedAreaId(e.target.value)}
-              className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+              className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] text-sm"
             >
               {diningAreas.map((area) => (
                 <option key={area.id} value={area.id}>
@@ -235,12 +235,12 @@ export default function TablesPage() {
               value={newTableLabel}
               onChange={(e) => setNewTableLabel(e.target.value)}
               placeholder="e.g. T1, T2, Table 10"
-              className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+              className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] text-sm"
               onKeyDown={(e) => e.key === "Enter" && handleAddTable()}
             />
             <button
               onClick={handleAddTable}
-              className="px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg text-sm transition"
+              className="px-5 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
             >
               + Add Table
             </button>
@@ -277,7 +277,7 @@ export default function TablesPage() {
                 {area.tables.map((table) => (
                   <div
                     key={table.id}
-                    className="border border-gray-200 rounded-lg p-3 text-center hover:border-orange-300 hover:shadow-sm transition"
+                    className="border border-gray-200 rounded-lg p-3 text-center hover:border-[#9CC4F0] hover:shadow-sm transition"
                   >
                     <p className="font-semibold text-gray-900 mb-1">{table.label}</p>
                     {!table.qrActive && (
@@ -285,12 +285,12 @@ export default function TablesPage() {
                     )}
                     <button
                       onClick={() => handleShowQR(table.id, table.label)}
-                      className="text-xs text-orange-500 hover:text-orange-600 font-medium"
+                      className="text-xs text-[#1E6FD9] hover:text-[#1558B0] font-medium"
                     >
                       📱 View QR
                     </button>
                     <div className="flex justify-center gap-2 mt-2 text-xs">
-                      <button onClick={() => handleToggleQR(table)} title={table.qrActive ? "QR band karo" : "QR chalu karo"} className="text-gray-500 hover:text-gray-800">
+                      <button onClick={() => handleToggleQR(table)} title={table.qrActive ? "Disable QR" : "Enable QR"} className="text-gray-500 hover:text-gray-800">
                         {table.qrActive ? "⏸️" : "▶️"}
                       </button>
                       <button onClick={() => handleRenameTable(table)} title="Rename" className="text-gray-500 hover:text-gray-800">✏️</button>
@@ -324,7 +324,7 @@ export default function TablesPage() {
             <div className="flex gap-3">
               <button
                 onClick={handleDownloadQR}
-                className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg text-sm transition"
+                className="flex-1 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
               >
                 ⬇️ Download QR
               </button>

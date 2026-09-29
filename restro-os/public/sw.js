@@ -4,7 +4,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
-  let data = { title: "Naya Order", body: "", url: "/dashboard/orders", tag: undefined };
+  let data = { title: "New Order", body: "", url: "/dashboard/orders", tag: undefined };
   try {
     data = { ...data, ...event.data.json() };
   } catch {}
