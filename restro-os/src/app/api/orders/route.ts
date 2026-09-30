@@ -45,6 +45,13 @@ export async function GET(request: Request) {
       where.createdAt = { gte: startOfToday() };
     }
 
+    // Polling: pehle sasta check — kuch badla nahi toh poori list (items, addons...) DB se mat lao
+    const stats = await db.order.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } });
+    const version = `${stats._count._all}:${stats._max.updatedAt?.getTime() ?? 0}`;
+    if (searchParams.get("v") === version) {
+      return NextResponse.json({ success: true, unchanged: true, version });
+    }
+
     const orders = await db.order.findMany({
       where,
       include: {
@@ -88,7 +95,7 @@ export async function GET(request: Request) {
       })),
     }));
 
-    return NextResponse.json({ success: true, data: formatted });
+    return NextResponse.json({ success: true, data: formatted, version });
   } catch (error) {
     console.error("Get orders error:", error);
     return jsonError("Something went wrong", 500);

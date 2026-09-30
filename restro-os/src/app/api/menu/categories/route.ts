@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { clearMenuCache } from "@/lib/menu-cache";
 import { requireAuth } from "@/lib/api";
 
 // GET — Saari categories lao
@@ -82,6 +83,8 @@ export async function POST(request: Request) {
       },
     });
 
+    clearMenuCache(ctx.restaurantId);
+
     return NextResponse.json({ success: true, data: category });
   } catch (error) {
     console.error("Create category error:", error);
@@ -120,6 +123,8 @@ export async function PATCH(request: Request) {
       },
     });
 
+    clearMenuCache(ctx.restaurantId);
+
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     console.error("Update category error:", error);
@@ -145,6 +150,8 @@ export async function DELETE(request: Request) {
     }
 
     await db.menuCategory.delete({ where: { id: category.id } });
+
+    clearMenuCache(ctx.restaurantId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

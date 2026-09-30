@@ -28,17 +28,40 @@ export async function activeSubscriptionForUser(userId: string) {
   });
 }
 
-// Restaurant ka plan — restaurant se linked ho ya kisi OWNER ne liya ho
-export async function activeSubscriptionForRestaurant(restaurantId: string) {
-  const owners = await db.restaurantUser.findMany({
+// "Access hai" wala result 60 sec yaad rakho — har API call / polling pe 2-3 DB queries bachti hain.
+// Sirf positive result cache hota hai: plan lete hi turant access milta hai; expire/cancel max 60 sec baad lagu.
+const ACCESS_TTL_MS = 60_000;
+const accessCache = new Map<string, number>();
+
+function hasCachedAccess(key: string) {
+  const expiresAt = accessCache.get(key);
+  if (expiresAt && expiresAt > Date.now()) return true;
+  if (expiresAt) accessCache.delete(key);
+  return false;
+}
+
+function rememberAccess(key: string) {
+  if (accessCache.size > 5000) accessCache.clear();
+  accessCache.set(key, Date.now() + ACCESS_TTL_MS);
+}
+
+type Owner = { userId: string; user: { email: string; isSaasAdmin: boolean } };
+
+function restaurantOwners(restaurantId: string): Promise<Owner[]> {
+  return db.restaurantUser.findMany({
     where: { restaurantId, role: "OWNER" },
-    select: { userId: true },
+    select: { userId: true, user: { select: { email: true, isSaasAdmin: true } } },
   });
+}
+
+// Restaurant ka plan — restaurant se linked ho ya kisi OWNER ne liya ho
+export async function activeSubscriptionForRestaurant(restaurantId: string, owners?: Owner[]) {
+  const list = owners ?? (await restaurantOwners(restaurantId));
   return db.subscription.findFirst({
     where: {
       status: "ACTIVE",
       endDate: { gte: new Date() },
-      OR: [{ restaurantId }, { userId: { in: owners.map((o) => o.userId) } }],
+      OR: [{ restaurantId }, { userId: { in: list.map((o) => o.userId) } }],
     },
     include: { plan: true },
     orderBy: { endDate: "desc" },
@@ -48,21 +71,33 @@ export async function activeSubscriptionForRestaurant(restaurantId: string) {
 // Restaurant ke paas access hai? (enforcement off / free owner / active plan)
 export async function restaurantHasAccess(restaurantId: string) {
   if (!subscriptionRequired()) return true;
-  const owners = await db.restaurantUser.findMany({
-    where: { restaurantId, role: "OWNER" },
-    include: { user: { select: { email: true, isSaasAdmin: true } } },
-  });
-  if (owners.some((o) => isFreeUser(o.user))) return true;
-  return !!(await activeSubscriptionForRestaurant(restaurantId));
+  const key = `r:${restaurantId}`;
+  if (hasCachedAccess(key)) return true;
+  const owners = await restaurantOwners(restaurantId);
+  const ok =
+    owners.some((o) => isFreeUser(o.user)) || !!(await activeSubscriptionForRestaurant(restaurantId, owners));
+  if (ok) rememberAccess(key);
+  return ok;
 }
 
 // Logged-in user ke liye — dashboard layout yahi use karta hai
-export async function userHasAccess(userId: string, restaurantId?: string) {
+// user pehle se loaded ho (requireAuth) toh pass karo — ek query bachti hai
+export async function userHasAccess(
+  userId: string,
+  restaurantId?: string,
+  loadedUser?: { email: string; isSaasAdmin: boolean }
+) {
   if (!subscriptionRequired()) return true;
-  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, isSaasAdmin: true } });
+  const key = `u:${userId}:${restaurantId ?? ""}`;
+  if (hasCachedAccess(key)) return true;
+  const user =
+    loadedUser ?? (await db.user.findUnique({ where: { id: userId }, select: { email: true, isSaasAdmin: true } }));
   if (!user) return false;
-  if (isFreeUser(user)) return true;
-  if (restaurantId) return restaurantHasAccess(restaurantId);
+  let ok: boolean;
+  if (isFreeUser(user)) ok = true;
+  else if (restaurantId) ok = await restaurantHasAccess(restaurantId);
   // Abhi restaurant nahi bana — owner ne khud plan liya ho
-  return !!(await activeSubscriptionForUser(userId));
+  else ok = !!(await activeSubscriptionForUser(userId));
+  if (ok) rememberAccess(key);
+  return ok;
 }

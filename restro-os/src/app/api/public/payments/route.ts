@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { notifyRestaurant } from "@/lib/push";
+import { afterResponse } from "@/lib/after-response";
 import {
   cancelUnpaidOrder,
   getPaymentSettings,
@@ -61,12 +62,15 @@ export async function POST(request: Request) {
         data: { status: "CLAIMED", claimedAt: new Date() },
       });
 
-      await notifyRestaurant(order.restaurantId, {
-        title: `💳 Verify UPI payment — Table ${order.session.table.label}`,
-        body: `Order #${order.orderNumber} • ₹${Number(order.total).toFixed(0)} — check your UPI app and confirm.`,
-        url: "/dashboard/orders",
-        tag: `pay-${order.id}`,
-      }).catch((err) => console.error("Claim push error:", err));
+      // Push response ke baad — customer ko wait na karna pade
+      afterResponse(() =>
+        notifyRestaurant(order.restaurantId, {
+          title: `💳 Verify UPI payment — Table ${order.session.table.label}`,
+          body: `Order #${order.orderNumber} • ₹${Number(order.total).toFixed(0)} — check your UPI app and confirm.`,
+          url: "/dashboard/orders",
+          tag: `pay-${order.id}`,
+        }).catch((err) => console.error("Claim push error:", err))
+      );
 
       return NextResponse.json({ success: true, data: { status: "AWAITING_PAYMENT", paymentStatus: "CLAIMED" } });
     }

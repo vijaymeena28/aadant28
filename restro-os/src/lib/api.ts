@@ -28,7 +28,7 @@ export async function requireAuth(
     where: {
       userId_restaurantId: { userId: session.userId, restaurantId: session.restaurantId },
     },
-    include: { user: { select: { isActive: true } } },
+    include: { user: { select: { isActive: true, email: true, isSaasAdmin: true } } },
   });
 
   if (!membership || !membership.isActive || !membership.user.isActive) {
@@ -40,7 +40,7 @@ export async function requireAuth(
   }
 
   // Plan expire — dashboard APIs band (subscription API iske bahar hai)
-  if (!(await userHasAccess(session.userId, session.restaurantId))) {
+  if (!(await userHasAccess(session.userId, session.restaurantId, membership.user))) {
     return { error: jsonError("Your subscription is not active. Please renew your plan.", 402) };
   }
 

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useRef } from "react";
 import { ORDERS_CHANGED_EVENT } from "../order-alerts";
+import { usePolling } from "@/lib/use-polling";
+import { PageSkeleton } from "../page-skeleton";
 
 interface OrderItem {
   name: string;
@@ -52,12 +54,20 @@ export default function LiveOrdersPage() {
   const [filter, setFilter] = useState("ACTIVE");
   const [verifications, setVerifications] = useState<PendingPayment[]>([]);
   const [canConfirm, setCanConfirm] = useState(false);
+  // Last list ka version — server "unchanged" bole toh orders dobara set nahi
+  const versionRef = useRef("");
 
   const fetchOrders = async () => {
     try {
-      const [res, payRes] = await Promise.all([fetch("/api/orders?today=true"), fetch("/api/payments")]);
+      const [res, payRes] = await Promise.all([
+        fetch(`/api/orders?today=true&v=${encodeURIComponent(versionRef.current)}`),
+        fetch("/api/payments"),
+      ]);
       const data = await res.json();
-      if (data.success) setOrders(data.data);
+      if (data.success && !data.unchanged) {
+        versionRef.current = data.version || "";
+        setOrders(data.data);
+      }
       const pay = await payRes.json();
       if (pay.success) {
         setVerifications(pay.data.payments);
@@ -70,12 +80,8 @@ export default function LiveOrdersPage() {
     }
   };
 
-  // Auto-refresh har 5 seconds
-  useEffect(() => {
-    fetchOrders();
-    const interval = setInterval(fetchOrders, 5000);
-    return () => clearInterval(interval);
-  }, []);
+  // Auto-refresh har 5 seconds — tab chhupa ho toh band
+  usePolling(fetchOrders, 5000);
 
   const updateStatus = async (orderId: string, status: string) => {
     try {
@@ -141,7 +147,7 @@ export default function LiveOrdersPage() {
   const newCount = orders.filter((o) => o.status === "NEW").length;
   const activeCount = orders.filter((o) => activeStatuses.includes(o.status)).length;
 
-  if (loading) return <p className="text-gray-500 py-20 text-center">Loading orders...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div>

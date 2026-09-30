@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { PageSkeleton } from "../page-skeleton";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -88,7 +89,7 @@ export default function SettingsPage() {
     }
   };
 
-  if (loading) return <p className="text-gray-500 py-20 text-center">Loading settings...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div className="max-w-2xl">

@@ -79,9 +79,18 @@ async function applyExpiry<T extends { id: string; stamps: number; cycle: number
   return { ...card, stamps: 0, cycle: card.cycle + 1 };
 }
 
+type Program = Awaited<ReturnType<typeof getProgram>>;
+
 // Customer ka card — dashboard aur customer page dono ke liye
-export async function cardState(restaurantId: string, customerId: string) {
-  const [program, rewards] = await Promise.all([getProgram(restaurantId), getActiveRewards(restaurantId)]);
+// preloaded: kai customers ek saath (billing) — program/rewards har baar DB se na aayein
+export async function cardState(
+  restaurantId: string,
+  customerId: string,
+  preloaded?: { program: Program; rewards: RewardRow[] }
+) {
+  const [program, rewards] = preloaded
+    ? [preloaded.program, preloaded.rewards]
+    : await Promise.all([getProgram(restaurantId), getActiveRewards(restaurantId)]);
   return db.$transaction(async (tx) => {
     let card = await tx.loyaltyCard.findUnique({ where: { customerId } });
     if (card) card = await applyExpiry(tx, card, program.expiryDays);

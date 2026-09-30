@@ -40,3 +40,4 @@ next-env.d.ts
 
 # Local production build check
 /.next-build/
+.neon

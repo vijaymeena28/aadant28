@@ -5,7 +5,8 @@ import { SESSION_COOKIE, sessionOptions } from "@/lib/session-config";
 // Safety net — har private page/API pe login check
 // (APIs apna role check khud bhi karti hain; ye sirf doosri layer hai)
 // Webhooks Razorpay se aate hain — unki signature route khud verify karta hai
-const PUBLIC_API = ["/api/auth/", "/api/public/", "/api/webhooks/"];
+// Cron Vercel se aata hai — route khud CRON_SECRET check karta hai
+const PUBLIC_API = ["/api/auth/", "/api/public/", "/api/webhooks/", "/api/cron/"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

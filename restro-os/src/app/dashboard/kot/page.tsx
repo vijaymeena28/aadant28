@@ -1,17 +1,22 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useRef } from "react";
 import { ORDERS_CHANGED_EVENT } from "../order-alerts";
+import { usePolling } from "@/lib/use-polling";
+import { PageSkeleton } from "../page-skeleton";
 
 export default function KOTPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // Last list ka version — server "unchanged" bole toh kuch update nahi
+  const versionRef = useRef("");
 
   const fetchOrders = async () => {
     try {
-      const res = await fetch("/api/orders?today=true");
+      const res = await fetch(`/api/orders?today=true&v=${encodeURIComponent(versionRef.current)}`);
       const data = await res.json();
-      if (data.success) {
+      if (data.success && !data.unchanged) {
+        versionRef.current = data.version || "";
         // Sirf active orders dikhao (NEW, ACCEPTED, PREPARING)
         const active = data.data.filter((o: any) =>
           ["NEW", "ACCEPTED", "PREPARING"].includes(o.status)
@@ -25,11 +30,8 @@ export default function KOTPage() {
     }
   };
 
-  useEffect(() => {
-    fetchOrders();
-    const interval = setInterval(fetchOrders, 5000);
-    return () => clearInterval(interval);
-  }, []);
+  // Har 5 sec — tab chhupa ho toh band
+  usePolling(fetchOrders, 5000);
 
   const updateStatus = async (orderId: string, status: string) => {
     const res = await fetch("/api/orders", {
@@ -50,7 +52,7 @@ export default function KOTPage() {
     return `${Math.floor(diff / 3600)} hr ago`;
   };
 
-  if (loading) return <p className="text-gray-500 py-20 text-center">Loading KOT...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div>

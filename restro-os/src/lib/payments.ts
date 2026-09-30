@@ -8,6 +8,7 @@ import { nextSeq } from "@/lib/counter";
 import { todayKey } from "@/lib/time";
 import { notifyRestaurant } from "@/lib/push";
 import { onOrderToKitchen } from "@/lib/inventory";
+import { afterResponse } from "@/lib/after-response";
 
 export type PaymentSettingsRow = NonNullable<Awaited<ReturnType<typeof db.paymentSettings.findUnique>>>;
 
@@ -199,18 +200,21 @@ export async function activateOrderSideEffects(tx: Prisma.TransactionClient, ord
   return order;
 }
 
+// Staff ko push — response ke baad bheja jaata hai, customer ka "Order placed" iska wait nahi karta
 export async function notifyNewOrder(orderId: string) {
-  const order = await db.order.findUnique({
-    where: { id: orderId },
-    include: { items: true, session: { select: { table: { select: { label: true } } } } },
+  afterResponse(async () => {
+    const order = await db.order.findUnique({
+      where: { id: orderId },
+      include: { items: true, session: { select: { table: { select: { label: true } } } } },
+    });
+    if (!order) return;
+    await notifyRestaurant(order.restaurantId, {
+      title: `🔔 New Order #${order.orderNumber} — Table ${order.session.table.label}${order.paidOnline ? " (Paid ✓)" : ""}`,
+      body: `${order.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} • ₹${Number(order.total).toFixed(0)}`,
+      url: "/dashboard/orders",
+      tag: `order-${order.id}`,
+    }).catch((err) => console.error("Order push error:", err));
   });
-  if (!order) return;
-  await notifyRestaurant(order.restaurantId, {
-    title: `🔔 New Order #${order.orderNumber} — Table ${order.session.table.label}${order.paidOnline ? " (Paid ✓)" : ""}`,
-    body: `${order.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} • ₹${Number(order.total).toFixed(0)}`,
-    url: "/dashboard/orders",
-    tag: `order-${order.id}`,
-  }).catch((err) => console.error("Order push error:", err));
 }
 
 // Payment confirm hua — idempotent (verify + webhook dono call kar sakte hain)

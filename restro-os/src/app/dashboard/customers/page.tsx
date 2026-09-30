@@ -1,54 +1,108 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { PageSkeleton } from "../page-skeleton";
+
+interface Customer {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  totalOrders: number;
+  totalSpend: string | number;
+}
 
 export default function CustomersPage() {
-  const [customers, setCustomers] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [total, setTotal] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Purani search ka jawab baad mein aaye toh ignore
+  const requestId = useRef(0);
 
+  const load = async (q: string, cursor: string | null) => {
+    const id = ++requestId.current;
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (cursor) params.set("cursor", cursor);
+    const res = await fetch(`/api/customers?${params}`);
+    const data = await res.json();
+    if (id !== requestId.current || !data.success) return;
+    setCustomers((prev) => (cursor ? [...prev, ...data.data] : data.data));
+    setTotal(data.total);
+    setNextCursor(data.nextCursor);
+  };
+
+  // Search — typing rukne ke 300ms baad (har key pe request nahi)
   useEffect(() => {
-    fetch("/api/customers")
-      .then((res) => res.json())
-      .then((data) => { if (data.success) setCustomers(data.data); })
-      .finally(() => setLoading(false));
-  }, []);
+    const t = setTimeout(() => {
+      load(query.trim(), null).finally(() => setLoading(false));
+    }, query ? 300 : 0);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const loadMore = async () => {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    await load(query.trim(), nextCursor).finally(() => setLoadingMore(false));
+  };
 
   if (loading) {
-    return <p className="text-gray-500 py-20 text-center">Loading...</p>;
+    return <PageSkeleton />;
   }
 
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Customers</h1>
-      <p className="text-gray-500 mb-6">{customers.length} customers found</p>
+      <p className="text-gray-500 mb-4">{total} customers found</p>
+
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search by name or phone"
+        className="w-full max-w-sm border rounded-lg px-3 py-2 text-sm mb-4"
+      />
 
       {customers.length === 0 ? (
         <div className="bg-white rounded-xl border p-10 text-center">
           <p className="text-3xl mb-3">👥</p>
-          <p className="text-gray-500">No customers yet</p>
+          <p className="text-gray-500">{query ? "No customers match your search" : "No customers yet"}</p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b">
-              <tr>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Name</th>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Phone</th>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Orders</th>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Spend</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {customers.map((c: any) => (
-                <tr key={c.id} className="hover:bg-gray-50">
-                  <td className="px-5 py-3 font-medium">{c.name || "Walk-in"}</td>
-                  <td className="px-5 py-3 text-sm text-gray-600">{c.phone || "-"}</td>
-                  <td className="px-5 py-3 text-sm">{c.totalOrders}</td>
-                  <td className="px-5 py-3 text-sm font-medium">₹{Number(c.totalSpend).toFixed(0)}</td>
+        <>
+          <div className="bg-white rounded-xl border overflow-hidden">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b">
+                <tr>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Name</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Phone</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Orders</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Spend</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y">
+                {customers.map((c) => (
+                  <tr key={c.id} className="hover:bg-gray-50">
+                    <td className="px-5 py-3 font-medium">{c.name || "Walk-in"}</td>
+                    <td className="px-5 py-3 text-sm text-gray-600">{c.phone || "-"}</td>
+                    <td className="px-5 py-3 text-sm">{c.totalOrders}</td>
+                    <td className="px-5 py-3 text-sm font-medium">₹{Number(c.totalSpend).toFixed(0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {nextCursor && (
+            <button
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="mt-4 px-4 py-2 text-sm font-medium border rounded-lg bg-white hover:bg-gray-50 disabled:opacity-50"
+            >
+              {loadingMore ? "Loading..." : `Load more (${customers.length} of ${total})`}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

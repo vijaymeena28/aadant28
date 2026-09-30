@@ -40,7 +40,9 @@ export default async function DashboardPage() {
   }
 
   const since = startOfToday();
-  const [statusCounts, orderTotals, invoiceTotals, openTables] = await Promise.all([
+  // Sab ek saath — kam stock wali query bhi isi batch mein (pehle alag se baad mein chalti thi)
+  const showStock = canAccess(restaurantUser.role, "inventory");
+  const [statusCounts, orderTotals, invoiceTotals, openTables, stockItems] = await Promise.all([
     db.order.groupBy({
       by: ["status"],
       where: { restaurantId: restaurant.id, createdAt: { gte: since } },
@@ -56,6 +58,12 @@ export default async function DashboardPage() {
       _count: true,
     }),
     db.diningSession.count({ where: { restaurantId: restaurant.id, status: "ACTIVE" } }),
+    showStock
+      ? db.stockItem.findMany({
+          where: { restaurantId: restaurant.id, isActive: true, lowStockLevel: { gt: 0 } },
+          select: { name: true, currentQty: true, lowStockLevel: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const countOf = (...statuses: string[]) =>
@@ -67,14 +75,7 @@ export default async function DashboardPage() {
   const orderValue = Number(orderTotals._sum.total || 0);
 
   // Inventory: kam stock wale items (alert level set ho tab)
-  const lowStock = canAccess(restaurantUser.role, "inventory")
-    ? (
-        await db.stockItem.findMany({
-          where: { restaurantId: restaurant.id, isActive: true, lowStockLevel: { gt: 0 } },
-          select: { name: true, currentQty: true, lowStockLevel: true },
-        })
-      ).filter(isLow)
-    : [];
+  const lowStock = stockItems.filter(isLow);
 
   const stats = [
     { label: "Today's Orders", value: String(totalOrders), sub: `${countOf("CANCELLED")} cancelled`, icon: "📦", color: "bg-[#E8F3FE] text-[#1558B0]" },

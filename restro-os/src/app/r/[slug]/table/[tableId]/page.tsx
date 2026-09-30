@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
+import { usePolling } from "@/lib/use-polling";
 
 interface Variant { id: string; name: string; price: number; }
 interface Addon { id: string; name: string; price: number; }
@@ -150,30 +151,26 @@ export default function CustomerMenuPage() {
     } catch {}
   };
 
-  // Order status har 10 second refresh
-  const hasLoyalty = !!data?.loyalty;
-  useEffect(() => {
-    if (trackedIds.length === 0) return;
-    let stopped = false;
-    const poll = async () => {
-      try {
-        const res = await fetch(`/api/public/orders?tableQrId=${tableId}&orderIds=${trackedIds.join(",")}`);
-        const json = await res.json();
-        if (json.success && !stopped) setMyOrders(json.data);
-        // Bill settle hote hi naya stamp dikhe — card bhi saath mein refresh
-        if (hasLoyalty && !stopped) {
-          const phone = localStorage.getItem(phoneKey);
-          if (phone) loadLoyalty(phone);
-        }
-      } catch {}
-    };
-    poll();
-    const interval = setInterval(poll, 10000);
-    return () => { stopped = true; clearInterval(interval); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackedIds, tableId, hasLoyalty]);
-
   const activeMyOrders = myOrders.filter((o) => !["COMPLETED", "CANCELLED"].includes(o.status));
+
+  // Order status refresh — order chal raha ho toh 10 sec, sab ho gaye toh 30 sec (bill ka stamp dikhne ke liye).
+  // Phone lock / tab chhupa ho toh band.
+  const hasLoyalty = !!data?.loyalty;
+  const allDone = myOrders.length > 0 && activeMyOrders.length === 0;
+  usePolling(
+    async () => {
+      const res = await fetch(`/api/public/orders?tableQrId=${tableId}&orderIds=${trackedIds.join(",")}`);
+      const json = await res.json();
+      if (json.success) setMyOrders(json.data);
+      // Bill settle hote hi naya stamp dikhe — card bhi saath mein refresh
+      if (hasLoyalty) {
+        const phone = localStorage.getItem(phoneKey);
+        if (phone) loadLoyalty(phone);
+      }
+    },
+    allDone ? 30000 : 10000,
+    { enabled: trackedIds.length > 0, key: `${tableId}:${trackedIds.join(",")}` }
+  );
 
   useEffect(() => {
     const fetchMenu = async () => {

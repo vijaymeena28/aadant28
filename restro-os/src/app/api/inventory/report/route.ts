@@ -17,10 +17,12 @@ export async function GET(request: Request) {
     const since =
       range === "today" ? today : range === "month" ? new Date(today.getTime() - 29 * 86400000) : new Date(today.getTime() - 6 * 86400000);
 
-    const [moves, sales] = await Promise.all([
-      db.stockMove.findMany({
+    // DB mein hi item + type ke hisaab se jod — pehle mahine bhar ki har entry server pe aati thi
+    const [groups, sales] = await Promise.all([
+      db.stockMove.groupBy({
+        by: ["stockItemId", "type"],
         where: { restaurantId: ctx.restaurantId, createdAt: { gte: since } },
-        include: { stockItem: { select: { name: true, unit: true } } },
+        _sum: { qty: true, totalCost: true },
       }),
       db.order.aggregate({
         where: { restaurantId: ctx.restaurantId, createdAt: { gte: since }, status: { notIn: ["CANCELLED", "AWAITING_PAYMENT"] } },
@@ -28,8 +30,9 @@ export async function GET(request: Request) {
       }),
     ]);
 
-    const sum = (types: string[]) =>
-      moves.filter((m) => types.includes(m.type)).reduce((s, m) => s + (m.type === "SALE_REVERSAL" ? -1 : 1) * Number(m.totalCost || 0), 0);
+    const signedCost = (g: (typeof groups)[number]) =>
+      (g.type === "SALE_REVERSAL" ? -1 : 1) * Number(g._sum.totalCost || 0);
+    const sum = (types: string[]) => groups.filter((g) => types.includes(g.type)).reduce((s, g) => s + signedCost(g), 0);
     const r2 = (n: number) => Math.round(n * 100) / 100;
 
     const usedCost = r2(sum(["SALE", "SALE_REVERSAL"]));
@@ -38,12 +41,19 @@ export async function GET(request: Request) {
     const salesTotal = r2(Number(sales._sum.subtotal || 0));
 
     // Item-wise kharch (recipe + kharab)
+    const usage = groups.filter((g) => ["SALE", "SALE_REVERSAL", "WASTAGE"].includes(g.type));
+    const items = await db.stockItem.findMany({
+      where: { id: { in: Array.from(new Set(usage.map((g) => g.stockItemId))) } },
+      select: { id: true, name: true, unit: true },
+    });
+    const itemInfo = new Map(items.map((i) => [i.id, i]));
     const byItem = new Map<string, { name: string; unit: string; qty: number; cost: number }>();
-    for (const m of moves.filter((x) => ["SALE", "SALE_REVERSAL", "WASTAGE"].includes(x.type))) {
-      const row = byItem.get(m.stockItemId) || { name: m.stockItem.name, unit: m.stockItem.unit, qty: 0, cost: 0 };
-      row.qty += -Number(m.qty);
-      row.cost += (m.type === "SALE_REVERSAL" ? -1 : 1) * Number(m.totalCost || 0);
-      byItem.set(m.stockItemId, row);
+    for (const g of usage) {
+      const info = itemInfo.get(g.stockItemId);
+      const row = byItem.get(g.stockItemId) || { name: info?.name ?? "", unit: info?.unit ?? "", qty: 0, cost: 0 };
+      row.qty += -Number(g._sum.qty || 0);
+      row.cost += signedCost(g);
+      byItem.set(g.stockItemId, row);
     }
 
     return NextResponse.json({

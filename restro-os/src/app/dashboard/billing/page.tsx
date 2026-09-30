@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { usePolling } from "@/lib/use-polling";
+import { PageSkeleton } from "../page-skeleton";
 
 interface BillItem {
   name: string;
@@ -84,11 +86,8 @@ export default function BillingPage() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchBilling();
-    const interval = setInterval(fetchBilling, 15000);
-    return () => clearInterval(interval);
-  }, [fetchBilling]);
+  // Har 15 sec — tab chhupa ho toh band
+  usePolling(fetchBilling, 15000);
 
   const openSettle = (table: OpenTable) => {
     setSettling(table);
@@ -166,7 +165,7 @@ export default function BillingPage() {
     return acc;
   }, {});
 
-  if (loading) return <p className="text-gray-500 py-20 text-center">Loading billing...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div>

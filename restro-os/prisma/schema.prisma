@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // include = ek hi SQL query (JOIN) — pehle har relation ki alag query jaati thi
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -135,6 +137,7 @@ model RestaurantUser {
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([userId, restaurantId])
+  @@index([restaurantId, role])
   @@map("restaurant_users")
 }
 
@@ -159,6 +162,7 @@ model Outlet {
   kots           KOT[]
   invoices       Invoice[]
 
+  @@index([restaurantId])
   @@map("outlets")
 }
 
@@ -173,6 +177,7 @@ model DiningArea {
   outlet Outlet  @relation(fields: [outletId], references: [id], onDelete: Cascade)
   tables Table[]
 
+  @@index([outletId])
   @@map("dining_areas")
 }
 
@@ -191,6 +196,7 @@ model Table {
   sessions   DiningSession[]
 
   @@unique([outletId, label])
+  @@index([diningAreaId])
   @@map("tables")
 }
 
@@ -208,6 +214,7 @@ model MenuCategory {
   outlet Outlet     @relation(fields: [outletId], references: [id], onDelete: Cascade)
   items  MenuItem[]
 
+  @@index([outletId, sortOrder])
   @@map("menu_categories")
 }
 
@@ -231,6 +238,8 @@ model MenuItem {
   variants MenuVariant[]
   addons   MenuAddon[]
 
+  @@index([categoryId, sortOrder])
+  @@index([outletId])
   @@map("menu_items")
 }
 
@@ -245,6 +254,7 @@ model MenuVariant {
 
   menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
 
+  @@index([menuItemId])
   @@map("menu_variants")
 }
 
@@ -259,6 +269,7 @@ model MenuAddon {
 
   menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
 
+  @@index([menuItemId])
   @@map("menu_addons")
 }
 
@@ -282,6 +293,7 @@ model Customer {
   loyaltyCard LoyaltyCard?
 
   @@unique([restaurantId, phone])
+  @@index([restaurantId, lastVisit])
   @@map("customers")
 }
 
@@ -302,6 +314,7 @@ model DiningSession {
   invoice  Invoice?
 
   @@index([tableId, status])
+  @@index([restaurantId, status])
   @@map("dining_sessions")
 }
 
@@ -355,6 +368,7 @@ model OrderItem {
   order  Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
   addons OrderItemAddon[]
 
+  @@index([orderId])
   @@map("order_items")
 }
 
@@ -367,6 +381,7 @@ model OrderItemAddon {
 
   orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
 
+  @@index([orderItemId])
   @@map("order_item_addons")
 }
 

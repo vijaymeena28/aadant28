@@ -6,6 +6,7 @@ import { StockTab } from "./stock-tab";
 import { RecipesTab } from "./recipes-tab";
 import { SuppliersTab } from "./suppliers-tab";
 import { ReportTab } from "./report-tab";
+import { PageSkeleton } from "../page-skeleton";
 
 interface Settings {
   autoDeduct: boolean;
@@ -45,7 +46,7 @@ export default function InventoryPage() {
     if (d.success) setSettings(d.data);
   };
 
-  if (loading) return <p className="text-gray-500 py-20 text-center">Loading inventory...</p>;
+  if (loading) return <PageSkeleton />;
 
   const tabs = [
     { key: "stock", label: "📦 Stock" },

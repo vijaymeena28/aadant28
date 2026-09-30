@@ -20,12 +20,13 @@ export default async function DashboardLayout({
 
   // Role hamesha DB se — owner ne role badla ya access band kiya toh turant lagu ho
   let role = session.role || "OWNER";
+  let accessUser: { email: string; isSaasAdmin: boolean } | undefined;
   if (session.restaurantId) {
     const membership = await db.restaurantUser.findUnique({
       where: {
         userId_restaurantId: { userId: session.userId, restaurantId: session.restaurantId },
       },
-      include: { user: { select: { isActive: true } } },
+      include: { user: { select: { isActive: true, email: true, isSaasAdmin: true } } },
     });
 
     if (!membership || !membership.isActive || !membership.user.isActive) {
@@ -43,10 +44,11 @@ export default async function DashboardLayout({
       );
     }
     role = membership.role;
+    accessUser = membership.user;
   }
 
   // Subscription — bina active plan ke sirf Subscription page khulta hai
-  const hasAccess = await userHasAccess(session.userId, session.restaurantId);
+  const hasAccess = await userHasAccess(session.userId, session.restaurantId, accessUser);
   if (!hasAccess) {
     if (role !== "OWNER") {
       return (

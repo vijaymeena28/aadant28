@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
 import Link from "next/link";
+import { PageSkeleton } from "../page-skeleton";
 
 interface Plan {
   id: string;
@@ -125,7 +126,7 @@ export default function SubscribePage() {
     }
   };
 
-  if (loading) return <p className="text-gray-500 py-20 text-center">Loading plans...</p>;
+  if (loading) return <PageSkeleton />;
 
   const daysLeft = active ? Math.max(0, Math.ceil((new Date(active.endDate).getTime() - Date.now()) / 86400000)) : 0;
 

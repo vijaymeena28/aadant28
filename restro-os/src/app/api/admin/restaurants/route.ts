@@ -10,34 +10,66 @@ export async function GET() {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
-    const restaurants = await db.restaurant.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        restaurantUsers: {
-          where: { role: "OWNER" },
-          include: { user: { select: { id: true, name: true, email: true, phone: true, isSaasAdmin: true } } },
+    const [restaurants, plans] = await Promise.all([
+      db.restaurant.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          city: true,
+          phone: true,
+          isActive: true,
+          createdAt: true,
+          restaurantUsers: {
+            where: { role: "OWNER" },
+            select: { userId: true, user: { select: { id: true, name: true, email: true, phone: true, isSaasAdmin: true } } },
+          },
+          _count: { select: { orders: true } },
         },
-        _count: { select: { orders: true } },
-      },
-    });
+      }),
+      db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, displayName: true } }),
+    ]);
 
-    // Saari subscriptions ek saath — restaurant ya owner se match
+    // Saari ACTIVE subscriptions ek saath — restaurant ya owner se match (sirf zaroori fields)
     const ownerIds = restaurants.flatMap((r) => r.restaurantUsers.map((u) => u.userId));
     const subs = await db.subscription.findMany({
       where: {
-        status: { in: ["ACTIVE", "CANCELLED"] },
+        status: "ACTIVE",
+        endDate: { not: null },
         OR: [{ restaurantId: { in: restaurants.map((r) => r.id) } }, { userId: { in: ownerIds } }],
       },
-      include: { plan: { select: { displayName: true } } },
+      select: {
+        id: true,
+        restaurantId: true,
+        userId: true,
+        endDate: true,
+        source: true,
+        note: true,
+        plan: { select: { displayName: true } },
+      },
       orderBy: { endDate: "desc" },
     });
+
+    // restaurantId / userId → subscriptions (endDate desc) — har restaurant ke liye poori list scan nahi
+    const byKey = new Map<string, typeof subs>();
+    for (const s of subs) {
+      for (const key of [s.restaurantId && `r:${s.restaurantId}`, s.userId && `u:${s.userId}`]) {
+        if (!key) continue;
+        const list = byKey.get(key) || [];
+        list.push(s);
+        byKey.set(key, list);
+      }
+    }
 
     const now = new Date();
     const data = restaurants.map((r) => {
       const owners = r.restaurantUsers.map((u) => u.user);
-      const mine = subs.filter((s) => s.restaurantId === r.id || owners.some((o) => o.id === s.userId));
-      const active = mine.find((s) => s.status === "ACTIVE" && s.endDate && s.endDate >= now);
-      const last = mine.find((s) => s.status === "ACTIVE" && s.endDate);
+      const mine = [`r:${r.id}`, ...owners.map((o) => `u:${o.id}`)]
+        .flatMap((key) => byKey.get(key) || [])
+        .sort((a, b) => b.endDate!.getTime() - a.endDate!.getTime());
+      const active = mine.find((s) => s.endDate! >= now);
+      const last = mine[0];
       const free = owners.some((o) => isFreeUser(o));
       const status = free ? "FREE_ACCOUNT" : active ? "ACTIVE" : last ? "EXPIRED" : "NEVER";
       return {
@@ -57,8 +89,6 @@ export async function GET() {
           : null,
       };
     });
-
-    const plans = await db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, displayName: true } });
 
     return NextResponse.json({ success: true, data: { restaurants: data, plans } });
   } catch (error) {

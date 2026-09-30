@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { PageSkeleton } from "../page-skeleton";
 
 interface Variant {
   id: string;
@@ -189,7 +190,7 @@ export default function MenuPage() {
   };
 
   if (loading) {
-    return <p className="text-gray-500 py-20 text-center">Loading menu...</p>;
+    return <PageSkeleton />;
   }
 
   return (

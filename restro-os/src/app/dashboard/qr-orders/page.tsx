@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Script from "next/script";
 import { BUSINESS } from "@/lib/business";
+import { PageSkeleton } from "../page-skeleton";
 
 interface Product { id: string; name: string; description: string | null; price: number }
 interface TableRow { id: string; label: string; areaName: string }
@@ -160,7 +161,7 @@ export default function QrOrdersPage() {
     }
   };
 
-  if (loading) return <p className="text-gray-500 py-20 text-center">Loading...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div className="max-w-4xl">

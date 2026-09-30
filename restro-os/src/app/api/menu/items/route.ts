@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { clearMenuCache } from "@/lib/menu-cache";
 import { requireAuth } from "@/lib/api";
 
 function isValidPrice(p: unknown) {
@@ -99,6 +100,8 @@ export async function POST(request: Request) {
       },
     });
 
+    clearMenuCache(ctx.restaurantId);
+
     return NextResponse.json({ success: true, data: item });
   } catch (error) {
     console.error("Create item error:", error);
@@ -162,6 +165,8 @@ export async function PATCH(request: Request) {
       include: { variants: true, addons: true },
     });
 
+    clearMenuCache(ctx.restaurantId);
+
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     console.error("Update item error:", error);
@@ -202,6 +207,8 @@ export async function DELETE(request: Request) {
     }
 
     await db.menuItem.delete({ where: { id: itemId } });
+
+    clearMenuCache(ctx.restaurantId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

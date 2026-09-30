@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useOrderAlert } from "@/lib/use-order-alert";
+import { usePolling } from "@/lib/use-polling";
 import { disablePush, enablePush, getPushSubscription, pushSupported } from "@/lib/push-client";
 
 // Orders/KOT page status badle toh ye event bhejte hain — ring turant band ho
@@ -26,14 +27,12 @@ export function OrderAlerts() {
     } catch {}
   }, []);
 
+  // Chhupe tab mein bhi chalta hai (dheere) — naye order ki ring na chhoote
+  usePolling(fetchPending, 5000, { hiddenMs: 15000 });
+
   useEffect(() => {
-    fetchPending();
-    const interval = setInterval(fetchPending, 5000);
     window.addEventListener(ORDERS_CHANGED_EVENT, fetchPending);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener(ORDERS_CHANGED_EVENT, fetchPending);
-    };
+    return () => window.removeEventListener(ORDERS_CHANGED_EVENT, fetchPending);
   }, [fetchPending]);
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { PageSkeleton } from "../page-skeleton";
 
 interface StaffMember {
   id: string;
@@ -94,7 +95,7 @@ export default function StaffPage() {
 
   const canManage = (m: StaffMember) => !m.isMe && assignable.includes(m.role);
 
-  if (loading) return <p className="text-gray-500 py-20 text-center">Loading staff...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div>

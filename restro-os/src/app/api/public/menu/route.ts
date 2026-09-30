@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getPublicMenu } from "@/lib/menu-cache";
 import { availableModes, getPaymentSettings } from "@/lib/payments";
 import { restaurantHasAccess } from "@/lib/subscription";
 import { getActiveRewards, getProgram } from "@/lib/loyalty";
@@ -18,24 +19,30 @@ export async function GET(request: Request) {
       );
     }
 
-    // Restaurant dhundho slug se
-    const restaurant = await db.restaurant.findUnique({
-      where: { slug, isActive: true },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        logo: true,
-        description: true,
-        currency: true,
-        taxPercent: true,
-        googleReviewUrl: true,
-        instagramUrl: true,
-        collectCustomerName: true,
-        collectCustomerPhone: true,
-        requireConsent: true,
-      },
-    });
+    // Restaurant (slug se) aur table (QR se) ek saath dhundho
+    const [restaurant, table] = await Promise.all([
+      db.restaurant.findUnique({
+        where: { slug, isActive: true },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          logo: true,
+          description: true,
+          currency: true,
+          taxPercent: true,
+          googleReviewUrl: true,
+          instagramUrl: true,
+          collectCustomerName: true,
+          collectCustomerPhone: true,
+          requireConsent: true,
+        },
+      }),
+      db.table.findUnique({
+        where: { qrCodeId: tableQrId, isActive: true, qrActive: true },
+        include: { outlet: true },
+      }),
+    ]);
 
     if (!restaurant) {
       return NextResponse.json(
@@ -43,20 +50,6 @@ export async function GET(request: Request) {
         { status: 404 }
       );
     }
-
-    // Restaurant ka plan expire — online ordering band
-    if (!(await restaurantHasAccess(restaurant.id))) {
-      return NextResponse.json(
-        { success: false, error: "Online ordering is not available right now. Please order with the staff." },
-        { status: 403 }
-      );
-    }
-
-    // Table dhundho QR code ID se
-    const table = await db.table.findUnique({
-      where: { qrCodeId: tableQrId, isActive: true, qrActive: true },
-      include: { outlet: true },
-    });
 
     if (!table) {
       return NextResponse.json(
@@ -73,41 +66,32 @@ export async function GET(request: Request) {
       );
     }
 
-    // Menu categories + items lao
-    const categories = await db.menuCategory.findMany({
-      where: { outletId: table.outletId, isActive: true },
-      include: {
-        items: {
-          where: { isAvailable: true },
-          orderBy: { sortOrder: "asc" },
-          include: {
-            variants: {
-              where: { isAvailable: true },
-              orderBy: { sortOrder: "asc" },
-            },
-            addons: {
-              where: { isAvailable: true },
-              orderBy: { sortOrder: "asc" },
-            },
-          },
-        },
-      },
-      orderBy: { sortOrder: "asc" },
-    });
+    // Plan check, menu (cached), payment options, stamp card — sab ek saath (pehle ek ke baad ek the)
+    const [hasAccess, filteredCategories, paymentSettings, program, rewards] = await Promise.all([
+      restaurantHasAccess(restaurant.id),
+      getPublicMenu(restaurant.id, table.outletId),
+      getPaymentSettings(restaurant.id),
+      getProgram(restaurant.id),
+      getActiveRewards(restaurant.id),
+    ]);
 
-    // Sirf woh categories bhejo jinme items hain
-    const filteredCategories = categories.filter((cat) => cat.items.length > 0);
+    // Restaurant ka plan expire — online ordering band
+    if (!hasAccess) {
+      return NextResponse.json(
+        { success: false, error: "Online ordering is not available right now. Please order with the staff." },
+        { status: 403 }
+      );
+    }
 
     // Owner ne kaunse payment options ON kiye hain (koi secret nahi)
-    const paymentModes = availableModes(await getPaymentSettings(restaurant.id));
+    const paymentModes = availableModes(paymentSettings);
 
     // Stamp card ON hai toh customer ko rewards dikhao
-    const program = await getProgram(restaurant.id);
     const loyalty = program.enabled
       ? {
           cardName: program.cardName,
           stampIcon: program.stampIcon,
-          rewards: (await getActiveRewards(restaurant.id)).map((r) => ({ title: r.title, stampsRequired: r.stampsRequired })),
+          rewards: rewards.map((r) => ({ title: r.title, stampsRequired: r.stampsRequired })),
         }
       : null;
 

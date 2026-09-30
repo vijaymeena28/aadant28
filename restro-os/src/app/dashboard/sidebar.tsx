@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FullLogo } from "@/components/Logo";
 import { canAccess, homeFor, type Section } from "@/lib/permissions";
@@ -103,6 +103,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
               >
                 <span className="text-lg">{item.icon}</span>
                 <span>{item.name}</span>
+                <LinkPending />
               </Link>
             );
           })}
@@ -123,5 +124,17 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
         </div>
       </aside>
     </>
+  );
+}
+
+// Click hote hi link pe chhota spinner — page khulne tak pata rahe ki kaam ho raha hai
+function LinkPending() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span
+      aria-hidden
+      className="ml-auto w-3.5 h-3.5 border-2 border-white/70 border-t-transparent rounded-full animate-spin"
+    />
   );
 }

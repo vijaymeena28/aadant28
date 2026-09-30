@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { nextSeq } from "@/lib/counter";
@@ -77,19 +78,22 @@ function computeInvoice(
   };
 }
 
+// Bill ke liye session ka poora data — table, customer, invoice, orders + items
+const sessionInclude = {
+  table: { select: { label: true } },
+  customer: { select: { name: true, phone: true } },
+  invoice: true,
+  orders: {
+    orderBy: { createdAt: "asc" },
+    include: { items: { include: { addons: true } }, payment: { select: { status: true } } },
+  },
+} satisfies Prisma.DiningSessionInclude;
+
 // Session ke orders se bill items banao (cancelled chhod ke)
 async function loadSession(sessionId: string, restaurantId: string) {
   return db.diningSession.findFirst({
     where: { id: sessionId, restaurantId },
-    include: {
-      table: { select: { label: true } },
-      customer: { select: { name: true, phone: true } },
-      invoice: true,
-      orders: {
-        orderBy: { createdAt: "asc" },
-        include: { items: { include: { addons: true } }, payment: { select: { status: true } } },
-      },
-    },
+    include: sessionInclude,
   });
 }
 
@@ -167,14 +171,15 @@ export async function GET(request: Request) {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const restaurant = await db.restaurant.findUnique({ where: { id: ctx.restaurantId } });
-    if (!restaurant) return jsonError("Restaurant not found", 404);
-
     const { searchParams } = new URL(request.url);
     const sessionId = searchParams.get("sessionId");
 
     if (sessionId) {
-      const s = await loadSession(sessionId, ctx.restaurantId);
+      const [restaurant, s] = await Promise.all([
+        db.restaurant.findUnique({ where: { id: ctx.restaurantId } }),
+        loadSession(sessionId, ctx.restaurantId),
+      ]);
+      if (!restaurant) return jsonError("Restaurant not found", 404);
       if (!s) return jsonError("Bill not found", 404);
       return NextResponse.json({
         success: true,
@@ -194,17 +199,22 @@ export async function GET(request: Request) {
       });
     }
 
-    const activeSessions = await db.diningSession.findMany({
-      where: { restaurantId: ctx.restaurantId, status: "ACTIVE" },
-      select: { id: true },
-      orderBy: { startedAt: "asc" },
-    });
-    const loaded = await Promise.all(activeSessions.map((s) => loadSession(s.id, ctx.restaurantId)));
-
-    const invoices = await db.invoice.findMany({
-      where: { restaurantId: ctx.restaurantId, createdAt: { gte: startOfToday() } },
-      orderBy: { createdAt: "desc" },
-    });
+    // Saari open tables ek hi query mein (pehle har table ki alag query thi — N+1)
+    const [restaurant, sessions, invoices, program, rewards] = await Promise.all([
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId } }),
+      db.diningSession.findMany({
+        where: { restaurantId: ctx.restaurantId, status: "ACTIVE" },
+        include: sessionInclude,
+        orderBy: { startedAt: "asc" },
+      }),
+      db.invoice.findMany({
+        where: { restaurantId: ctx.restaurantId, createdAt: { gte: startOfToday() } },
+        orderBy: { createdAt: "desc" },
+      }),
+      getProgram(ctx.restaurantId),
+      getActiveRewards(ctx.restaurantId),
+    ]);
+    if (!restaurant) return jsonError("Restaurant not found", 404);
 
     return NextResponse.json({
       success: true,
@@ -212,9 +222,9 @@ export async function GET(request: Request) {
         taxPercent: Number(restaurant.taxPercent),
         serviceChargePercent: Number(restaurant.serviceChargePercent),
         openTables: await Promise.all(
-          loaded.filter(Boolean).map(async (s) => ({
-            ...formatSession(s!, restaurant),
-            loyalty: await loyaltyForSession(s!),
+          sessions.map(async (s) => ({
+            ...formatSession(s, restaurant),
+            loyalty: await loyaltyForSession(s, program, rewards),
           }))
         ),
         invoices: invoices.map((inv) => ({
@@ -400,13 +410,16 @@ export async function POST(request: Request) {
 }
 
 // Table ke customer ka stamp card — billing modal mein reward apply karne ke liye
-async function loyaltyForSession(s: LoadedSession) {
+// program/rewards GET mein ek baar load hote hain — har table ke liye dobara nahi
+async function loyaltyForSession(
+  s: LoadedSession,
+  program: Awaited<ReturnType<typeof getProgram>>,
+  rewards: Awaited<ReturnType<typeof getActiveRewards>>
+) {
   if (!s.customerId) return null;
-  const program = await getProgram(s.restaurantId);
   if (!program.enabled) return null;
-  const state = await cardState(s.restaurantId, s.customerId);
+  const state = await cardState(s.restaurantId, s.customerId, { program, rewards });
   const unpaidSubtotal = splitAmounts(s.orders).unpaidSubtotal;
-  const rewards = await getActiveRewards(s.restaurantId);
   const available = await Promise.all(
     state.rewards
       .filter((r) => r.unlocked)
