@@ -50,6 +50,18 @@ export default function SubscribePage() {
   const [trialCode, setTrialCode] = useState("");
   const [applying, setApplying] = useState(false);
   const [trialStarted, setTrialStarted] = useState(false);
+  // Register pe code nahi chala — kaaran yahan dikhao
+  const [trialError, setTrialError] = useState("");
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const err = q.get("trialError");
+    if (err) {
+      setTrialError(err);
+      setTrialCode((q.get("code") || "").toUpperCase());
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -144,6 +156,7 @@ export default function SubscribePage() {
       });
       const data = await res.json();
       if (data.success) {
+        setTrialError("");
         setTrialStarted(true);
         setTrialCode("");
         toast.success(`Free trial started — ${data.data.days} days`);
@@ -231,6 +244,11 @@ export default function SubscribePage() {
           <p className="text-sm text-[#5B6B82] mb-3">
             Enter the code you got from the AADANT28 team to start your free trial.
           </p>
+          {trialError && (
+            <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3 mb-3">
+              Your account was created, but the trial code didn&apos;t work: {trialError}
+            </p>
+          )}
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               id="trial-code"

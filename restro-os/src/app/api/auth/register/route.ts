@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { redeemTrialCode } from "@/lib/trial";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Please enter your name").max(80),
@@ -15,6 +16,8 @@ const schema = z.object({
     .transform((v) => v.replace(/[\s-]/g, ""))
     .refine((v) => v === "" || /^(\+91)?[6-9]\d{9}$/.test(v), "Please enter a valid 10-digit mobile number")
     .optional(),
+  // Admin ka diya trial code (optional) — account bante hi trial lag jaata hai
+  trialCode: z.string().trim().max(40).optional(),
 });
 
 export async function POST(request: Request) {
@@ -33,7 +36,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const { name, email, password, phone } = parsed.data;
+    const { name, email, password, phone, trialCode } = parsed.data;
 
     // Check if email already exists
     const existingUser = await db.user.findUnique({
@@ -73,12 +76,25 @@ export async function POST(request: Request) {
     delete session.role;
     await session.save();
 
+    // Trial code — fail ho toh bhi account ban chuka hai; owner Subscription page pe dobara try kar sakta hai
+    let trial: { ok: boolean; days?: number; error?: string } | null = null;
+    if (trialCode) {
+      try {
+        const r = await redeemTrialCode({ userId: user.id, code: trialCode });
+        trial = r.ok ? { ok: true, days: r.days } : { ok: false, error: r.error };
+      } catch (err) {
+        console.error("Register trial code error:", err);
+        trial = { ok: false, error: "Could not apply the trial code. Please try again on the Subscription page." };
+      }
+    }
+
     return NextResponse.json({
       success: true,
       data: {
         id: user.id,
         name: user.name,
         email: user.email,
+        trial,
       },
     });
   } catch (error) {

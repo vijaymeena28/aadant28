@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -15,6 +15,17 @@ export default function RegisterPage() {
     password: "",
     phone: "",
   });
+  // Admin ka diya trial code — link (?code=...) se aaye toh pehle se bhara
+  const [trialCode, setTrialCode] = useState("");
+  const [showTrial, setShowTrial] = useState(false);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("code");
+    if (code) {
+      setTrialCode(code.toUpperCase());
+      setShowTrial(true);
+    }
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -30,7 +41,7 @@ export default function RegisterPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, trialCode: trialCode.trim() || undefined }),
       });
 
       const data = await res.json();
@@ -41,6 +52,13 @@ export default function RegisterPage() {
         return;
       }
 
+      const trial = data.data?.trial;
+      if (trial && !trial.ok) {
+        // Account ban gaya, trial nahi laga — Subscription page pe kaaran dikhao, wahan dobara try
+        const q = new URLSearchParams({ trialError: trial.error || "Trial code did not work", code: trialCode.trim() });
+        router.push(`/dashboard/subscribe?${q}`);
+        return;
+      }
       router.push("/dashboard");
     } catch {
       setError("Something went wrong. Please try again.");
@@ -111,6 +129,27 @@ export default function RegisterPage() {
             className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
           />
         </div>
+
+        {showTrial ? (
+          <div>
+            <label htmlFor="trialCode" className="block text-sm font-medium text-gray-700 mb-1">Trial code (optional)</label>
+            <input
+              id="trialCode"
+              type="text"
+              value={trialCode}
+              onChange={(e) => setTrialCode(e.target.value.toUpperCase())}
+              placeholder="TRIAL-XXXX-XXXX"
+              autoComplete="off"
+              maxLength={40}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm font-mono tracking-wider"
+            />
+            <p className="text-xs text-gray-500 mt-1">Got a code from the AADANT28 team? Your free trial starts right after sign-up.</p>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setShowTrial(true)} className="text-sm text-[#1E6FD9] hover:text-[#1558B0] font-medium">
+            Have a trial code?
+          </button>
+        )}
 
         <button
           type="submit"

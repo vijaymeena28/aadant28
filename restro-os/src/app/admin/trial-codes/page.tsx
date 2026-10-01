@@ -77,14 +77,17 @@ export default function AdminTrialCodes() {
     }
   };
 
-  const copy = async (code: string) => {
+  const copy = async (text: string, label = text) => {
     try {
-      await navigator.clipboard.writeText(code);
-      toast.success(`Copied ${code}`);
+      await navigator.clipboard.writeText(text);
+      toast.success(`Copied ${label}`);
     } catch {
-      toast.error("Could not copy — please select the code and copy it");
+      toast.error("Could not copy — please select it and copy by hand");
     }
   };
+
+  // Register link jisme code pehle se bhara ho — WhatsApp pe bhejne ke liye
+  const inviteLink = (code: string) => `${window.location.origin}/register?code=${encodeURIComponent(code)}`;
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,6 +192,12 @@ export default function AdminTrialCodes() {
                       <span className="font-mono font-bold text-lg tracking-wider">{c.code}</span>
                       <button onClick={() => copy(c.code)} className="text-xs px-2 py-1 rounded bg-[#E8F3FE] text-[#1558B0]">
                         Copy
+                      </button>
+                      <button
+                        onClick={() => copy(inviteLink(c.code), "invite link")}
+                        className="text-xs px-2 py-1 rounded bg-[#E8F3FE] text-[#1558B0]"
+                      >
+                        Copy invite link
                       </button>
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${st.cls}`}>{st.label}</span>
                     </div>
