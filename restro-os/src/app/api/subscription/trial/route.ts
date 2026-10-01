@@ -5,18 +5,21 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { activeSubscriptionForRestaurant, activeSubscriptionForUser, isFreeUser } from "@/lib/subscription";
-import { identityKeys, normalizeCode } from "@/lib/trial";
+import { normalizeCode } from "@/lib/trial";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
 }
 
-// Transaction ke andar pata chala ki trial pehle le chuka — rollback + saaf message
+// Transaction ke andar pata chala — rollback + saaf message
 class AlreadyUsedError extends Error {}
+class LimitReachedError extends Error {}
+
+const LIMIT_MSG = "This trial code has reached its usage limit. Please contact us for a new one.";
 
 const schema = z.object({ code: z.string().trim().min(4).max(40) });
 
-// POST — Owner trial code daale: allowed list mein ho toh free trial shuru
+// POST — Owner trial code daale (jo admin ne diya) — sahi aur chalu ho toh free trial shuru
 export async function POST(request: Request) {
   try {
     const session = await getSession();
@@ -35,7 +38,7 @@ export async function POST(request: Request) {
 
     const user = await db.user.findUnique({
       where: { id: session.userId },
-      select: { id: true, email: true, phone: true, isSaasAdmin: true },
+      select: { id: true, email: true, isSaasAdmin: true },
     });
     if (!user) return jsonError("Not logged in", 401);
 
@@ -50,19 +53,12 @@ export async function POST(request: Request) {
 
     if (isFreeUser(user)) return jsonError("This account already has free access", 400);
 
-    const code = await db.trialCode.findUnique({
-      where: { code: normalizeCode(parsed.data.code) },
-      include: { allowed: { select: { value: true } } },
-    });
-    const invalid = "This code is not valid for your account. Please check the code or contact us.";
-    if (!code) return jsonError(invalid, 400);
+    const code = await db.trialCode.findUnique({ where: { code: normalizeCode(parsed.data.code) } });
+    if (!code) return jsonError("This code is not valid. Please check the code or contact us.", 400);
     if (!code.isActive || (code.expiresAt && code.expiresAt < new Date())) {
       return jsonError("This trial code has expired. Please contact us for a new one.", 400);
     }
-
-    // Sirf admin ke authorize kiye owner — email ya mobile list mein hona chahiye
-    const keys = identityKeys(user);
-    if (!code.allowed.some((a) => keys.includes(a.value))) return jsonError(invalid, 403);
+    if (code.maxUses != null && code.usedCount >= code.maxUses) return jsonError(LIMIT_MSG, 400);
 
     if (await db.trialRedemption.findUnique({ where: { userId: user.id } })) {
       return jsonError("You have already used a free trial on this account", 400);
@@ -77,6 +73,13 @@ export async function POST(request: Request) {
     const endDate = new Date(startDate.getTime() + code.days * 86400000);
 
     const sub = await db.$transaction(async (tx) => {
+      // Limit ka atomic check — aakhri jagah pe do log ek saath aayein toh bhi limit paar na ho
+      const counted = await tx.$executeRaw`
+        UPDATE trial_codes SET "usedCount" = "usedCount" + 1
+        WHERE id = ${code.id} AND ("maxUses" IS NULL OR "usedCount" < "maxUses")
+      `;
+      if (counted === 0) throw new LimitReachedError();
+
       const created = await tx.subscription.create({
         data: {
           userId: user.id,
@@ -97,13 +100,13 @@ export async function POST(request: Request) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new AlreadyUsedError();
         throw err;
       }
-      await tx.trialCode.update({ where: { id: code.id }, data: { usedCount: { increment: 1 } } });
       return created;
     });
 
     return NextResponse.json({ success: true, data: { days: code.days, endDate: sub.endDate } });
   } catch (error) {
     if (error instanceof AlreadyUsedError) return jsonError("You have already used a free trial on this account", 400);
+    if (error instanceof LimitReachedError) return jsonError(LIMIT_MSG, 400);
     console.error("Apply trial code error:", error);
     return jsonError("Something went wrong. Please try again.", 500);
   }

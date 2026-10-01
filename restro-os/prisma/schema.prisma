@@ -585,8 +585,8 @@ model Plan {
 }
 
 // ===========================================
-// TRIAL CODE — Admin code banata hai + allowed owners (email/mobile) chunta hai.
-// Sirf allowed owner code daal ke free trial le sakta hai. Ek account ko zindagi mein ek hi trial.
+// TRIAL CODE — Admin code banata hai aur jis owner ko de, woh code daal ke free trial le sakta hai.
+// Ek account ko zindagi mein ek hi trial. maxUses = kitne accounts use kar sakte hain (null = unlimited).
 // ===========================================
 
 model TrialCode {
@@ -594,6 +594,7 @@ model TrialCode {
   code      String    @unique
   planId    String
   days      Int       @default(7)
+  maxUses   Int? // null = unlimited
   usedCount Int       @default(0)
   expiresAt DateTime? // is date ke baad code nahi chalega
   isActive  Boolean   @default(true)
@@ -608,7 +609,7 @@ model TrialCode {
   @@map("trial_codes")
 }
 
-// Kaun is code se trial le sakta hai — lowercase email ya 10-digit mobile
+// Purana allow-list (ab use nahi hota) — table data ke saath rakhi hai, baad mein hata sakte hain
 model TrialCodeAllowed {
   id        String   @id @default(uuid())
   codeId    String

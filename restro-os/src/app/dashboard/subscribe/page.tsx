@@ -229,7 +229,7 @@ export default function SubscribePage() {
         <form onSubmit={applyTrial} className="bg-white border border-[#D5E7FB] rounded-xl p-5 mb-8">
           <label htmlFor="trial-code" className="block font-semibold text-[#0B2545] mb-1">Have a trial code?</label>
           <p className="text-sm text-[#5B6B82] mb-3">
-            Enter the code you got from the AADANT28 team. It works only for the email or mobile number it was issued to.
+            Enter the code you got from the AADANT28 team to start your free trial.
           </p>
           <div className="flex flex-col sm:flex-row gap-2">
             <input

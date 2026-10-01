@@ -3,13 +3,13 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
-import { generateTrialCode, parseAllowedList } from "@/lib/trial";
+import { generateTrialCode } from "@/lib/trial";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
 }
 
-// GET — Saare trial codes + allowed list + kisne use kiya
+// GET — Saare trial codes + kisne use kiya
 export async function GET() {
   try {
     const auth = await requireAdmin();
@@ -21,7 +21,6 @@ export async function GET() {
         take: 200,
         include: {
           plan: { select: { displayName: true } },
-          allowed: { orderBy: { createdAt: "asc" }, select: { id: true, value: true } },
           redemptions: { orderBy: { createdAt: "desc" }, select: { userId: true, createdAt: true } },
         },
       }),
@@ -44,12 +43,12 @@ export async function GET() {
           code: c.code,
           planName: c.plan.displayName,
           days: c.days,
+          maxUses: c.maxUses,
           expiresAt: c.expiresAt,
           isActive: c.isActive,
           note: c.note,
           createdAt: c.createdAt,
           usedCount: c.usedCount,
-          allowed: c.allowed,
           redemptions: c.redemptions.map((r) => ({
             name: userMap.get(r.userId)?.name ?? "—",
             email: userMap.get(r.userId)?.email ?? "—",
@@ -71,11 +70,10 @@ const actionSchema = z.discriminatedUnion("action", [
     days: z.number().int().min(1).max(90).default(7),
     // Code kab tak chalega (din) — khaali = hamesha
     validForDays: z.number().int().min(1).max(365).optional(),
+    // Kitne accounts use kar sakte hain — khaali = unlimited
+    maxUses: z.number().int().min(1).max(100000).optional(),
     note: z.string().trim().max(200).optional(),
-    allowed: z.string().max(20000).default(""),
   }),
-  z.object({ action: z.literal("addAllowed"), codeId: z.string().min(1), allowed: z.string().min(1).max(20000) }),
-  z.object({ action: z.literal("removeAllowed"), codeId: z.string().min(1), allowedId: z.string().min(1) }),
   z.object({ action: z.literal("setActive"), codeId: z.string().min(1), isActive: z.boolean() }),
 ]);
 
@@ -88,23 +86,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid request", 400);
     const body = parsed.data;
 
-    if (body.action === "create" || body.action === "addAllowed") {
-      const { valid, invalid } = parseAllowedList(body.allowed);
-      if (invalid.length) {
-        return jsonError(`Not a valid email or 10-digit mobile: ${invalid.slice(0, 5).join(", ")}`, 400);
-      }
-
-      if (body.action === "addAllowed") {
-        if (!valid.length) return jsonError("Enter at least one email or mobile number", 400);
-        const code = await db.trialCode.findUnique({ where: { id: body.codeId } });
-        if (!code) return jsonError("Code not found", 404);
-        await db.trialCodeAllowed.createMany({
-          data: valid.map((value) => ({ codeId: code.id, value })),
-          skipDuplicates: true,
-        });
-        return NextResponse.json({ success: true });
-      }
-
+    if (body.action === "create") {
       const plan = await db.plan.findUnique({ where: { id: body.planId } });
       if (!plan) return jsonError("Plan not found", 404);
       const expiresAt = body.validForDays ? new Date(Date.now() + body.validForDays * 86400000) : null;
@@ -117,10 +99,10 @@ export async function POST(request: Request) {
               code: generateTrialCode(),
               planId: plan.id,
               days: body.days,
+              maxUses: body.maxUses ?? null,
               expiresAt,
               note: body.note || null,
               createdBy: auth.admin.email,
-              allowed: { create: valid.map((value) => ({ value })) },
             },
           });
           return NextResponse.json({ success: true, data: { id: created.id, code: created.code } });
@@ -130,11 +112,6 @@ export async function POST(request: Request) {
         }
       }
       return jsonError("Could not generate a unique code. Please try again.", 500);
-    }
-
-    if (body.action === "removeAllowed") {
-      await db.trialCodeAllowed.deleteMany({ where: { id: body.allowedId, codeId: body.codeId } });
-      return NextResponse.json({ success: true });
     }
 
     const updated = await db.trialCode.updateMany({ where: { id: body.codeId }, data: { isActive: body.isActive } });
