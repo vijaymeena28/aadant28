@@ -172,6 +172,47 @@ export async function PATCH(request: Request) {
       const n = parseFloat(String(v));
       return Number.isFinite(n) && n >= 0 && n <= max ? n : NaN;
     };
+    // Social links — bheja hai toh check karo; khaali = hata do (customer ko button nahi dikhega)
+    const link = (v: unknown) => {
+      if (v === undefined) return undefined;
+      const t = String(v ?? "").trim();
+      if (!t) return null;
+      return /^https?:\/\/\S+\.\S+/i.test(t) && t.length <= 300 ? t : NaN;
+    };
+    const googleReviewUrl = link(body.googleReviewUrl);
+    const instagramUrl = link(body.instagramUrl);
+    const facebookUrl = link(body.facebookUrl);
+    if ([googleReviewUrl, instagramUrl, facebookUrl].some((v) => typeof v === "number")) {
+      return NextResponse.json(
+        { success: false, error: "Links must start with https:// (copy the full page link)" },
+        { status: 400 }
+      );
+    }
+    let whatsappNumber: string | null | undefined;
+    if (body.whatsappNumber !== undefined) {
+      const digits = String(body.whatsappNumber ?? "").replace(/\D/g, "").slice(-10);
+      if (digits && !/^[6-9]\d{9}$/.test(digits)) {
+        return NextResponse.json(
+          { success: false, error: "WhatsApp number must be a valid 10-digit mobile number" },
+          { status: 400 }
+        );
+      }
+      whatsappNumber = digits || null;
+    }
+
+    // Logo — browser 300x300 chhota karke data URL bhejta hai; null/"" = hata do
+    let logo: string | null | undefined;
+    if (body.logo !== undefined) {
+      const v = body.logo ? String(body.logo) : "";
+      if (v && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || v.length > 280_000)) {
+        return NextResponse.json(
+          { success: false, error: "Logo must be a PNG, JPG or WebP image under 200 KB" },
+          { status: 400 }
+        );
+      }
+      logo = v || null;
+    }
+
     const taxPercent = pct(body.taxPercent, 28);
     const serviceChargePercent = pct(body.serviceChargePercent, 20);
     if (Number.isNaN(taxPercent) || Number.isNaN(serviceChargePercent)) {
@@ -191,8 +232,11 @@ export async function PATCH(request: Request) {
         phone: body.phone?.trim() || undefined,
         email: body.email?.trim() || undefined,
         gstNumber: body.gstNumber?.trim() || undefined,
-        googleReviewUrl: body.googleReviewUrl?.trim() || undefined,
-        instagramUrl: body.instagramUrl?.trim() || undefined,
+        googleReviewUrl: googleReviewUrl as string | null | undefined,
+        instagramUrl: instagramUrl as string | null | undefined,
+        facebookUrl: facebookUrl as string | null | undefined,
+        whatsappNumber,
+        logo,
         taxPercent,
         serviceChargePercent,
         collectCustomerName: body.collectCustomerName,

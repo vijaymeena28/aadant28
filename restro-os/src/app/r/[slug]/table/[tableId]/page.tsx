@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { usePolling } from "@/lib/use-polling";
+import { Facebook, Instagram, MessageCircle } from "lucide-react";
 
 interface Variant { id: string; name: string; price: number; }
 interface Addon { id: string; name: string; price: number; }
@@ -46,8 +47,66 @@ const ORDER_STATUS: Record<string, { label: string; color: string }> = {
   CANCELLED: { label: "✕ Cancelled", color: "text-red-600" },
 };
 const TRACK_TTL = 12 * 60 * 60 * 1000;
-interface LoyaltyInfo { cardName: string; stampIcon: string; rewards: { title: string; stampsRequired: number }[] }
-interface LoyaltyCardState { cardName: string; stampIcon: string; stamps: number; size: number; rewards: { title: string; stampsRequired: number; unlocked: boolean; redeemed: boolean }[] }
+interface LoyaltyInfo { cardName: string; stampIcon: string; expiryDays?: number | null; rewards: { title: string; stampsRequired: number }[] }
+interface LoyaltyCardState { cardName: string; stampIcon: string; stamps: number; size: number; daysLeft?: number | null; expiresOn?: string | null; rewards: { title: string; stampsRequired: number; unlocked: boolean; redeemed: boolean }[] }
+interface SocialInfo { name: string; googleReviewUrl?: string | null; instagramUrl?: string | null; facebookUrl?: string | null; whatsappNumber?: string | null }
+
+// Google ka rangeen "G" logo
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-7 h-7" aria-hidden="true">
+      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
+      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+    </svg>
+  );
+}
+
+// Google review + social + WhatsApp — gol icon buttons, welcome screen aur order ke baad dono jagah.
+// Jo link owner ne nahi bhara uska icon nahi dikhta.
+function SocialLinks({ restaurant, tableLabel }: { restaurant: SocialInfo; tableLabel: string }) {
+  const wa = restaurant.whatsappNumber
+    ? `https://wa.me/91${restaurant.whatsappNumber}?text=${encodeURIComponent(`Hi ${restaurant.name}, I'm at Table ${tableLabel}`)}`
+    : null;
+  const links = [
+    restaurant.instagramUrl && {
+      href: restaurant.instagramUrl,
+      label: "Instagram",
+      cls: "bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white",
+      icon: <Instagram className="w-7 h-7" aria-hidden="true" />,
+    },
+    restaurant.facebookUrl && {
+      href: restaurant.facebookUrl,
+      label: "Facebook",
+      cls: "bg-[#1877F2] text-white",
+      icon: <Facebook className="w-7 h-7" fill="currentColor" strokeWidth={0} aria-hidden="true" />,
+    },
+    wa && {
+      href: wa,
+      label: "WhatsApp",
+      cls: "bg-[#25D366] text-white",
+      icon: <MessageCircle className="w-7 h-7" aria-hidden="true" />,
+    },
+    restaurant.googleReviewUrl && {
+      href: restaurant.googleReviewUrl,
+      label: "Review us",
+      cls: "bg-white border border-gray-200",
+      icon: <GoogleIcon />,
+    },
+  ].filter(Boolean) as { href: string; label: string; cls: string; icon: React.ReactNode }[];
+  if (links.length === 0) return null;
+  return (
+    <div className="flex justify-center flex-wrap gap-5">
+      {links.map((l) => (
+        <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-1.5 w-16">
+          <span className={`w-14 h-14 rounded-full flex items-center justify-center shadow-md ${l.cls}`}>{l.icon}</span>
+          <span className="text-xs font-medium text-gray-700">{l.label}</span>
+        </a>
+      ))}
+    </div>
+  );
+}
 
 // Customer ka digital stamp card
 function StampCard({ info, card }: { info: LoyaltyInfo; card: LoyaltyCardState | null }) {
@@ -75,9 +134,18 @@ function StampCard({ info, card }: { info: LoyaltyInfo; card: LoyaltyCardState |
       ) : next ? (
         <p className="mt-3 text-sm text-white/90">{next.stampsRequired - stamps} more stamp{next.stampsRequired - stamps === 1 ? "" : "s"} for <b>{next.title}</b></p>
       ) : null}
+      {card?.daysLeft != null && card.expiresOn && (
+        <p className="mt-2 text-xs bg-white/15 rounded-lg px-2 py-1.5">
+          ⏳ {card.daysLeft} day{card.daysLeft === 1 ? "" : "s"} left — visit before{" "}
+          {new Date(card.expiresOn).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} or your stamps reset
+        </p>
+      )}
       {!card && (
         <p className="mt-2 text-xs text-white/80">{info.rewards.map((r) => `${r.stampsRequired} stamps → ${r.title}`).join(" · ")}</p>
       )}
+      {!card && info.expiryDays ? (
+        <p className="mt-1 text-xs text-white/70">Stamps reset if you don&apos;t visit for {info.expiryDays} days.</p>
+      ) : null}
     </div>
   );
 }
@@ -114,6 +182,42 @@ export default function CustomerMenuPage() {
   const trackKey = `restroos-orders:${tableId}`;
   const [loyaltyCard, setLoyaltyCard] = useState<LoyaltyCardState | null>(null);
   const phoneKey = `restroos-phone:${slug}`;
+  // QR scan pe pehle welcome screen — menu button dabane pe menu. Refresh pe menu hi khula rahe (session tak)
+  const viewKey = `restroos-view:${tableId}`;
+  const [view, setViewState] = useState<"home" | "menu">("home");
+  const [stampPhone, setStampPhone] = useState("");
+  const [stampChecking, setStampChecking] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(viewKey) === "menu") setViewState("menu");
+    } catch {}
+  }, [viewKey]);
+
+  const setView = (v: "home" | "menu") => {
+    setViewState(v);
+    try {
+      sessionStorage.setItem(viewKey, v);
+    } catch {}
+    window.scrollTo(0, 0);
+  };
+
+  // Welcome screen — "Check your stamps": phone yaad rakho aur card lao
+  const checkStamps = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const phone = stampPhone.replace(/\D/g, "").slice(-10);
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      toast.error("Please enter a valid 10-digit mobile number");
+      return;
+    }
+    setStampChecking(true);
+    try {
+      localStorage.setItem(phoneKey, phone);
+    } catch {}
+    if (!customerPhone) setCustomerPhone(phone);
+    await loadLoyalty(phone);
+    setStampChecking(false);
+  };
 
   // Customer ka stamp card (phone se)
   const loadLoyalty = async (phone: string) => {
@@ -387,18 +491,72 @@ export default function CustomerMenuPage() {
             <p className="text-xs text-gray-500 mt-2">You get 1 stamp when your bill is settled.</p>
           </div>
         )}
-        <div className="flex flex-col gap-2">
-          {data.restaurant.googleReviewUrl && (
-            <a href={data.restaurant.googleReviewUrl} target="_blank" rel="noopener noreferrer" className="block px-6 py-2.5 bg-white border border-[#CFE3F9] hover:border-[#1E6FD9] text-[#0B2545] rounded-xl text-sm font-medium">⭐ Review us on Google</a>
-          )}
-          {data.restaurant.instagramUrl && (
-            <a href={data.restaurant.instagramUrl} target="_blank" rel="noopener noreferrer" className="block px-6 py-2.5 bg-gradient-to-r from-[#833AB4] via-[#E1306C] to-[#F77737] text-white rounded-xl text-sm font-semibold">📸 Follow us on Instagram</a>
-          )}
-        </div>
+        <SocialLinks restaurant={data.restaurant} tableLabel={data.table.label} />
         <button onClick={() => { setOrderPlaced(null); }} className="block w-full mt-3 text-sm text-[#1E6FD9]">← Back to Menu</button>
       </div>
     </div>
   );
+
+  if (view === "home") {
+    const cartCount = cart.reduce((sum, c) => sum + c.quantity, 0);
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-[#E8F3FE] to-white">
+        <div className="max-w-lg mx-auto px-4 py-8 space-y-5">
+          <div className="text-center">
+            {data.restaurant.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={data.restaurant.logo} alt="" className="w-20 h-20 rounded-full object-cover mx-auto mb-3 border-4 border-white shadow" />
+            ) : (
+              <div className="w-20 h-20 bg-[#1E6FD9] rounded-full flex items-center justify-center mx-auto mb-3 shadow">
+                <span className="text-white font-bold text-3xl">{data.restaurant.name.charAt(0)}</span>
+              </div>
+            )}
+            <h1 className="text-2xl font-bold text-gray-900">{data.restaurant.name}</h1>
+            <p className="text-sm text-gray-500">📍 Table {data.table.label}</p>
+            {data.restaurant.description && <p className="text-sm text-gray-600 mt-2">{data.restaurant.description}</p>}
+          </div>
+
+          <button onClick={() => setView("menu")} className="w-full py-7 bg-[#1E6FD9] hover:bg-[#1558B0] active:scale-[0.99] text-white rounded-3xl shadow-lg shadow-[#1E6FD9]/30 transition">
+            <span className="block text-2xl font-bold">
+              🍽️ {cartCount > 0 ? `Continue order (${cartCount} item${cartCount === 1 ? "" : "s"})` : "View Menu & Order"}
+            </span>
+            <span className="block text-sm text-white/85 mt-1">Browse dishes and order from your table</span>
+          </button>
+
+          {activeMyOrders.length > 0 && (
+            <button onClick={() => { setView("menu"); setShowMyOrders(true); }} className="w-full flex items-center justify-between bg-white border rounded-xl px-4 py-3 text-sm shadow-sm">
+              <span>📋 My orders</span>
+              <span className="text-[#1E6FD9] font-semibold">{activeMyOrders.length} in progress →</span>
+            </button>
+          )}
+
+          {data.loyalty && (
+            <div>
+              <StampCard info={data.loyalty} card={loyaltyCard} />
+              {!loyaltyCard && (
+                <form onSubmit={checkStamps} className="mt-2 flex gap-2">
+                  <input
+                    value={stampPhone}
+                    onChange={(e) => setStampPhone(e.target.value)}
+                    inputMode="tel"
+                    maxLength={14}
+                    placeholder="Mobile number to check your stamps"
+                    aria-label="Mobile number"
+                    className="flex-1 min-w-0 px-4 h-11 border border-gray-300 rounded-xl text-sm bg-white"
+                  />
+                  <button type="submit" disabled={stampChecking} className="px-4 h-11 bg-gray-900 text-white rounded-xl text-sm font-semibold disabled:opacity-60">
+                    {stampChecking ? "…" : "Check"}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          <SocialLinks restaurant={data.restaurant} tableLabel={data.table.label} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -406,12 +564,18 @@ export default function CustomerMenuPage() {
         <div className="max-w-lg mx-auto px-4 py-3">
           <div className="flex items-center justify-between">
             <div>
+              <button onClick={() => setView("home")} className="text-xs text-[#1E6FD9] font-medium mb-0.5">← Home</button>
               <h1 className="font-bold text-lg text-gray-900">{data.restaurant.name}</h1>
               <p className="text-xs text-gray-500">📍 Table: {data.table.label}</p>
             </div>
-            <div className="w-10 h-10 bg-[#1E6FD9] rounded-full flex items-center justify-center">
-              <span className="text-white font-bold">{data.restaurant.name.charAt(0)}</span>
-            </div>
+            {data.restaurant.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={data.restaurant.logo} alt="" className="w-10 h-10 rounded-full object-cover border" />
+            ) : (
+              <div className="w-10 h-10 bg-[#1E6FD9] rounded-full flex items-center justify-center">
+                <span className="text-white font-bold">{data.restaurant.name.charAt(0)}</span>
+              </div>
+            )}
           </div>
           <div className="mt-3 relative">
             <span className="absolute left-3 top-2.5 text-gray-400">🔍</span>

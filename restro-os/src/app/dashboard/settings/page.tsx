@@ -2,11 +2,43 @@
 
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { confirmDialog } from "@/components/dialogs";
+
+// Photo ko beech se square kaat ke 300x300 JPEG — chhota (~20-40 KB), customer ke phone pe jaldi khule
+function resizeLogo(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const size = 300;
+      const side = Math.min(img.width, img.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return reject(new Error("canvas"));
+      // Transparent PNG ka background safed — JPEG mein kaala na ho jaaye
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("image"));
+    };
+    img.src = url;
+  });
+}
 import { PageSkeleton } from "../page-skeleton";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Logo alag se turant save hota hai (form ke Save button ka wait nahi)
+  const [logo, setLogo] = useState<string | null>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
   // Last saved state — isse pata chalta hai kuch badla hai ya nahi
   const [savedSnapshot, setSavedSnapshot] = useState("");
   // GST lena hai ya nahi — owner ka faisla. OFF = 0%
@@ -21,6 +53,8 @@ export default function SettingsPage() {
     gstNumber: "",
     googleReviewUrl: "",
     instagramUrl: "",
+    facebookUrl: "",
+    whatsappNumber: "",
     taxPercent: "",
     serviceChargePercent: "",
     collectCustomerName: true,
@@ -44,11 +78,14 @@ export default function SettingsPage() {
             gstNumber: r.gstNumber || "",
             googleReviewUrl: r.googleReviewUrl || "",
             instagramUrl: r.instagramUrl || "",
+            facebookUrl: r.facebookUrl || "",
+            whatsappNumber: r.whatsappNumber || "",
             taxPercent: Number(r.taxPercent) > 0 ? String(Number(r.taxPercent)) : "5",
             serviceChargePercent: r.serviceChargePercent || "0",
             collectCustomerName: r.collectCustomerName ?? true,
             collectCustomerPhone: r.collectCustomerPhone ?? true,
           };
+          setLogo(r.logo || null);
           const gst = Number(r.taxPercent) > 0;
           setGstOn(gst);
           setForm(loaded);
@@ -107,12 +144,86 @@ export default function SettingsPage() {
     }
   };
 
+  const saveLogo = async (value: string | null) => {
+    setLogoBusy(true);
+    try {
+      const res = await fetch("/api/restaurant", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logo: value }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setLogo(value);
+        toast.success(value ? "Logo updated" : "Logo removed");
+      } else {
+        toast.error(data.error || "Could not save the logo");
+      }
+    } catch {
+      toast.error("Network problem — logo was not saved");
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+
+  const onLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      toast.error("Please choose a JPG, PNG or WebP image");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image is too large — please choose one under 5 MB");
+      return;
+    }
+    try {
+      await saveLogo(await resizeLogo(file));
+    } catch {
+      toast.error("Could not read this image. Please try another one.");
+    }
+  };
+
+  const removeLogo = async () => {
+    if (!(await confirmDialog("Remove the restaurant logo?", { confirmLabel: "Remove", danger: true }))) return;
+    saveLogo(null);
+  };
+
   if (loading) return <PageSkeleton />;
 
   return (
     <div className="max-w-2xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Settings</h1>
       <p className="text-gray-500 mb-6">Manage your restaurant details</p>
+
+      <div className="bg-white rounded-xl border p-6 mb-6">
+        <h2 className="font-semibold text-gray-900 mb-1">Restaurant Logo</h2>
+        <p className="text-xs text-gray-500 mb-4">
+          Guests see it when they scan the table QR, and it is printed on bills. A square image works best.
+        </p>
+        <div className="flex items-center gap-4">
+          {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo} alt="Restaurant logo" className="w-20 h-20 rounded-full object-cover border" />
+          ) : (
+            <div className="w-20 h-20 rounded-full bg-[#1E6FD9] flex items-center justify-center text-white text-3xl font-bold">
+              {(form.name || "R").charAt(0)}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <label className={`px-4 py-2.5 rounded-lg text-sm font-medium text-white bg-[#1E6FD9] hover:bg-[#1558B0] cursor-pointer ${logoBusy ? "opacity-60 pointer-events-none" : ""}`}>
+              {logoBusy ? "Saving…" : logo ? "Change logo" : "Upload logo"}
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onLogoFile} className="hidden" />
+            </label>
+            {logo && (
+              <button onClick={removeLogo} disabled={logoBusy} className="px-4 py-2.5 rounded-lg text-sm font-medium bg-red-50 text-red-600 disabled:opacity-60">
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
 
       <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
         <h2 className="font-semibold text-gray-900">Basic Info</h2>
@@ -193,7 +304,11 @@ export default function SettingsPage() {
       </div>
 
       <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
-        <h2 className="font-semibold text-gray-900">Google Review &amp; Instagram</h2>
+        <h2 className="font-semibold text-gray-900">Social &amp; Reviews</h2>
+        <p className="text-xs text-gray-500 -mt-2">
+          Guests see these buttons as soon as they scan the table QR, and again after ordering. Leave a field empty to hide
+          that button.
+        </p>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Google Review URL</label>
           <input type="url" name="googleReviewUrl" value={form.googleReviewUrl} onChange={handleChange}
@@ -205,7 +320,19 @@ export default function SettingsPage() {
           <input type="url" name="instagramUrl" value={form.instagramUrl} onChange={handleChange}
             placeholder="https://instagram.com/your-restaurant"
             className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
-          <p className="text-xs text-gray-500 mt-1">Guests see a Follow button after ordering.</p>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Facebook Page URL</label>
+          <input type="url" name="facebookUrl" value={form.facebookUrl} onChange={handleChange}
+            placeholder="https://facebook.com/your-restaurant"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">WhatsApp Number</label>
+          <input type="tel" name="whatsappNumber" value={form.whatsappNumber} onChange={handleChange}
+            placeholder="9876543210" inputMode="tel" maxLength={14}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+          <p className="text-xs text-gray-500 mt-1">Guests can tap to chat with you on WhatsApp.</p>
         </div>
       </div>
 

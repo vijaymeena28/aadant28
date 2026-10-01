@@ -29,6 +29,14 @@ export async function GET(request: Request) {
     });
     const state = customer ? await cardState(restaurantId, customer.id) : null;
 
+    // Expiry — aakhri stamp ke baad itne din mein dobara na aaye toh stamps 0 (cardState reset kar chuka hota hai)
+    let expiresOn: Date | null = null;
+    if (customer && program.expiryDays && (state?.stamps ?? 0) > 0) {
+      const card = await db.loyaltyCard.findUnique({ where: { customerId: customer.id }, select: { lastStampAt: true } });
+      if (card?.lastStampAt) expiresOn = new Date(card.lastStampAt.getTime() + program.expiryDays * 86400000);
+    }
+    const daysLeft = expiresOn ? Math.max(0, Math.ceil((expiresOn.getTime() - Date.now()) / 86400000)) : null;
+
     return NextResponse.json({
       success: true,
       data: {
@@ -36,6 +44,8 @@ export async function GET(request: Request) {
         stampIcon: program.stampIcon,
         stamps: state?.stamps ?? 0,
         size: state?.size ?? 0,
+        daysLeft,
+        expiresOn,
         rewards: (state?.rewards ?? []).map((r) => ({
           title: r.title,
           stampsRequired: r.stampsRequired,

@@ -218,6 +218,7 @@ export async function GET(request: Request) {
           draft,
           restaurant: {
             name: restaurant.name,
+            logo: restaurant.logo,
             address: restaurant.address,
             city: restaurant.city,
             phone: restaurant.phone,

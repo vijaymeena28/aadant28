@@ -106,6 +106,9 @@ model Restaurant {
   gstNumber            String?
   googleReviewUrl      String?
   instagramUrl         String?
+  facebookUrl          String?
+  // Customer QR page pe WhatsApp chat button — 10 digit mobile
+  whatsappNumber       String?
   currency             String   @default("INR")
   taxLabel             String   @default("GST")
   taxPercent           Decimal  @default(0) @db.Decimal(5, 2)

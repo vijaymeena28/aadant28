@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { getAdminUser } from "@/lib/admin";
 import { FullLogo } from "@/components/Logo";
 import { LogoutButton } from "@/app/dashboard/logout-button";
+import Link from "next/link";
 import { AdminNav } from "./admin-nav";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <header className="bg-[#0F2E57] text-white">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <FullLogo imgClassName="h-10 w-auto" />
+            <Link href="/admin" aria-label="Admin overview" className="cursor-pointer">
+              <FullLogo imgClassName="h-10 w-auto" />
+            </Link>
             <span className="text-xs font-bold tracking-widest bg-[#1E6FD9] rounded-md px-2 py-1">ADMIN</span>
           </div>
           <div className="flex items-center gap-4 text-sm">

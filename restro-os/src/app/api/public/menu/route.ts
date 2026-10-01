@@ -33,6 +33,8 @@ export async function GET(request: Request) {
           taxPercent: true,
           googleReviewUrl: true,
           instagramUrl: true,
+          facebookUrl: true,
+          whatsappNumber: true,
           collectCustomerName: true,
           collectCustomerPhone: true,
           requireConsent: true,
@@ -91,6 +93,7 @@ export async function GET(request: Request) {
       ? {
           cardName: program.cardName,
           stampIcon: program.stampIcon,
+          expiryDays: program.expiryDays,
           rewards: rewards.map((r) => ({ title: r.title, stampsRequired: r.stampsRequired })),
         }
       : null;

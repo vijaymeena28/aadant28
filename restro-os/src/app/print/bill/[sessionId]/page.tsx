@@ -49,6 +49,7 @@ interface BillData {
   draft: Draft | null;
   restaurant: {
     name: string;
+    logo: string | null;
     address: string | null;
     city: string | null;
     phone: string | null;
@@ -121,6 +122,11 @@ export default function PrintBillPage() {
       <style>{`@media print { .no-print { display: none } @page { size: ${width} auto; margin: 3mm } }`}</style>
       <div className="mx-auto p-3 font-mono text-[12px] leading-snug text-black" style={{ maxWidth: width }}>
         <div className="text-center mb-2">
+          {r.logo && (
+            // Thermal printer rang nahi chhaapta — black & white
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={r.logo} alt="" className="mx-auto mb-1 rounded-full object-cover" style={{ width: "20mm", height: "20mm", filter: "grayscale(1) contrast(1.2)" }} />
+          )}
           <p className="font-bold text-base">{name}</p>
           {addr && <p>{addr}</p>}
           {r.phone && <p>Ph: {r.phone}</p>}

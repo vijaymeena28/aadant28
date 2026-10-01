@@ -64,7 +64,10 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
     <>
       {/* Mobile top bar */}
       <div className="md:hidden fixed top-0 inset-x-0 z-30 h-14 bg-[#0F2E57] text-white flex items-center justify-between px-4">
-        <FullLogo imgClassName="h-9 w-auto" />
+        {/* Logo dabao → apna main page (owner: Dashboard, kitchen: KOT, waiter: Live Orders) */}
+        <Link href={homeFor(role)} aria-label="Go to home" className="cursor-pointer">
+          <FullLogo imgClassName="h-9 w-auto" />
+        </Link>
         <button onClick={() => setOpen(true)} className="text-2xl px-2" aria-label="Open menu">
           ☰
         </button>
@@ -79,7 +82,9 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
       >
         <div className="p-5 border-b border-white/10 flex items-start justify-between">
           <div className="min-w-0">
-            <FullLogo imgClassName="w-48 h-auto" />
+            <Link href={homeFor(role)} onClick={() => setOpen(false)} aria-label="Go to home" className="block cursor-pointer">
+              <FullLogo imgClassName="w-48 h-auto" />
+            </Link>
             {restaurantName && (
               <p className="text-xs text-[#9CC4F0] mt-2 truncate">{restaurantName}</p>
             )}
