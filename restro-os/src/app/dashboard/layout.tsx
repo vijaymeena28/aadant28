@@ -6,6 +6,8 @@ import { DashboardSidebar } from "./sidebar";
 import { LogoutButton } from "./logout-button";
 import { OrderAlerts } from "./order-alerts";
 import { userHasAccess } from "@/lib/subscription";
+import { getMembership } from "@/lib/api";
+import { Hourglass, Lock } from "lucide-react";
 
 export default async function DashboardLayout({
   children,
@@ -18,28 +20,23 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
-  // Password kahin aur badla gaya — is device ko dobara login karna hoga
-  const me = await db.user.findUnique({ where: { id: session.userId }, select: { sessionVersion: true } });
-  if (!me || !sessionIsCurrent(session, me)) {
-    redirect("/login");
-  }
-
-  // Role hamesha DB se — owner ne role badla ya access band kiya toh turant lagu ho
+  // Role/access/password-version ek hi (30 sec cached) lookup se — har page pe 3 alag queries nahi.
+  // Owner ne role badla / access band kiya / password badla toh max 30 sec mein lagu.
   let role = session.role || "OWNER";
   let accessUser: { email: string; isSaasAdmin: boolean } | undefined;
   if (session.restaurantId) {
-    const membership = await db.restaurantUser.findUnique({
-      where: {
-        userId_restaurantId: { userId: session.userId, restaurantId: session.restaurantId },
-      },
-      include: { user: { select: { isActive: true, email: true, isSaasAdmin: true } } },
-    });
+    const membership = await getMembership(session.userId, session.restaurantId);
+
+    // Password kahin aur badla gaya — is device ko dobara login karna hoga
+    if (membership && !sessionIsCurrent(session, membership.user)) {
+      redirect("/login");
+    }
 
     if (!membership || !membership.isActive || !membership.user.isActive) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
           <div className="bg-white rounded-2xl border p-8 max-w-sm text-center">
-            <p className="text-4xl mb-3">🔒</p>
+            <p className="text-4xl mb-3"><Lock className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
             <h1 className="text-xl font-bold mb-2">Access Disabled</h1>
             <p className="text-gray-500 text-sm mb-6">
               Your access has been disabled by the restaurant owner. Please contact them for help.
@@ -51,6 +48,12 @@ export default async function DashboardLayout({
     }
     role = membership.role;
     accessUser = membership.user;
+  } else {
+    // Abhi restaurant nahi bana (setup) — sirf password version check
+    const me = await db.user.findUnique({ where: { id: session.userId }, select: { sessionVersion: true } });
+    if (!me || !sessionIsCurrent(session, me)) {
+      redirect("/login");
+    }
   }
 
   // Subscription — bina active plan ke sirf Subscription page khulta hai
@@ -60,7 +63,7 @@ export default async function DashboardLayout({
       return (
         <div className="min-h-screen flex items-center justify-center bg-[#F6FAFF] p-4">
           <div className="bg-white rounded-2xl border border-[#D5E7FB] p-8 max-w-sm text-center">
-            <p className="text-4xl mb-3">⏳</p>
+            <p className="text-4xl mb-3"><Hourglass className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
             <h1 className="text-xl font-bold mb-2">Subscription Expired</h1>
             <p className="text-gray-500 text-sm mb-6">
               This restaurant&apos;s plan has expired. Please ask the owner to renew it to continue.

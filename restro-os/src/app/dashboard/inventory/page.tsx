@@ -7,6 +7,7 @@ import { RecipesTab } from "./recipes-tab";
 import { SuppliersTab } from "./suppliers-tab";
 import { ReportTab } from "./report-tab";
 import { PageSkeleton } from "../page-skeleton";
+import { BarChart3, CookingPot, Package, Truck } from "lucide-react";
 
 interface Settings {
   autoDeduct: boolean;
@@ -49,12 +50,12 @@ export default function InventoryPage() {
   if (loading) return <PageSkeleton />;
 
   const tabs = [
-    { key: "stock", label: "📦 Stock" },
+    { key: "stock", label: "Stock", icon: Package },
     ...(canManage
       ? [
-          { key: "recipes", label: "🍳 Recipes" },
-          { key: "suppliers", label: "🚚 Suppliers" },
-          { key: "report", label: "📊 Reports" },
+          { key: "recipes", label: "Recipes", icon: CookingPot },
+          { key: "suppliers", label: "Suppliers", icon: Truck },
+          { key: "report", label: "Reports", icon: BarChart3 },
         ]
       : []),
   ];
@@ -117,7 +118,7 @@ export default function InventoryPage() {
             onClick={() => setTab(t.key)}
             className={`whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium ${tab === t.key ? "bg-[#1E6FD9] text-white" : "bg-white border text-gray-600"}`}
           >
-            {t.label}
+            <t.icon className="w-4 h-4" aria-hidden="true" /> {t.label}
           </button>
         ))}
       </div>

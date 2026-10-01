@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { clearPageCache } from "@/lib/page-cache";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -40,6 +41,7 @@ export default function LoginPage() {
       }
 
       // AADANT28 admin (bina restaurant ke) seedha admin panel pe
+      clearPageCache();
       router.push(data.data.isAdmin && !data.data.hasRestaurant ? "/admin" : "/dashboard");
     } catch {
       setError("Something went wrong. Please try again.");

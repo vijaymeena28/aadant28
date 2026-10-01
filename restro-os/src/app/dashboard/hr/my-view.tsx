@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api, monthLabel, printSalarySlip, rupees, STATUS_INFO, timeText } from "./shared";
+import { CircleCheck, Hand, Printer } from "lucide-react";
 
 interface MyData {
   today: string;
@@ -44,10 +45,10 @@ export function MyView({ data, reload }: { data: MyData; reload: () => void }) {
         </p>
         <div className="flex gap-2 mt-4">
           <button onClick={() => act("checkin")} disabled={busy || !!t?.checkIn} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white font-bold rounded-xl">
-            ✅ Check in
+            <CircleCheck className="w-4 h-4" aria-hidden="true" /> Check in
           </button>
           <button onClick={() => act("checkout")} disabled={busy || !t?.checkIn || !!t?.checkOut} className="flex-1 py-3 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-gray-300 text-white font-bold rounded-xl">
-            👋 Check out
+            <Hand className="w-4 h-4" aria-hidden="true" /> Check out
           </button>
         </div>
       </div>
@@ -79,9 +80,9 @@ export function MyView({ data, reload }: { data: MyData; reload: () => void }) {
         ) : (
           <div className="divide-y">
             {data.payments.map((p) => (
-              <div key={p.id} className="py-2 flex items-center justify-between text-sm">
+              <div key={p.id} className="py-2 flex flex-wrap items-center justify-between text-sm gap-2">
                 <span>{monthLabel(p.month)} · <b>{rupees(p.net)}</b> ({p.method})</span>
-                <button onClick={() => printSalarySlip(p.id)} className="text-[#1E6FD9]">🖨️ Slip</button>
+                <button onClick={() => printSalarySlip(p.id)} className="text-[#1E6FD9]"><Printer className="w-4 h-4" aria-hidden="true" /> Slip</button>
               </div>
             ))}
           </div>

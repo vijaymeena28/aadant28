@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useOrderAlert } from "@/lib/use-order-alert";
 import { usePolling } from "@/lib/use-polling";
 import { disablePush, enablePush, getPushSubscription, pushSupported } from "@/lib/push-client";
+import { Bell, BellOff, Smartphone } from "lucide-react";
 
 // Orders/KOT page status badle toh ye event bhejte hain — ring turant band ho
 export const ORDERS_CHANGED_EVENT = "restroos:orders-changed";
@@ -111,9 +112,9 @@ export function OrderAlerts() {
       {pendingIds.length > 0 && !onOrdersPage && (
         <Link
           href="/dashboard/orders"
-          className="px-4 py-3 bg-red-600 text-white font-bold rounded-xl shadow-lg animate-pulse"
+          className="px-4 py-3 bg-red-600 text-white font-bold rounded-xl shadow-lg animate-pulse text-sm sm:text-base"
         >
-          🔔 {pendingIds.length} order{pendingIds.length > 1 ? "s" : ""} need attention — view →
+          <Bell className="w-4 h-4" aria-hidden="true" /> {pendingIds.length} order{pendingIds.length > 1 ? "s" : ""}<span className="hidden sm:inline"> need attention</span> — view →
         </Link>
       )}
       <div className="flex gap-2">
@@ -121,20 +122,25 @@ export function OrderAlerts() {
           <button
             onClick={togglePush}
             disabled={pushBusy}
-            className={`px-3 py-2 rounded-lg text-xs font-medium shadow border transition ${
+            aria-label={pushOn ? "Phone alert on" : "Phone alert off"}
+            title={pushOn ? "Phone alert ON" : "Phone alert OFF"}
+            className={`w-11 h-11 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-full sm:rounded-lg text-base sm:text-xs font-medium shadow border transition ${
               pushOn ? "bg-white text-green-700" : "bg-white text-gray-600"
             }`}
           >
-            {pushBusy ? "..." : pushOn ? "📲 Phone alert ON" : "📲 Phone alert OFF"}
+            {/* Phone pe sirf icon — content ke upar bada button na aaye */}
+            {pushBusy ? "..." : <><Smartphone className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">{pushOn ? " Phone alert ON" : " Phone alert OFF"}</span></>}
           </button>
         )}
         <button
           onClick={soundOn ? disableSound : enableSound}
-          className={`px-3 py-2 rounded-lg text-xs font-medium shadow transition ${
+          aria-label={soundOn ? "Sound on" : "Sound off — tap to enable"}
+          title={soundOn ? "Sound ON" : "Sound OFF — click to enable"}
+          className={`w-11 h-11 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-full sm:rounded-lg text-base sm:text-xs font-medium shadow transition ${
             soundOn ? "bg-green-600 text-white" : "bg-red-600 text-white animate-pulse"
           }`}
         >
-          {soundOn ? "🔔 Sound ON" : "🔕 Sound OFF — click to enable"}
+          {soundOn ? <><Bell className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline"> Sound ON</span></> : <><BellOff className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline"> Sound OFF — click to enable</span></>}
         </button>
       </div>
     </div>

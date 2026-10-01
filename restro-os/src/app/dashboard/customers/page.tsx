@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { PageSkeleton } from "../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
+import { Users } from "lucide-react";
 
 interface Customer {
   id: string;
@@ -11,11 +13,13 @@ interface Customer {
 }
 
 export default function CustomersPage() {
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [total, setTotal] = useState(0);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  type CustomersCache = { data: Customer[]; total: number; nextCursor: string | null };
+  const cached = peekCache<CustomersCache>("customers");
+  const [customers, setCustomers] = useState<Customer[]>(cached?.data ?? []);
+  const [total, setTotal] = useState(cached?.total ?? 0);
+  const [nextCursor, setNextCursor] = useState<string | null>(cached?.nextCursor ?? null);
   const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cached);
   const [loadingMore, setLoadingMore] = useState(false);
   // Purani search ka jawab baad mein aaye toh ignore
   const requestId = useRef(0);
@@ -31,6 +35,7 @@ export default function CustomersPage() {
     setCustomers((prev) => (cursor ? [...prev, ...data.data] : data.data));
     setTotal(data.total);
     setNextCursor(data.nextCursor);
+    if (!q && !cursor) putCache("customers", { data: data.data, total: data.total, nextCursor: data.nextCursor });
   };
 
   // Search — typing rukne ke 300ms baad (har key pe request nahi)
@@ -66,7 +71,7 @@ export default function CustomersPage() {
 
       {customers.length === 0 ? (
         <div className="bg-white rounded-xl border p-10 text-center">
-          <p className="text-3xl mb-3">👥</p>
+          <p className="text-3xl mb-3"><Users className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <p className="text-gray-500">{query ? "No customers match your search" : "No customers yet"}</p>
         </div>
       ) : (
@@ -75,19 +80,19 @@ export default function CustomersPage() {
             <table className="w-full">
               <thead className="bg-gray-50 border-b">
                 <tr>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Name</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Phone</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Orders</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500">Spend</th>
+                  <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-gray-500">Name</th>
+                  <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-gray-500">Phone</th>
+                  <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-gray-500">Orders</th>
+                  <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-gray-500">Spend</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {customers.map((c) => (
                   <tr key={c.id} className="hover:bg-gray-50">
-                    <td className="px-5 py-3 font-medium">{c.name || "Walk-in"}</td>
-                    <td className="px-5 py-3 text-sm text-gray-600">{c.phone || "-"}</td>
-                    <td className="px-5 py-3 text-sm">{c.totalOrders}</td>
-                    <td className="px-5 py-3 text-sm font-medium">₹{Number(c.totalSpend).toFixed(0)}</td>
+                    <td className="px-3 sm:px-5 py-3 font-medium">{c.name || "Walk-in"}</td>
+                    <td className="px-3 sm:px-5 py-3 text-sm text-gray-600">{c.phone || "-"}</td>
+                    <td className="px-3 sm:px-5 py-3 text-sm">{c.totalOrders}</td>
+                    <td className="px-3 sm:px-5 py-3 text-sm font-medium">₹{Number(c.totalSpend).toFixed(0)}</td>
                   </tr>
                 ))}
               </tbody>

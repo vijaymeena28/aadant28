@@ -29,7 +29,7 @@ export function SuppliersTab({ suppliers, canManage, reload }: { suppliers: Supp
       <div className="bg-white rounded-xl border divide-y mb-5">
         {suppliers.length === 0 && <p className="p-5 text-sm text-gray-500">No suppliers yet.</p>}
         {suppliers.map((s) => (
-          <div key={s.id} className="p-4 flex items-center justify-between gap-3">
+          <div key={s.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="font-medium text-gray-900">{s.name}</p>
               <p className="text-xs text-gray-500">

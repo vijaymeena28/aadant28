@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { PageSkeleton } from "../../page-skeleton";
 import { ORDERS_CHANGED_EVENT } from "../../order-alerts";
+import { X } from "lucide-react";
 
 interface Option {
   id: string;
@@ -256,7 +257,7 @@ export default function NewOrderPage() {
 
   const cartPanel = (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
         <h2 className="font-bold text-lg">Table {table.label}</h2>
         <button onClick={() => setTable(null)} className="text-sm text-[#1E6FD9] px-2 py-1">Change</button>
       </div>
@@ -266,7 +267,7 @@ export default function NewOrderPage() {
         <div className="flex-1 overflow-y-auto -mx-1 px-1 space-y-3">
           {cart.map((l) => (
             <div key={l.key} className="border-b pb-3">
-              <div className="flex justify-between gap-2">
+              <div className="flex flex-wrap justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-medium text-sm">
                     {l.item.name}
@@ -323,17 +324,17 @@ export default function NewOrderPage() {
           className="w-full border rounded-lg px-3 h-10 text-sm"
         />
         <div className="text-sm space-y-0.5 pt-1">
-          <div className="flex justify-between text-gray-500">
+          <div className="flex flex-wrap justify-between text-gray-500 gap-2">
             <span>Subtotal</span>
             <span>{money(subtotal)}</span>
           </div>
           {data.taxPercent > 0 && (
-            <div className="flex justify-between text-gray-500">
+            <div className="flex flex-wrap justify-between text-gray-500 gap-2">
               <span>{data.taxLabel} ({data.taxPercent}%)</span>
               <span>{money(tax)}</span>
             </div>
           )}
-          <div className="flex justify-between font-bold text-base">
+          <div className="flex flex-wrap justify-between font-bold text-base gap-2">
             <span>Total</span>
             <span>{money(subtotal + tax)}</span>
           </div>
@@ -431,7 +432,7 @@ export default function NewOrderPage() {
         <button
           onClick={() => setCartOpen(true)}
           disabled={cart.length === 0}
-          className="w-full h-12 rounded-xl bg-[#1E6FD9] text-white font-semibold flex items-center justify-between px-4 disabled:opacity-50"
+          className="w-full h-12 rounded-xl bg-[#1E6FD9] text-white font-semibold flex flex-wrap items-center justify-between px-4 disabled:opacity-50 gap-2"
         >
           <span>{itemCount} item{itemCount === 1 ? "" : "s"}</span>
           <span>View cart · {money(subtotal + tax)}</span>
@@ -487,12 +488,12 @@ function OptionsSheet({
         className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-start mb-4">
+        <div className="flex flex-wrap justify-between items-start mb-4 gap-2">
           <div className="flex items-center gap-2">
             <FoodDot type={item.foodType} />
             <h2 className="font-bold text-lg">{item.name}</h2>
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-gray-400 text-xl w-10 h-10 -mr-2 -mt-2">✕</button>
+          <button onClick={onClose} aria-label="Close" className="text-gray-400 text-xl w-10 h-10 -mr-2 -mt-2"><X className="w-4 h-4" aria-hidden="true" /> </button>
         </div>
 
         {item.variants.length > 0 && (
@@ -500,7 +501,7 @@ function OptionsSheet({
             <p className="text-sm font-semibold mb-2">Choose one</p>
             <div className="space-y-2">
               {item.variants.map((v) => (
-                <label key={v.id} className="flex items-center justify-between border rounded-lg px-3 h-11 cursor-pointer">
+                <label key={v.id} className="flex flex-wrap items-center justify-between border rounded-lg px-3 h-11 cursor-pointer gap-2">
                   <span className="flex items-center gap-2">
                     <input type="radio" name="variant" checked={variant?.id === v.id} onChange={() => setVariant(v)} />
                     {v.name}
@@ -519,7 +520,7 @@ function OptionsSheet({
               {item.addons.map((a) => {
                 const on = addons.some((x) => x.id === a.id);
                 return (
-                  <label key={a.id} className="flex items-center justify-between border rounded-lg px-3 h-11 cursor-pointer">
+                  <label key={a.id} className="flex flex-wrap items-center justify-between border rounded-lg px-3 h-11 cursor-pointer gap-2">
                     <span className="flex items-center gap-2">
                       <input
                         type="checkbox"

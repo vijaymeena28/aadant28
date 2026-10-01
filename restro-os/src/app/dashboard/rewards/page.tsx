@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
+import { Gift, Pause, Play, Trash2 } from "lucide-react";
 
 interface Program {
   enabled: boolean;
@@ -238,7 +239,7 @@ export default function RewardsPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
         {[
           { label: "Members", value: stats.members },
           { label: "Stamps given", value: stats.stampsGiven },
@@ -307,7 +308,7 @@ export default function RewardsPage() {
                     disabled={saving !== ""}
                     className="mt-3 mr-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm"
                   >
-                    🎁 Give &ldquo;{r.title}&rdquo;
+                    <Gift className="w-4 h-4" aria-hidden="true" /> Give &ldquo;{r.title}&rdquo;
                   </button>
                 ))}
               </>
@@ -332,7 +333,7 @@ export default function RewardsPage() {
       {/* Settings */}
       {canConfigure && (
         <section className="bg-white rounded-xl border p-5 mb-6">
-          <div className="flex items-start justify-between gap-4 mb-4">
+          <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
             <div>
               <h2 className="font-semibold text-gray-900">Stamp card</h2>
               <p className="text-sm text-gray-500">Guests get 1 stamp per visit when their bill is settled.</p>
@@ -436,10 +437,10 @@ export default function RewardsPage() {
                 {canConfigure && (
                   <div className="flex gap-3 text-xs">
                     <button onClick={() => toggleReward(r)} disabled={saving !== ""} className="text-gray-600 hover:text-gray-900">
-                      {r.isActive ? "⏸️ Pause" : "▶️ Activate"}
+                      {r.isActive ? <><Pause className="w-4 h-4" aria-hidden="true" /> Pause</> : <><Play className="w-4 h-4" aria-hidden="true" /> Activate</>}
                     </button>
                     <button onClick={() => deleteReward(r)} disabled={saving !== ""} className="text-red-500 hover:text-red-700">
-                      🗑️ Delete
+                      <Trash2 className="w-4 h-4" aria-hidden="true" /> Delete
                     </button>
                   </div>
                 )}
@@ -525,7 +526,26 @@ export default function RewardsPage() {
         {members.length === 0 ? (
           <p className="px-5 pb-6 text-sm text-gray-500">No stamps given yet.</p>
         ) : (
-          <table className="w-full min-w-[560px]">
+          <>
+          {/* Phone pe cards — table side-scroll nahi */}
+          <div className="md:hidden divide-y border-t">
+            {members.map((m, i) => (
+              <div key={i} className="px-4 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">{m.name || "—"}</p>
+                  <p className="text-xs text-gray-500">
+                    {m.phone}
+                    {m.lastStampAt ? ` · last ${new Date(m.lastStampAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}
+                  </p>
+                </div>
+                <div className="text-right text-xs text-gray-600 shrink-0">
+                  <p className="text-sm font-semibold text-gray-900">{m.stamps}/{size || "—"}</p>
+                  <p>{m.totalStamps} stamps · {m.rewardsUsed} used</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <table className="hidden md:table w-full min-w-[560px]">
             <thead className="bg-gray-50 border-y">
               <tr>
                 {["Guest", "Phone", "Current card", "Lifetime stamps", "Rewards used", "Last stamp"].map((h) => (
@@ -548,6 +568,7 @@ export default function RewardsPage() {
               ))}
             </tbody>
           </table>
+          </>
         )}
       </section>
     </div>

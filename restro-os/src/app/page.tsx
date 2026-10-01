@@ -1,21 +1,9 @@
 import Link from "next/link";
-import {
-  BellRing,
-  Check,
-  ChefHat,
-  ClipboardList,
-  IndianRupee,
-  Printer,
-  QrCode,
-  Receipt,
-  ShieldCheck,
-  Smartphone,
-  UserRound,
-  Users,
-} from "lucide-react";
+import { ChefHat, QrCode, Receipt, Smartphone } from "lucide-react";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { BusinessTabs } from "@/components/landing/BusinessTabs";
 import { PlansGrid } from "@/components/landing/PlansGrid";
+import { FeatureShowcase } from "@/components/landing/FeatureShowcase";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { publicFontVars } from "@/lib/fonts";
 import { getPublicPlans, type PlanCard } from "@/lib/plans";
@@ -31,70 +19,6 @@ const steps = [
   { icon: Smartphone, title: "Orders and pays", text: "By UPI, card or at the counter — whichever options you turn on." },
   { icon: ChefHat, title: "Kitchen gets the ticket", text: "The order rings at the counter and appears on the kitchen screen." },
   { icon: Receipt, title: "Settle the table", text: "One GST bill for the whole table, printed in a tap." },
-];
-
-// Ek line mein 2 features — har feature ka poora explanation
-const features = [
-  {
-    icon: QrCode,
-    title: "QR menu and ordering",
-    text: "Every table gets its own QR code. Guests scan it to see your full menu with veg/non-veg marks, sizes and add-ons, then order straight from their phone.",
-    points: ["Guests can order more rounds from the same table", "Mark items sold out in one tap", "Nothing to install for guests"],
-  },
-  {
-    icon: BellRing,
-    title: "Live orders you can't miss",
-    text: "New orders ring loudly on every page of your dashboard until someone accepts them, so no order sits unnoticed during a rush.",
-    points: ["Accept, prepare, ready and serve in clear steps", "Orders from every table on one screen", "Alerts on your phone, even when the browser is closed"],
-  },
-  {
-    icon: ChefHat,
-    title: "Kitchen tickets (KOT)",
-    text: "Each order lands on the kitchen screen as a ticket with the table number, quantities, add-ons and special requests in large, easy-to-read text.",
-    points: ["\"Less spicy\" and other notes stand out", "Chefs mark dishes as cooking and ready", "No handwritten slips to lose"],
-  },
-  {
-    icon: Printer,
-    title: "Billing with GST",
-    text: "When the table is done, create one bill for all their orders. Discounts, service charge and GST are calculated for you, with CGST/SGST shown separately.",
-    points: ["Print on an 80mm thermal printer", "Record cash, UPI or card", "See today's collection at a glance"],
-  },
-  {
-    icon: IndianRupee,
-    title: "Online payments",
-    text: "Let guests pay before the order reaches the kitchen. Take UPI straight to your own account, use your Razorpay account, or accept payments through AADANT28.",
-    points: ["UPI to your account with 0% fees", "Cards and netbanking through Razorpay", "Money settles directly to your bank"],
-  },
-  {
-    icon: Smartphone,
-    title: "Order tracking for guests",
-    text: "After ordering, guests see their order status update on their own phone — accepted, being prepared, ready — so they don't need to call a waiter to ask.",
-    points: ["Updates every few seconds", "Shows every order from their table", "Fewer \"where is my food?\" questions"],
-  },
-  {
-    icon: Users,
-    title: "Staff logins and roles",
-    text: "Give every team member their own login. Each role sees only what it needs: the kitchen sees tickets, cashiers see billing, managers run the floor.",
-    points: ["Owner, manager, cashier, kitchen and waiter roles", "Block or remove access instantly", "Reset staff passwords yourself"],
-  },
-  {
-    icon: ClipboardList,
-    title: "Menu management",
-    text: "Build your menu with categories, prices, sizes and add-ons. Change a price or hide a dish and every table's menu updates immediately.",
-    points: ["Variants like half/full or small/large", "Add-ons like extra cheese", "Bestseller tags to highlight favourites"],
-  },
-  {
-    icon: UserRound,
-    title: "Customer records",
-    text: "Guests leave their name and phone number when ordering, so you build a list of regulars with how often they visit and how much they spend.",
-    points: ["First and last visit dates", "Total orders and total spend", "Know your best customers"],
-  },
-  {
-    icon: ShieldCheck,
-    title: "Safe and reliable",
-    text: "Prices are always taken from your menu on our server, so a tampered cart can never change a bill. Payment keys are stored encrypted.",
-    points: ["Order numbers never repeat", "Spam protection on ordering", "Your data stays in your account"],
-  },
 ];
 
 const payments = [
@@ -210,38 +134,8 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
         </ol>
       </section>
 
-      {/* Features — ek line mein 2 */}
-      <section id="features" className="bg-[#E8F3FE] scroll-mt-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20">
-          <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl sm:text-4xl tracking-tight text-center">
-            Everything your restaurant gets
-          </h2>
-          <p className="mt-3 text-[#5B6B82] text-center max-w-2xl mx-auto">
-            One dashboard for the counter, the kitchen and the owner. Here is what each part does for you.
-          </p>
-          <div className="mt-10 grid md:grid-cols-2 gap-5">
-            {features.map((f) => (
-              <article key={f.title} className="bg-white rounded-2xl border border-[#D5E7FB] p-6 sm:p-7 flex gap-5">
-                <span className="shrink-0 w-12 h-12 rounded-xl bg-[#E8F3FE] text-[#1E6FD9] flex items-center justify-center">
-                  <f.icon size={24} strokeWidth={2} />
-                </span>
-                <div>
-                  <h3 className="font-[family-name:var(--font-display)] font-bold text-xl">{f.title}</h3>
-                  <p className="mt-2 text-[15px] text-[#5B6B82] leading-relaxed">{f.text}</p>
-                  <ul className="mt-4 space-y-1.5">
-                    {f.points.map((p) => (
-                      <li key={p} className="flex items-start gap-2 text-sm text-[#0B2545]">
-                        <Check size={16} className="text-[#1E6FD9] mt-0.5 shrink-0" strokeWidth={2.5} />
-                        {p}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
+      {/* Features — bento grid, har feature ka chhota preview */}
+      <FeatureShowcase />
 
       {/* Payments */}
       <section id="payments" className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20 scroll-mt-24">

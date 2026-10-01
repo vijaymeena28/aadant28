@@ -5,6 +5,7 @@ import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { makeQrCard, qrFileName } from "@/lib/qr-card";
 import { BUSINESS } from "@/lib/business";
+import { Download, Printer, StickyNote, Truck } from "lucide-react";
 
 interface Order {
   id: string;
@@ -209,15 +210,15 @@ export default function AdminQrOrders() {
                 </div>
               </div>
 
-              {o.trackingInfo && <p className="text-sm text-[#1558B0] mt-3">🚚 {o.trackingInfo}</p>}
-              {o.adminNote && <p className="text-sm text-gray-500 mt-1">📝 {o.adminNote}</p>}
+              {o.trackingInfo && <p className="text-sm text-[#1558B0] mt-3"><Truck className="w-4 h-4" aria-hidden="true" /> {o.trackingInfo}</p>}
+              {o.adminNote && <p className="text-sm text-gray-500 mt-1"><StickyNote className="w-4 h-4" aria-hidden="true" /> {o.adminNote}</p>}
 
               <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t">
                 <button onClick={() => printCards(o)} disabled={busy === o.id} className="px-3 py-2 rounded-lg text-sm font-medium bg-[#E8F3FE] text-[#1558B0]">
-                  🖨️ Print QR cards
+                  <Printer className="w-4 h-4" aria-hidden="true" /> Print QR cards
                 </button>
                 <button onClick={() => downloadCards(o)} disabled={busy === o.id} className="px-3 py-2 rounded-lg text-sm font-medium bg-[#E8F3FE] text-[#1558B0]">
-                  ⬇️ Download cards
+                  <Download className="w-4 h-4" aria-hidden="true" /> Download cards
                 </button>
                 {(ACTIONS[o.status] || []).map((a) => (
                   <button key={a.to} onClick={() => move(o, a.to)} disabled={busy === o.id} className={`px-3 py-2 rounded-lg text-sm font-semibold ${a.style}`}>
@@ -232,7 +233,7 @@ export default function AdminQrOrders() {
                   disabled={busy === o.id}
                   className="px-3 py-2 rounded-lg text-sm text-gray-600 bg-gray-100"
                 >
-                  📝 Note
+                  <StickyNote className="w-4 h-4" aria-hidden="true" /> Note
                 </button>
                 {["PAID", "IN_PROGRESS", "PENDING_PAYMENT"].includes(o.status) && (
                   <button

@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { promptDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
+import { Pause, Pencil, Play } from "lucide-react";
 
 interface Product { id: string; name: string; description: string | null; price: number; isActive: boolean }
 
@@ -60,9 +61,9 @@ export default function AdminQrProducts() {
               {p.description && <p className="text-xs text-gray-500">{p.description}</p>}
             </div>
             <div className="flex gap-3 text-sm">
-              <button onClick={() => editPrice(p)} disabled={saving} className="text-[#1E6FD9]">✏️ Price</button>
+              <button onClick={() => editPrice(p)} disabled={saving} className="text-[#1E6FD9]"><Pencil className="w-4 h-4" aria-hidden="true" /> Price</button>
               <button onClick={() => call("PATCH", { id: p.id, isActive: !p.isActive })} disabled={saving} className="text-gray-600">
-                {p.isActive ? "⏸️ Pause" : "▶️ Activate"}
+                {p.isActive ? <><Pause className="w-4 h-4" aria-hidden="true" /> Pause</> : <><Play className="w-4 h-4" aria-hidden="true" /> Activate</>}
               </button>
             </div>
           </div>

@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { usePolling } from "@/lib/use-polling";
-import { Facebook, Instagram, MessageCircle } from "lucide-react";
+import { CircleX, ClipboardList, CreditCard, Facebook, Frown, Hourglass, Instagram, MapPin, MessageCircle, PartyPopper, Search, Smartphone, Star, TriangleAlert, UtensilsCrossed, X } from "lucide-react";
+import { FoodMark } from "@/components/food-mark";
 
 interface Variant { id: string; name: string; price: number; }
 interface Addon { id: string; name: string; price: number; }
@@ -14,10 +15,10 @@ interface PlacedOrder { orderId: string; orderNumber: number; status: string; to
 type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void };
 const getRazorpay = () => (window as unknown as { Razorpay?: RazorpayCtor }).Razorpay;
 const PAY_LABEL: Record<string, string> = {
-  COUNTER: "💵 Pay at counter",
-  UPI_DIRECT: "📱 UPI (GPay, PhonePe, Paytm)",
-  RAZORPAY_OWN: "💳 Pay online (UPI, Card, Netbanking)",
-  RAZORPAY_PLATFORM: "💳 Pay online (UPI, Card, Netbanking)",
+  COUNTER: "Pay at counter",
+  UPI_DIRECT: "UPI (GPay, PhonePe, Paytm)",
+  RAZORPAY_OWN: "Pay online (UPI, Card, Netbanking)",
+  RAZORPAY_PLATFORM: "Pay online (UPI, Card, Netbanking)",
 };
 function loadRazorpay(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -33,18 +34,18 @@ function loadRazorpay(): Promise<boolean> {
 function statusInfo(o?: { status: string; paymentStatus?: string | null }) {
   if (o?.status === "AWAITING_PAYMENT") {
     return o.paymentStatus === "CLAIMED"
-      ? { label: "⏳ Confirming your payment", color: "text-amber-600" }
-      : { label: "💳 Awaiting payment", color: "text-amber-600" };
+      ? { label: "Confirming your payment", color: "text-amber-600" }
+      : { label: "Awaiting payment", color: "text-amber-600" };
   }
   return ORDER_STATUS[o?.status || "NEW"] || ORDER_STATUS.NEW;
 }
 const ORDER_STATUS: Record<string, { label: string; color: string }> = {
-  NEW: { label: "📨 Order sent", color: "text-blue-600" },
-  ACCEPTED: { label: "✅ Accepted", color: "text-indigo-600" },
-  PREPARING: { label: "🍳 Being prepared", color: "text-yellow-600" },
-  READY: { label: "🎉 Ready!", color: "text-green-600" },
-  COMPLETED: { label: "✔️ Served", color: "text-gray-500" },
-  CANCELLED: { label: "✕ Cancelled", color: "text-red-600" },
+  NEW: { label: "Order sent", color: "text-blue-600" },
+  ACCEPTED: { label: "Accepted", color: "text-indigo-600" },
+  PREPARING: { label: "Being prepared", color: "text-yellow-600" },
+  READY: { label: "Ready!", color: "text-green-600" },
+  COMPLETED: { label: "Served", color: "text-gray-500" },
+  CANCELLED: { label: "Cancelled", color: "text-red-600" },
 };
 const TRACK_TTL = 12 * 60 * 60 * 1000;
 interface LoyaltyInfo { cardName: string; stampIcon: string; expiryDays?: number | null; rewards: { title: string; stampsRequired: number }[] }
@@ -130,13 +131,13 @@ function StampCard({ info, card }: { info: LoyaltyInfo; card: LoyaltyCardState |
         ))}
       </div>
       {unlocked.length > 0 ? (
-        <p className="mt-3 text-sm font-semibold">🎉 Reward ready: {unlocked.map((r) => r.title).join(", ")} — ask the staff at billing!</p>
+        <p className="mt-3 text-sm font-semibold"><PartyPopper className="w-4 h-4" aria-hidden="true" /> Reward ready: {unlocked.map((r) => r.title).join(", ")} — ask the staff at billing!</p>
       ) : next ? (
         <p className="mt-3 text-sm text-white/90">{next.stampsRequired - stamps} more stamp{next.stampsRequired - stamps === 1 ? "" : "s"} for <b>{next.title}</b></p>
       ) : null}
       {card?.daysLeft != null && card.expiresOn && (
         <p className="mt-2 text-xs bg-white/15 rounded-lg px-2 py-1.5">
-          ⏳ {card.daysLeft} day{card.daysLeft === 1 ? "" : "s"} left — visit before{" "}
+          <Hourglass className="w-4 h-4" aria-hidden="true" /> {card.daysLeft} day{card.daysLeft === 1 ? "" : "s"} left — visit before{" "}
           {new Date(card.expiresOn).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} or your stamps reset
         </p>
       )}
@@ -399,7 +400,7 @@ export default function CustomerMenuPage() {
 
   if (loading) return (<div className="min-h-screen bg-white flex items-center justify-center"><div className="w-10 h-10 border-4 border-[#1E6FD9] border-t-transparent rounded-full animate-spin"></div></div>);
 
-  if (error || !data) return (<div className="min-h-screen bg-white flex items-center justify-center p-4 text-center"><div><p className="text-4xl mb-3">😕</p><h1 className="text-xl font-bold">Menu Not Available</h1><p className="text-gray-500">{error}</p></div></div>);
+  if (error || !data) return (<div className="min-h-screen bg-white flex items-center justify-center p-4 text-center"><div><p className="text-4xl mb-3"><Frown className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p><h1 className="text-xl font-bold">Menu Not Available</h1><p className="text-gray-500">{error}</p></div></div>);
 
   if (upiPay?.upi) return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
@@ -408,13 +409,13 @@ export default function CustomerMenuPage() {
         <h1 className="text-3xl font-bold text-gray-900 my-2">₹{upiPay.total.toFixed(2)}</h1>
         <div className="text-left text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4">
           <p>
-            ⏳ <b>Your order is not confirmed yet.</b> After you pay, the restaurant will check the payment. Your order
+            <Hourglass className="w-4 h-4" aria-hidden="true" /> <b>Your order is not confirmed yet.</b> After you pay, the restaurant will check the payment. Your order
             will be confirmed and sent to the kitchen as soon as they confirm it.
           </p>
           <p className="mt-1">Restaurant ke payment confirm karte hi order confirm hoga aur kitchen me jaayega.</p>
         </div>
         <a href={upiPay.upi.link} className="block w-full py-3 bg-green-500 hover:bg-green-600 text-white font-bold rounded-xl transition mb-4">
-          📱 Pay with UPI App
+          <Smartphone className="w-4 h-4" aria-hidden="true" /> Pay with UPI App
         </a>
         <p className="text-xs text-gray-500 mb-2">Or scan this QR with any UPI app</p>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -422,7 +423,7 @@ export default function CustomerMenuPage() {
         <p className="text-xs text-gray-500 mb-5 break-all">UPI ID: {upiPay.upi.upiId}{upiPay.upi.payeeName ? ` (${upiPay.upi.payeeName})` : ""}</p>
         <button onClick={() => claimUpiPaid(upiPay)} disabled={payBusy}
           className="w-full py-3 bg-gray-900 hover:bg-gray-800 disabled:bg-gray-400 text-white font-bold rounded-xl transition">
-          {payBusy ? "Please wait..." : "✅ I have paid"}
+          {payBusy ? "Please wait..." : "I have paid"}
         </button>
         <button onClick={() => cancelPendingOrder(upiPay)} disabled={payBusy} className="mt-4 text-sm text-red-500">Cancel order</button>
       </div>
@@ -432,7 +433,7 @@ export default function CustomerMenuPage() {
   if (payFailed) return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl border p-6 max-w-sm w-full text-center">
-        <div className="text-5xl mb-3">💳</div>
+        <div className="text-5xl mb-3"><CreditCard className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </div>
         <h1 className="text-xl font-bold text-gray-900 mb-1">Payment not completed</h1>
         <p className="text-sm text-gray-500 mb-5">Order #{payFailed.orderNumber} • ₹{payFailed.total.toFixed(2)} — your order will be sent to the kitchen after payment.</p>
         <button onClick={() => { const d = payFailed; setPayFailed(null); openRazorpay(d); }} disabled={payBusy}
@@ -456,7 +457,7 @@ export default function CustomerMenuPage() {
   if (orderPlaced) return (
     <div className={`min-h-screen bg-gradient-to-b ${upiWaiting ? "from-amber-50" : upiRejected ? "from-red-50" : "from-green-50"} to-white flex items-center justify-center p-4`}>
       <div className="text-center max-w-sm">
-        <div className="text-6xl mb-4">{upiWaiting ? "⏳" : upiRejected ? "❌" : "🎉"}</div>
+        <div className="mb-4 flex justify-center">{upiWaiting ? <Hourglass className="w-16 h-16 text-amber-500" strokeWidth={1.5} aria-hidden="true" /> : upiRejected ? <CircleX className="w-16 h-16 text-red-500" strokeWidth={1.5} aria-hidden="true" /> : <PartyPopper className="w-16 h-16 text-emerald-500" strokeWidth={1.5} aria-hidden="true" />}</div>
         <h1 className="text-2xl font-bold text-gray-900 mb-2">
           {upiWaiting
             ? "Waiting for payment confirmation"
@@ -512,20 +513,20 @@ export default function CustomerMenuPage() {
               </div>
             )}
             <h1 className="text-2xl font-bold text-gray-900">{data.restaurant.name}</h1>
-            <p className="text-sm text-gray-500">📍 Table {data.table.label}</p>
+            <p className="text-sm text-gray-500"><MapPin className="w-4 h-4" aria-hidden="true" /> Table {data.table.label}</p>
             {data.restaurant.description && <p className="text-sm text-gray-600 mt-2">{data.restaurant.description}</p>}
           </div>
 
           <button onClick={() => setView("menu")} className="w-full py-7 bg-[#1E6FD9] hover:bg-[#1558B0] active:scale-[0.99] text-white rounded-3xl shadow-lg shadow-[#1E6FD9]/30 transition">
             <span className="block text-2xl font-bold">
-              🍽️ {cartCount > 0 ? `Continue order (${cartCount} item${cartCount === 1 ? "" : "s"})` : "View Menu & Order"}
+              <UtensilsCrossed className="w-4 h-4" aria-hidden="true" /> {cartCount > 0 ? `Continue order (${cartCount} item${cartCount === 1 ? "" : "s"})` : "View Menu & Order"}
             </span>
             <span className="block text-sm text-white/85 mt-1">Browse dishes and order from your table</span>
           </button>
 
           {activeMyOrders.length > 0 && (
             <button onClick={() => { setView("menu"); setShowMyOrders(true); }} className="w-full flex items-center justify-between bg-white border rounded-xl px-4 py-3 text-sm shadow-sm">
-              <span>📋 My orders</span>
+              <span><ClipboardList className="w-4 h-4" aria-hidden="true" /> My orders</span>
               <span className="text-[#1E6FD9] font-semibold">{activeMyOrders.length} in progress →</span>
             </button>
           )}
@@ -566,7 +567,7 @@ export default function CustomerMenuPage() {
             <div>
               <button onClick={() => setView("home")} className="text-xs text-[#1E6FD9] font-medium mb-0.5">← Home</button>
               <h1 className="font-bold text-lg text-gray-900">{data.restaurant.name}</h1>
-              <p className="text-xs text-gray-500">📍 Table: {data.table.label}</p>
+              <p className="text-xs text-gray-500"><MapPin className="w-4 h-4" aria-hidden="true" /> Table: {data.table.label}</p>
             </div>
             {data.restaurant.logo ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -578,7 +579,7 @@ export default function CustomerMenuPage() {
             )}
           </div>
           <div className="mt-3 relative">
-            <span className="absolute left-3 top-2.5 text-gray-400">🔍</span>
+            <span className="absolute left-3 top-2.5 text-gray-400"><Search className="w-4 h-4" aria-hidden="true" /> </span>
             <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search menu..." className="w-full pl-9 pr-4 py-2 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
           </div>
         </div>
@@ -605,7 +606,7 @@ export default function CustomerMenuPage() {
       {myOrders.length > 0 && (
         <div className="max-w-lg mx-auto px-4 pt-3">
           <button onClick={() => setShowMyOrders(true)} className="w-full flex items-center justify-between bg-white border rounded-xl px-4 py-3 text-sm shadow-sm">
-            <span className="font-medium">📋 My Orders ({myOrders.length})</span>
+            <span className="font-medium"><ClipboardList className="w-4 h-4" aria-hidden="true" /> My Orders ({myOrders.length})</span>
             {activeMyOrders[0] ? (
               <span className={statusInfo(activeMyOrders[0]).color}>#{activeMyOrders[0].orderNumber} {statusInfo(activeMyOrders[0]).label}</span>
             ) : (
@@ -618,7 +619,7 @@ export default function CustomerMenuPage() {
       {showMyOrders && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
           <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto">
-            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">My Orders</h2><button onClick={() => setShowMyOrders(false)} className="text-gray-400 text-xl">✕</button></div>
+            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">My Orders</h2><button onClick={() => setShowMyOrders(false)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button></div>
             {myOrders.map((o) => (
               <div key={o.id} className="border rounded-xl p-3 mb-3">
                 <div className="flex justify-between mb-1">
@@ -649,15 +650,21 @@ export default function CustomerMenuPage() {
                   <div className="flex justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-sm">{item.foodType === "VEG" ? "🟢" : item.foodType === "NON_VEG" ? "🔴" : "🟡"}</span>
-                        {item.isBestseller && <span className="text-[10px] bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded font-medium">⭐ Bestseller</span>}
+                        <FoodMark type={item.foodType} />
+                        {item.isBestseller && <span className="text-[10px] bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded font-medium"><Star className="w-4 h-4" aria-hidden="true" /> Bestseller</span>}
                       </div>
                       <h3 className="font-semibold text-gray-900 text-sm">{item.name}</h3>
                       {item.description && <p className="text-xs text-gray-400 mt-0.5">{item.description}</p>}
                       <p className="text-sm font-bold text-gray-900 mt-1">₹{Number(item.basePrice)}{item.variants.length > 0 && <span className="text-xs font-normal text-gray-400 ml-1">onwards</span>}</p>
                     </div>
                     <div className="ml-3 flex flex-col items-center">
-                      <div className="w-20 h-20 bg-gray-100 rounded-lg flex items-center justify-center text-2xl">{item.foodType === "VEG" ? "🥗" : "🍗"}</div>
+                      {item.image ? (
+                        // Lazy — sirf scroll karke dikhne wali photos load hongi
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={item.image} alt="" width={80} height={80} loading="lazy" decoding="async" className="w-20 h-20 rounded-lg object-cover bg-gray-100" />
+                      ) : (
+                        <div className="w-20 h-20 bg-gray-100 rounded-lg flex items-center justify-center text-2xl"><UtensilsCrossed className="w-7 h-7 text-gray-300" strokeWidth={1.5} aria-hidden="true" /></div>
+                      )}
                       <span className="mt-1.5 px-4 py-1 bg-[#1E6FD9] text-white text-xs font-semibold rounded-lg">ADD</span>
                     </div>
                   </div>
@@ -680,12 +687,16 @@ export default function CustomerMenuPage() {
       {selectedItem && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
           <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto">
+            {selectedItem.image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={selectedItem.image} alt={selectedItem.name} width={600} height={600} decoding="async" className="w-full max-h-72 object-cover rounded-xl mb-4 bg-gray-100" />
+            )}
             <div className="flex justify-between mb-3">
               <div>
-                <div className="flex items-center gap-2"><span>{selectedItem.foodType === "VEG" ? "🟢" : "🔴"}</span><h2 className="text-xl font-bold">{selectedItem.name}</h2></div>
+                <div className="flex items-center gap-2"><FoodMark type={selectedItem.foodType} /><h2 className="text-xl font-bold">{selectedItem.name}</h2></div>
                 {selectedItem.description && <p className="text-sm text-gray-500 mt-1">{selectedItem.description}</p>}
               </div>
-              <button onClick={() => setSelectedItem(null)} className="text-gray-400 text-xl">✕</button>
+              <button onClick={() => setSelectedItem(null)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button>
             </div>
             {selectedItem.variants.length > 0 && (
               <div className="mb-4">
@@ -725,13 +736,13 @@ export default function CustomerMenuPage() {
       {showCart && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
           <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">Your Cart</h2><button onClick={() => setShowCart(false)} className="text-gray-400 text-xl">✕</button></div>
+            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">Your Cart</h2><button onClick={() => setShowCart(false)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button></div>
             {cart.length === 0 ? <p className="text-gray-500 text-center py-8">Cart is empty</p> : (
               <>
                 {cart.map(item => (
                   <div key={item.cartId} className="flex items-start justify-between py-3 border-b">
                     <div className="flex-1">
-                      <div className="flex items-center gap-2"><span>{item.foodType === "VEG" ? "🟢" : "🔴"}</span><span className="font-medium text-sm">{item.name}</span></div>
+                      <div className="flex items-center gap-2"><FoodMark type={item.foodType} /><span className="font-medium text-sm">{item.name}</span></div>
                       {item.variantName && <p className="text-xs text-gray-400 ml-5">{item.variantName}</p>}
                       {item.addons.map(a => <p key={a.addonId} className="text-xs text-gray-400 ml-5">+ {a.name}</p>)}
                       {item.specialInstruction && <p className="text-xs text-gray-400 ml-5 italic">&ldquo;{item.specialInstruction}&rdquo;</p>}
@@ -755,9 +766,9 @@ export default function CustomerMenuPage() {
       {showCheckout && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
           <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5">
-            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">Place Order</h2><button onClick={() => setShowCheckout(false)} className="text-gray-400 text-xl">✕</button></div>
+            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">Place Order</h2><button onClick={() => setShowCheckout(false)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button></div>
             <div className="bg-[#E8F3FE] border border-[#CFE3F9] rounded-lg p-3 mb-4">
-              <p className="text-sm text-[#1558B0] font-medium">📱 Enter your name and phone number to track your order</p>
+              <p className="text-sm text-[#1558B0] font-medium"><Smartphone className="w-4 h-4" aria-hidden="true" /> Enter your name and phone number to track your order</p>
             </div>
             <div className="mb-3">
               <label className="block text-sm font-medium text-gray-700 mb-1">Your Name <span className="text-red-500">*</span></label>
@@ -786,7 +797,7 @@ export default function CustomerMenuPage() {
                 {payMode === "UPI_DIRECT" ? (
                   <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
                     <p>
-                      ⚠️ <b>Important:</b> Your order will be confirmed only after the restaurant verifies your UPI payment.
+                      <TriangleAlert className="w-4 h-4" aria-hidden="true" /> <b>Important:</b> Your order will be confirmed only after the restaurant verifies your UPI payment.
                       Please pay the exact amount and tap &quot;I have paid&quot;.
                     </p>
                     <p className="mt-1">

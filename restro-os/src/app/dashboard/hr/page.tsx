@@ -7,6 +7,7 @@ import { StaffTab, type HrStaff } from "./staff-tab";
 import { ShiftsTab } from "./shifts-tab";
 import { SalaryTab } from "./salary-tab";
 import { MyView } from "./my-view";
+import { AlarmClock, Banknote, CalendarCheck, Users } from "lucide-react";
 
 export default function HrPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -36,10 +37,10 @@ export default function HrPage() {
 
   const staff: HrStaff[] = data.staff;
   const tabs = [
-    { key: "attendance", label: "🗓️ Attendance" },
-    { key: "staff", label: `👥 Staff (${staff.filter((s) => s.isActive).length})` },
-    { key: "shifts", label: "⏰ Shifts" },
-    { key: "salary", label: "💵 Salary" },
+    { key: "attendance", label: "Attendance", icon: CalendarCheck },
+    { key: "staff", label: `Staff (${staff.filter((s) => s.isActive).length})`, icon: Users },
+    { key: "shifts", label: "Shifts", icon: AlarmClock },
+    { key: "salary", label: "Salary", icon: Banknote },
   ];
 
   return (
@@ -54,7 +55,7 @@ export default function HrPage() {
             onClick={() => setTab(t.key)}
             className={`whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium ${tab === t.key ? "bg-[#1E6FD9] text-white" : "bg-white border text-gray-600"}`}
           >
-            {t.label}
+            <t.icon className="w-4 h-4" aria-hidden="true" /> {t.label}
           </button>
         ))}
       </div>

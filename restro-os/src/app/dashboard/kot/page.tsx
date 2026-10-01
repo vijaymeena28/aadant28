@@ -5,10 +5,12 @@ import { toast } from "sonner";
 import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
+import { Armchair, ChefHat, CircleCheck, CookingPot, PartyPopper, Printer, StickyNote, TriangleAlert } from "lucide-react";
 
 export default function KOTPage() {
-  const [orders, setOrders] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState<any[]>(() => peekCache<any[]>("kot") ?? []);
+  const [loading, setLoading] = useState(() => !peekCache("kot"));
   // Jis order ka button chal raha hai — double tap se do request na jaayein
   const [busyId, setBusyId] = useState<string | null>(null);
   // Last list ka version — server "unchanged" bole toh kuch update nahi
@@ -25,6 +27,7 @@ export default function KOTPage() {
           ["NEW", "ACCEPTED", "PREPARING"].includes(o.status)
         );
         setOrders(active);
+        putCache("kot", active);
       }
     } catch (err) {
       console.error(err);
@@ -69,16 +72,16 @@ export default function KOTPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between mb-6 gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">🍳 Kitchen Orders (KOT)</h1>
+          <h1 className="text-2xl font-bold text-gray-900"><CookingPot className="w-4 h-4" aria-hidden="true" /> Kitchen Orders (KOT)</h1>
           <p className="text-gray-500 text-sm">{orders.length} active orders • Auto-refreshes</p>
         </div>
       </div>
 
       {orders.length === 0 ? (
         <div className="bg-white rounded-xl border p-10 text-center">
-          <p className="text-4xl mb-3">👨‍🍳</p>
+          <p className="text-4xl mb-3"><ChefHat className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <p className="text-gray-500">No active orders for kitchen</p>
         </div>
       ) : (
@@ -89,11 +92,11 @@ export default function KOTPage() {
               order.status === "ACCEPTED" ? "bg-indigo-50 border-indigo-300" :
               "bg-yellow-50 border-yellow-300"
             }`}>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
                 <div>
                   <span className="font-bold text-xl">KOT #{order.kotNumber ?? order.orderNumber}</span>
                   <span className="ml-2 text-sm bg-white px-2 py-0.5 rounded font-medium">
-                    🪑 {order.tableLabel}
+                    <Armchair className="w-4 h-4" aria-hidden="true" /> {order.tableLabel}
                   </span>
                 </div>
                 <span className="text-xs text-gray-500">{timeAgo(order.createdAt)}</span>
@@ -111,7 +114,7 @@ export default function KOTPage() {
                       <p className="text-sm text-blue-600 ml-4">+ {item.addons.join(", ")}</p>
                     )}
                     {item.instruction && (
-                      <p className="text-sm text-red-500 font-medium ml-4">⚠️ {item.instruction}</p>
+                      <p className="text-sm text-red-500 font-medium ml-4"><TriangleAlert className="w-4 h-4" aria-hidden="true" /> {item.instruction}</p>
                     )}
                   </div>
                 ))}
@@ -119,7 +122,7 @@ export default function KOTPage() {
 
               {order.specialInstruction && (
                 <p className="text-sm text-red-600 font-medium mb-3">
-                  📝 {order.specialInstruction}
+                  <StickyNote className="w-4 h-4" aria-hidden="true" /> {order.specialInstruction}
                 </p>
               )}
 
@@ -132,24 +135,24 @@ export default function KOTPage() {
                   aria-label="Print KOT"
                   className="px-4 py-2.5 bg-white border border-gray-300 rounded-lg font-medium text-sm flex items-center"
                 >
-                  🖨️
+                  <Printer className="w-4 h-4" aria-hidden="true" />
                 </a>
                 {order.status === "NEW" && (
                   <button onClick={() => updateStatus(order.id, "ACCEPTED")}
                     className="flex-1 py-2.5 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-lg transition">
-                    ✅ Accept
+                    <CircleCheck className="w-4 h-4" aria-hidden="true" /> Accept
                   </button>
                 )}
                 {order.status === "ACCEPTED" && (
                   <button onClick={() => updateStatus(order.id, "PREPARING")}
                     className="flex-1 py-2.5 bg-yellow-500 hover:bg-yellow-600 text-white font-bold rounded-lg transition">
-                    🍳 Start Cooking
+                    <CookingPot className="w-4 h-4" aria-hidden="true" /> Start Cooking
                   </button>
                 )}
                 {order.status === "PREPARING" && (
                   <button onClick={() => updateStatus(order.id, "READY")}
                     className="flex-1 py-2.5 bg-green-500 hover:bg-green-600 text-white font-bold rounded-lg transition">
-                    🎉 Ready!
+                    <PartyPopper className="w-4 h-4" aria-hidden="true" /> Ready!
                   </button>
                 )}
               </div>

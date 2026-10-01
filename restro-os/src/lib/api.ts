@@ -24,7 +24,7 @@ type Membership = {
 const MEMBERSHIP_TTL_MS = 30_000;
 const membershipCache = new Map<string, { at: number; value: Membership | null }>();
 
-async function getMembership(userId: string, restaurantId: string) {
+export async function getMembership(userId: string, restaurantId: string) {
   const key = `${userId}:${restaurantId}`;
   const hit = membershipCache.get(key);
   if (hit && Date.now() - hit.at < MEMBERSHIP_TTL_MS) return hit.value;

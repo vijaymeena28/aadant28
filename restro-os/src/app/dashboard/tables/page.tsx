@@ -8,6 +8,8 @@ import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
 import { makeQrCard, qrFileName } from "@/lib/qr-card";
 import { BUSINESS } from "@/lib/business";
+import { peekCache, putCache } from "@/lib/page-cache";
+import { Armchair, Download, MapPin, Pause, Pencil, Play, Printer, RefreshCw, Smartphone, Trash2 } from "lucide-react";
 
 interface Table {
   id: string;
@@ -24,8 +26,8 @@ interface DiningArea {
 }
 
 export default function TablesPage() {
-  const [diningAreas, setDiningAreas] = useState<DiningArea[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [diningAreas, setDiningAreas] = useState<DiningArea[]>(() => peekCache<DiningArea[]>("tables") ?? []);
+  const [loading, setLoading] = useState(() => !peekCache("tables"));
   const [newAreaName, setNewAreaName] = useState("");
   const [newTableLabel, setNewTableLabel] = useState("");
   const [selectedAreaId, setSelectedAreaId] = useState("");
@@ -46,6 +48,7 @@ export default function TablesPage() {
       const data = await res.json();
       if (data.success) {
         setDiningAreas(data.data.diningAreas);
+        putCache("tables", data.data.diningAreas);
         if (data.data.diningAreas.length > 0 && !selectedAreaId) {
           setSelectedAreaId(data.data.diningAreas[0].id);
         }
@@ -239,7 +242,7 @@ export default function TablesPage() {
       {/* Add Dining Area */}
       <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
         <h2 className="font-semibold text-gray-900 mb-3">Add Dining Area</h2>
-        <div className="flex gap-3">
+        <div className="flex flex-col sm:flex-row gap-3">
           <input
             type="text"
             value={newAreaName}
@@ -261,7 +264,7 @@ export default function TablesPage() {
       {diningAreas.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
           <h2 className="font-semibold text-gray-900 mb-3">Add Table</h2>
-          <div className="flex gap-3">
+          <div className="flex flex-col sm:flex-row gap-3">
             <select
               value={selectedAreaId}
               onChange={(e) => setSelectedAreaId(e.target.value)}
@@ -294,22 +297,22 @@ export default function TablesPage() {
       {/* Dining Areas + Tables List */}
       {diningAreas.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
-          <p className="text-3xl mb-3">🪑</p>
+          <p className="text-3xl mb-3"><Armchair className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <p className="text-gray-500">No dining areas yet. Add one above to get started!</p>
         </div>
       ) : (
         diningAreas.map((area) => (
           <div key={area.id} className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
               <h3 className="font-semibold text-gray-900">
-                📍 {area.name}
+                <MapPin className="w-4 h-4" aria-hidden="true" /> {area.name}
                 <span className="text-sm font-normal text-gray-500 ml-2">
                   ({area.tables.length} tables)
                 </span>
               </h3>
               <div className="flex gap-1 text-sm">
-                <button onClick={() => handleRenameArea(area)} className="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-100">✏️ Rename</button>
-                <button onClick={() => handleDeleteArea(area)} className="px-3 py-2 rounded-lg text-red-600 hover:bg-red-50">🗑️ Delete</button>
+                <button onClick={() => handleRenameArea(area)} className="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-100"><Pencil className="w-4 h-4" aria-hidden="true" /> Rename</button>
+                <button onClick={() => handleDeleteArea(area)} className="px-3 py-2 rounded-lg text-red-600 hover:bg-red-50"><Trash2 className="w-4 h-4" aria-hidden="true" /> Delete</button>
               </div>
             </div>
 
@@ -361,14 +364,14 @@ export default function TablesPage() {
                     <div className="flex justify-center text-sm">
                       {table.live && (
                         <button onClick={() => handleShowQR(table.id, table.label)} aria-label="View QR" title="View QR" className="w-10 h-10 rounded-lg hover:bg-white">
-                          📱
+                          <Smartphone className="w-4 h-4" aria-hidden="true" />
                         </button>
                       )}
                       <button onClick={() => handleToggleQR(table)} aria-label={table.qrActive ? "Disable QR" : "Enable QR"} title={table.qrActive ? "Disable QR" : "Enable QR"} className="w-10 h-10 rounded-lg hover:bg-white">
-                        {table.qrActive ? "⏸️" : "▶️"}
+                        {table.qrActive ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
                       </button>
-                      <button onClick={() => handleRenameTable(table)} aria-label="Rename table" title="Rename" className="w-10 h-10 rounded-lg hover:bg-white">✏️</button>
-                      <button onClick={() => handleDeleteTable(table)} aria-label="Delete table" title="Delete" className="w-10 h-10 rounded-lg hover:bg-white">🗑️</button>
+                      <button onClick={() => handleRenameTable(table)} aria-label="Rename table" title="Rename" className="w-10 h-10 rounded-lg hover:bg-white"><Pencil className="w-4 h-4" aria-hidden="true" /> </button>
+                      <button onClick={() => handleDeleteTable(table)} aria-label="Delete table" title="Delete" className="w-10 h-10 rounded-lg hover:bg-white"><Trash2 className="w-4 h-4" aria-hidden="true" /> </button>
                     </div>
                   </div>
                 ))}
@@ -380,8 +383,8 @@ export default function TablesPage() {
 
       {/* QR Modal */}
       {qrModal.show && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full text-center">
+        <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-w-sm w-full max-h-[90vh] overflow-y-auto text-center">
             <h3 className="text-lg font-bold text-gray-900 mb-1">
               QR Code — {qrModal.label}
             </h3>
@@ -398,19 +401,19 @@ export default function TablesPage() {
                 onClick={handleDownloadQR}
                 className="flex-1 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
               >
-                ⬇️ Download
+                <Download className="w-4 h-4" aria-hidden="true" /> Download
               </button>
               <button
                 onClick={handlePrintQR}
                 className="flex-1 py-2.5 bg-[#E8F3FE] hover:bg-[#DCEBFC] text-[#1558B0] font-medium rounded-lg text-sm transition"
               >
-                🖨️ Print
+                <Printer className="w-4 h-4" aria-hidden="true" /> Print
               </button>
               <button
                 onClick={handleRegenerateQR}
                 className="flex-1 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 font-medium rounded-lg text-sm transition"
               >
-                🔄 New QR
+                <RefreshCw className="w-4 h-4" aria-hidden="true" /> New QR
               </button>
               <button
                 onClick={() => setQrModal({ show: false, tableId: "", label: "", qrImage: "", qrUrl: "" })}

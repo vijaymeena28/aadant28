@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, input, qtyText, rupees, type StockItem } from "./shared";
+import { X } from "lucide-react";
 
 interface RecipeRow {
   menuItemId: string;
@@ -118,7 +119,7 @@ export function RecipesTab({ items, canManage }: { items: StockItem[]; canManage
                       className={`${input} w-28`}
                     />
                     <span className="text-xs text-gray-500 w-10">{unitOf(d.stockItemId)}</span>
-                    <button onClick={() => setDraft(draft.filter((_, j) => j !== i))} className="text-red-500 text-sm">✕</button>
+                    <button onClick={() => setDraft(draft.filter((_, j) => j !== i))} className="text-red-500 text-sm"><X className="w-4 h-4" aria-hidden="true" /> </button>
                   </div>
                 ))}
                 <p className="text-xs text-gray-500">Use the stock item&apos;s unit — e.g. 200 g of paneer stocked in kg = 0.2</p>

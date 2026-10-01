@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { useCallback, useEffect, useState } from "react";
 import { PageSkeleton } from "../page-skeleton";
+import { Banknote, CreditCard, Landmark, Smartphone } from "lucide-react";
 
 interface Settings {
   counterEnabled: boolean;
@@ -23,13 +24,13 @@ interface Settings {
 }
 
 const STATUS_LABEL: Record<string, { label: string; color: string }> = {
-  activated: { label: "✅ Active", color: "bg-green-100 text-green-700" },
-  under_review: { label: "⏳ Under review by Razorpay", color: "bg-yellow-100 text-yellow-700" },
-  needs_clarification: { label: "⚠️ Needs clarification", color: "bg-red-100 text-red-700" },
-  requested: { label: "⏳ Requested", color: "bg-yellow-100 text-yellow-700" },
+  activated: { label: "Active", color: "bg-green-100 text-green-700" },
+  under_review: { label: "Under review by Razorpay", color: "bg-yellow-100 text-yellow-700" },
+  needs_clarification: { label: "Needs clarification", color: "bg-red-100 text-red-700" },
+  requested: { label: "Requested", color: "bg-yellow-100 text-yellow-700" },
   created: { label: "Setup incomplete", color: "bg-gray-100 text-gray-700" },
   stakeholder_added: { label: "Setup incomplete", color: "bg-gray-100 text-gray-700" },
-  suspended: { label: "⛔ Suspended", color: "bg-red-100 text-red-700" },
+  suspended: { label: "Suspended", color: "bg-red-100 text-red-700" },
 };
 
 const input =
@@ -199,9 +200,9 @@ export default function PaymentsPage() {
 
       {/* Pay at counter */}
       <section className="bg-white rounded-xl border p-5 mb-4">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="font-semibold text-gray-900">💵 Pay at Counter</h2>
+            <h2 className="font-semibold text-gray-900"><Banknote className="w-4 h-4" aria-hidden="true" /> Pay at Counter</h2>
             <p className="text-sm text-gray-500">Customer orders now and pays cash/card at the end. Order goes to the kitchen immediately.</p>
           </div>
           <Toggle on={s.counterEnabled} disabled={saving !== ""} onChange={(v) => save("counter", { counterEnabled: v })} />
@@ -210,9 +211,9 @@ export default function PaymentsPage() {
 
       {/* Option 1: UPI */}
       <section className="bg-white rounded-xl border p-5 mb-4">
-        <div className="flex items-start justify-between gap-4 mb-4">
+        <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
           <div>
-            <h2 className="font-semibold text-gray-900">📱 UPI (Direct to your account)</h2>
+            <h2 className="font-semibold text-gray-900"><Smartphone className="w-4 h-4" aria-hidden="true" /> UPI (Direct to your account)</h2>
             <p className="text-sm text-gray-500">
               Customer pays to your UPI ID from GPay/PhonePe/Paytm — <b>0% fees</b>. You check your UPI app and tap
               &ldquo;Payment Received&rdquo; on Live Orders to send the order to the kitchen.
@@ -235,9 +236,9 @@ export default function PaymentsPage() {
 
       {/* Option 2: Own Razorpay */}
       <section className="bg-white rounded-xl border p-5 mb-4">
-        <div className="flex items-start justify-between gap-4 mb-4">
+        <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
           <div>
-            <h2 className="font-semibold text-gray-900">💳 Your Razorpay Account</h2>
+            <h2 className="font-semibold text-gray-900"><CreditCard className="w-4 h-4" aria-hidden="true" /> Your Razorpay Account</h2>
             <p className="text-sm text-gray-500">
               Customers pay by UPI, card, netbanking or wallet. Payments are verified automatically and settled to your
               bank by Razorpay.
@@ -291,9 +292,9 @@ export default function PaymentsPage() {
 
       {/* Option 3: AADANT28 Payments (Route) */}
       <section className="bg-white rounded-xl border p-5 mb-4">
-        <div className="flex items-start justify-between gap-4 mb-3">
+        <div className="flex flex-wrap items-start justify-between gap-4 mb-3">
           <div>
-            <h2 className="font-semibold text-gray-900">🏦 AADANT28 Payments</h2>
+            <h2 className="font-semibold text-gray-900"><Landmark className="w-4 h-4" aria-hidden="true" /> AADANT28 Payments</h2>
             <p className="text-sm text-gray-500">
               No Razorpay account? Accept online payments through AADANT28. Razorpay sends the money
               <b> directly to your bank account</b> — AADANT28 never holds it. Platform fee: <b>{s.platformFeePercent}%</b> per payment.

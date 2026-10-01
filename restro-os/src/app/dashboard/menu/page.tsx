@@ -3,7 +3,12 @@
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { upload } from "@vercel/blob/client";
+import { MAX_SOURCE_BYTES, isAllowedImage, resizeToBlob } from "@/lib/image-resize";
 import { PageSkeleton } from "../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
+import { Camera, ClipboardList, Pencil, Star, Trash2, X } from "lucide-react";
+import { FoodMark } from "@/components/food-mark";
 
 interface Variant {
   id: string;
@@ -22,6 +27,7 @@ interface MenuItem {
   name: string;
   description: string | null;
   basePrice: number;
+  image: string | null;
   foodType: string;
   isBestseller: boolean;
   isAvailable: boolean;
@@ -36,19 +42,58 @@ interface Category {
 }
 
 export default function MenuPage() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Pichhli baar ka menu turant dikhao — naya peeche se aata hai
+  const [categories, setCategories] = useState<Category[]>(() => peekCache<Category[]>("menu") ?? []);
+  const [loading, setLoading] = useState(() => !peekCache("menu"));
   const [newCatName, setNewCatName] = useState("");
   const [showAddItem, setShowAddItem] = useState<string | null>(null);
   // Edit mode — kaunsa item edit ho raha hai (null = naya item)
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savingItem, setSavingItem] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  // Photo upload folder ke liye — menu/<restaurantId>/
+  const [restaurantId, setRestaurantId] = useState("");
+
+
+  // Dish photo — browser mein 600x600 (~50 KB) karke seedha Vercel Blob pe; DB mein sirf link
+  const onPhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!isAllowedImage(file)) {
+      toast.error("Please choose a JPG, PNG or WebP photo");
+      return;
+    }
+    if (file.size > MAX_SOURCE_BYTES) {
+      toast.error("Photo is too large — please choose one under 5 MB");
+      return;
+    }
+    if (!restaurantId) {
+      toast.error("Please refresh the page and try again");
+      return;
+    }
+    setUploading(true);
+    try {
+      const small = await resizeToBlob(file, 600);
+      const blob = await upload(`menu/${restaurantId}/dish.jpg`, small, {
+        access: "public",
+        handleUploadUrl: "/api/menu/upload",
+        contentType: "image/jpeg",
+      });
+      setItemForm((f) => ({ ...f, image: blob.url }));
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? `Photo upload failed: ${err.message}` : "Photo upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
   const [itemForm, setItemForm] = useState({
     name: "",
     description: "",
     basePrice: "",
     foodType: "VEG",
     isBestseller: false,
+    image: "",
     variants: [] as { id?: string; name: string; price: string }[],
     addons: [] as { id?: string; name: string; price: string }[],
   });
@@ -59,6 +104,7 @@ export default function MenuPage() {
     basePrice: "",
     foodType: "VEG",
     isBestseller: false,
+    image: "",
     variants: [] as { id?: string; name: string; price: string }[],
     addons: [] as { id?: string; name: string; price: string }[],
   });
@@ -90,6 +136,7 @@ export default function MenuPage() {
       basePrice: String(Number(item.basePrice)),
       foodType: item.foodType,
       isBestseller: item.isBestseller,
+      image: item.image || "",
       variants: item.variants.map((v) => ({ id: v.id, name: v.name, price: String(Number(v.price)) })),
       addons: item.addons.map((a) => ({ id: a.id, name: a.name, price: String(Number(a.price)) })),
     });
@@ -99,7 +146,11 @@ export default function MenuPage() {
     try {
       const res = await fetch("/api/menu/categories");
       const data = await res.json();
-      if (data.success) setCategories(data.data);
+      if (data.success) {
+        setCategories(data.data);
+        putCache("menu", data.data);
+        if (data.restaurantId) setRestaurantId(data.restaurantId);
+      }
     } catch (err) {
       console.error("Fetch error:", err);
     } finally {
@@ -149,6 +200,7 @@ export default function MenuPage() {
     if (savingItem) return;
     const payload = {
       ...itemForm,
+      image: itemForm.image || null,
       variants: itemForm.variants.filter((v) => v.name.trim() && v.price !== ""),
       addons: itemForm.addons.filter((a) => a.name.trim() && a.price !== ""),
     };
@@ -225,7 +277,7 @@ export default function MenuPage() {
       {/* Add Category */}
       <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
         <h2 className="font-semibold text-gray-900 mb-3">Add Category</h2>
-        <div className="flex gap-3">
+        <div className="flex flex-col sm:flex-row gap-3">
           <input
             type="text"
             value={newCatName}
@@ -246,13 +298,13 @@ export default function MenuPage() {
       {/* Categories + Items */}
       {categories.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
-          <p className="text-3xl mb-3">📋</p>
+          <p className="text-3xl mb-3"><ClipboardList className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <p className="text-gray-500">No categories yet. Add one above to start building your menu!</p>
         </div>
       ) : (
         categories.map((cat) => (
           <div key={cat.id} className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between mb-4 gap-2">
               <h3 className="font-semibold text-gray-900 text-lg">
                 {cat.name}
                 <span className="text-sm font-normal text-gray-500 ml-2">
@@ -260,8 +312,8 @@ export default function MenuPage() {
                 </span>
               </h3>
               <div className="flex items-center gap-3">
-              <button onClick={() => handleRenameCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800">✏️ Rename</button>
-              <button onClick={() => handleDeleteCategory(cat)} className="text-xs text-red-500 hover:text-red-700">🗑️ Delete</button>
+              <button onClick={() => handleRenameCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800"><Pencil className="w-4 h-4" aria-hidden="true" /> Rename</button>
+              <button onClick={() => handleDeleteCategory(cat)} className="text-xs text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" aria-hidden="true" /> Delete</button>
               <button
                 onClick={() => {
                   setShowAddItem(showAddItem === cat.id && !editingId ? null : cat.id);
@@ -281,6 +333,29 @@ export default function MenuPage() {
                 <p className="text-sm font-semibold text-[#1558B0] mb-3">
                   {editingId ? `Editing: ${itemForm.name || "item"}` : "New item"}
                 </p>
+
+                {/* Photo */}
+                <div className="flex items-center gap-3 mb-3">
+                  {itemForm.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={itemForm.image} alt="" className="w-20 h-20 rounded-lg object-cover border" />
+                  ) : (
+                    <div className="w-20 h-20 rounded-lg border border-dashed border-gray-300 bg-white flex items-center justify-center text-2xl text-gray-300">
+                      <Camera className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <label className={`px-3 py-2 rounded-lg text-sm font-medium bg-white border hover:bg-gray-50 cursor-pointer ${uploading ? "opacity-60 pointer-events-none" : ""}`}>
+                      {uploading ? "Uploading…" : itemForm.image ? "Change photo" : <><Camera className="w-4 h-4" aria-hidden="true" /> Add photo</>}
+                      <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onPhotoFile} className="hidden" />
+                    </label>
+                    {itemForm.image && !uploading && (
+                      <button onClick={() => setItemForm({ ...itemForm, image: "" })} className="px-3 py-2 rounded-lg text-sm font-medium bg-red-50 text-red-600">
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                   <input
                     type="text"
@@ -312,9 +387,9 @@ export default function MenuPage() {
                     onChange={(e) => setItemForm({ ...itemForm, foodType: e.target.value })}
                     className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
                   >
-                    <option value="VEG">🟢 Veg</option>
-                    <option value="NON_VEG">🔴 Non-Veg</option>
-                    <option value="EGG">🟡 Egg</option>
+                    <option value="VEG">Veg</option>
+                    <option value="NON_VEG">Non-Veg</option>
+                    <option value="EGG">Egg</option>
                   </select>
 
                   <label className="flex items-center gap-2 text-sm">
@@ -324,13 +399,13 @@ export default function MenuPage() {
                       onChange={(e) => setItemForm({ ...itemForm, isBestseller: e.target.checked })}
                       className="rounded"
                     />
-                    ⭐ Bestseller
+                    <Star className="w-4 h-4" aria-hidden="true" /> Bestseller
                   </label>
                 </div>
 
                 {/* Variants */}
                 <div className="mb-3">
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex flex-wrap items-center justify-between mb-2 gap-2">
                     <span className="text-sm font-medium text-gray-700">Variants (optional)</span>
                     <button onClick={addVariantRow} className="text-xs text-[#1E6FD9] hover:text-[#1558B0]">
                       + Add Variant
@@ -364,7 +439,7 @@ export default function MenuPage() {
                         onClick={() => setItemForm({ ...itemForm, variants: itemForm.variants.filter((_, j) => j !== i) })}
                         className="w-10 text-gray-400 hover:text-red-600"
                       >
-                        ✕
+                        <X className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   ))}
@@ -372,7 +447,7 @@ export default function MenuPage() {
 
                 {/* Addons */}
                 <div className="mb-3">
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex flex-wrap items-center justify-between mb-2 gap-2">
                     <span className="text-sm font-medium text-gray-700">Add-ons (optional)</span>
                     <button onClick={addAddonRow} className="text-xs text-[#1E6FD9] hover:text-[#1558B0]">
                       + Add Add-on
@@ -406,7 +481,7 @@ export default function MenuPage() {
                         onClick={() => setItemForm({ ...itemForm, addons: itemForm.addons.filter((_, j) => j !== i) })}
                         className="w-10 text-gray-400 hover:text-red-600"
                       >
-                        ✕
+                        <X className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   ))}
@@ -415,7 +490,7 @@ export default function MenuPage() {
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleSaveItem(cat.id)}
-                    disabled={savingItem}
+                    disabled={savingItem || uploading}
                     className="px-5 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:opacity-60 text-white font-medium rounded-lg text-sm transition"
                   >
                     {savingItem ? "Saving…" : editingId ? "Save Changes" : "Save Item"}
@@ -445,16 +520,20 @@ export default function MenuPage() {
                       item.isAvailable ? "border-gray-200" : "border-red-200 bg-red-50/30"
                     }`}
                   >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      {item.image && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={item.image} alt="" loading="lazy" className="w-16 h-16 rounded-lg object-cover border shrink-0" />
+                      )}
+                      <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
                           <span>
-                            {item.foodType === "VEG" ? "🟢" : item.foodType === "NON_VEG" ? "🔴" : "🟡"}
+                            <FoodMark type={item.foodType} />
                           </span>
                           <span className="font-semibold text-gray-900">{item.name}</span>
                           {item.isBestseller && (
                             <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">
-                              ⭐ Bestseller
+                              <Star className="w-4 h-4" aria-hidden="true" /> Bestseller
                             </span>
                           )}
                           {!item.isAvailable && (
@@ -469,7 +548,7 @@ export default function MenuPage() {
                         <p className="text-sm font-medium text-gray-900">₹{Number(item.basePrice)}</p>
 
                         {item.variants.length > 0 && (
-                          <div className="flex gap-2 mt-1">
+                          <div className="flex flex-wrap gap-2 mt-1">
                             {item.variants.map((v) => (
                               <span key={v.id} className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">
                                 {v.name}: ₹{Number(v.price)}
@@ -478,7 +557,7 @@ export default function MenuPage() {
                           </div>
                         )}
                         {item.addons.length > 0 && (
-                          <div className="flex gap-2 mt-1">
+                          <div className="flex flex-wrap gap-2 mt-1">
                             {item.addons.map((a) => (
                               <span key={a.id} className="text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded">
                                 +{a.name}: ₹{Number(a.price)}
@@ -488,12 +567,13 @@ export default function MenuPage() {
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-end gap-2 ml-4">
+                      {/* Phone pe buttons naam ke neeche poori line mein */}
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end sm:ml-4">
                         <button
                           onClick={() => startEdit(cat.id, item)}
                           className="text-sm px-3 py-2 rounded bg-[#E8F3FE] text-[#1558B0] hover:bg-[#DCEBFC] font-medium"
                         >
-                          ✏️ Edit
+                          <Pencil className="w-4 h-4" aria-hidden="true" /> Edit
                         </button>
                         <button
                           onClick={() => toggleBestseller(item.id, item.isBestseller)}
@@ -504,7 +584,7 @@ export default function MenuPage() {
                           }`}
                           title="Toggle Bestseller"
                         >
-                          ⭐
+                          <Star className="w-4 h-4" aria-hidden="true" />
                         </button>
                         <button
                           onClick={() => toggleAvailability(item.id, item.isAvailable)}
@@ -521,7 +601,7 @@ export default function MenuPage() {
                           aria-label={`Delete ${item.name}`}
                           className="text-sm px-3 py-2 bg-red-50 text-red-500 hover:bg-red-100 rounded"
                         >
-                          🗑️
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     </div>

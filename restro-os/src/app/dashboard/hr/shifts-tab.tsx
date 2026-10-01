@@ -4,6 +4,7 @@ import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { api, input } from "./shared";
 import type { HrStaff } from "./staff-tab";
+import { X } from "lucide-react";
 
 interface Shift { id: string; name: string; startTime: string; endTime: string }
 
@@ -68,7 +69,7 @@ export function ShiftsTab({ staff, shifts, today, reload }: { staff: HrStaff[]; 
           {shifts.map((s) => (
             <span key={s.id} className="inline-flex items-center gap-2 bg-[#E8F3FE] text-[#1558B0] rounded-lg px-3 py-1.5 text-sm">
               <b>{s.name}</b> {s.startTime}–{s.endTime}
-              <button onClick={() => removeShift(s)} className="text-red-500">✕</button>
+              <button onClick={() => removeShift(s)} className="text-red-500"><X className="w-4 h-4" aria-hidden="true" /> </button>
             </span>
           ))}
         </div>
@@ -82,7 +83,7 @@ export function ShiftsTab({ staff, shifts, today, reload }: { staff: HrStaff[]; 
 
       {shifts.length > 0 && (
         <>
-          <div className="flex items-center gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2 mb-3">
             <button onClick={() => setFrom(addDays(from, -7))} className="px-3 py-1.5 bg-white border rounded-lg text-sm">← Prev week</button>
             <button onClick={() => setFrom(today)} className="px-3 py-1.5 bg-white border rounded-lg text-sm">This week</button>
             <button onClick={() => setFrom(addDays(from, 7))} className="px-3 py-1.5 bg-white border rounded-lg text-sm">Next week →</button>
@@ -91,7 +92,7 @@ export function ShiftsTab({ staff, shifts, today, reload }: { staff: HrStaff[]; 
             <table className="w-full min-w-[820px] text-sm">
               <thead className="bg-gray-50 border-b">
                 <tr>
-                  <th className="text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Staff</th>
+                  <th className="sticky left-0 z-10 bg-gray-50 text-left px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Staff</th>
                   {dates.map((d) => (
                     <th key={d} className={`px-2 py-2 text-xs font-semibold uppercase ${d === today ? "text-[#1E6FD9]" : "text-gray-500"}`}>
                       {new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", timeZone: "UTC" })}
@@ -102,7 +103,7 @@ export function ShiftsTab({ staff, shifts, today, reload }: { staff: HrStaff[]; 
               <tbody className="divide-y">
                 {active.map((s) => (
                   <tr key={s.id}>
-                    <td className="px-3 py-2 font-medium text-gray-900 whitespace-nowrap">{s.name}</td>
+                    <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-gray-900 whitespace-nowrap shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">{s.name}</td>
                     {dates.map((d) => (
                       <td key={d} className="px-1 py-1.5">
                         <select

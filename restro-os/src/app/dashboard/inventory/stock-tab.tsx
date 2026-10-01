@@ -3,6 +3,7 @@
 import { confirmDialog } from "@/components/dialogs";
 import { useState } from "react";
 import { api, input, qtyText, rupees, type StockItem, type Supplier } from "./shared";
+import { Pencil, Trash2, TriangleAlert, X } from "lucide-react";
 
 type Action = { kind: "purchase" | "wastage" | "count" | "history" | "edit"; item: StockItem } | null;
 
@@ -131,7 +132,7 @@ export function StockTab({
     <div>
       {lowCount > 0 && (
         <button onClick={() => setOnlyLow(!onlyLow)} className="w-full text-left bg-red-50 border border-red-200 rounded-xl p-3 mb-4 text-sm text-red-700">
-          ⚠️ <b>{lowCount} item{lowCount > 1 ? "s are" : " is"} low on stock</b> — {onlyLow ? "show all items" : "tap to see them"}
+          <TriangleAlert className="w-4 h-4" aria-hidden="true" /> <b>{lowCount} item{lowCount > 1 ? "s are" : " is"} low on stock</b> — {onlyLow ? "show all items" : "tap to see them"}
         </button>
       )}
 
@@ -182,13 +183,13 @@ export function StockTab({
         <div className="md:hidden space-y-3">
           {shown.map((i) => (
             <div key={i.id} className={`bg-white rounded-xl border p-4 ${i.low ? "border-red-200 bg-red-50/60" : ""}`}>
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-medium text-gray-900">{i.name}</p>
                   {i.category && <p className="text-xs text-gray-500">{i.category}</p>}
                 </div>
                 <p className={`text-sm font-semibold text-right ${i.low ? "text-red-600" : "text-gray-900"}`}>
-                  {qtyText(i.currentQty, i.unit)} {i.low && "⚠️"}
+                  {qtyText(i.currentQty, i.unit)} {i.low && <TriangleAlert className="w-4 h-4 text-red-600" aria-label="Low stock" />}
                 </p>
               </div>
               <p className="text-xs text-gray-500 mt-1">
@@ -207,8 +208,8 @@ export function StockTab({
                 <button onClick={() => open("history", i)} className="px-3 h-10 rounded-lg bg-gray-100 text-gray-700">History</button>
                 {canManage && (
                   <>
-                    <button onClick={() => open("edit", i)} aria-label={`Edit ${i.name}`} className="w-10 h-10 rounded-lg bg-gray-100">✏️</button>
-                    <button onClick={() => remove(i)} aria-label={`Delete ${i.name}`} className="w-10 h-10 rounded-lg bg-red-50">🗑️</button>
+                    <button onClick={() => open("edit", i)} aria-label={`Edit ${i.name}`} className="w-10 h-10 rounded-lg bg-gray-100"><Pencil className="w-4 h-4" aria-hidden="true" /> </button>
+                    <button onClick={() => remove(i)} aria-label={`Delete ${i.name}`} className="w-10 h-10 rounded-lg bg-red-50"><Trash2 className="w-4 h-4" aria-hidden="true" /> </button>
                   </>
                 )}
               </div>
@@ -233,7 +234,7 @@ export function StockTab({
                     {i.category && <p className="text-xs text-gray-500">{i.category}</p>}
                   </td>
                   <td className={`px-4 py-2.5 text-sm font-semibold ${i.low ? "text-red-600" : "text-gray-900"}`}>
-                    {qtyText(i.currentQty, i.unit)} {i.low && "⚠️"}
+                    {qtyText(i.currentQty, i.unit)} {i.low && <TriangleAlert className="w-4 h-4 text-red-600" aria-label="Low stock" />}
                   </td>
                   <td className="px-4 py-2.5 text-sm text-gray-600">{i.lowStockLevel > 0 ? qtyText(i.lowStockLevel, i.unit) : "—"}</td>
                   <td className="px-4 py-2.5 text-sm text-gray-600">{i.avgCost > 0 ? `${rupees(i.avgCost)}/${i.unit}` : "—"}</td>
@@ -249,8 +250,8 @@ export function StockTab({
                     <button onClick={() => open("history", i)} className="px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-700">History</button>
                     {canManage && (
                       <>
-                        <button onClick={() => open("edit", i)} className="text-gray-500">✏️</button>
-                        <button onClick={() => remove(i)} className="text-red-500">🗑️</button>
+                        <button onClick={() => open("edit", i)} className="text-gray-500"><Pencil className="w-4 h-4" aria-hidden="true" /> </button>
+                        <button onClick={() => remove(i)} className="text-red-500"><Trash2 className="w-4 h-4" aria-hidden="true" /> </button>
                       </>
                     )}
                   </td>
@@ -263,9 +264,9 @@ export function StockTab({
       )}
 
       {action && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between mb-1">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="flex flex-wrap justify-between mb-1 gap-2">
               <h2 className="text-lg font-bold text-gray-900">
                 {action.kind === "purchase" && "Stock in (purchase)"}
                 {action.kind === "wastage" && "Record wastage"}
@@ -273,7 +274,7 @@ export function StockTab({
                 {action.kind === "history" && "History"}
                 {action.kind === "edit" && "Edit item"}
               </h2>
-              <button onClick={() => setAction(null)} className="text-gray-400 text-xl">✕</button>
+              <button onClick={() => setAction(null)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button>
             </div>
             <p className="text-sm text-gray-500 mb-4">
               {action.item.name} · in stock {qtyText(action.item.currentQty, action.item.unit)}
@@ -285,7 +286,7 @@ export function StockTab({
               ) : (
                 <div className="divide-y text-sm">
                   {history.map((m) => (
-                    <div key={m.id} className="py-2 flex justify-between gap-3">
+                    <div key={m.id} className="py-2 flex flex-wrap justify-between gap-3">
                       <div>
                         <p className="font-medium text-gray-900">{MOVE_LABEL[m.type] || m.type}</p>
                         <p className="text-xs text-gray-500">

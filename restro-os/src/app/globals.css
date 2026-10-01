@@ -51,3 +51,10 @@ body {
 .legal-prose a {
   @apply text-[#1E6FD9] underline underline-offset-2;
 }
+
+/* Lucide icons text ke saath ek line mein baithein (emoji ki jagah inline use hote hain) */
+svg.lucide {
+  display: inline-block;
+  vertical-align: -0.15em;
+  flex-shrink: 0;
+}

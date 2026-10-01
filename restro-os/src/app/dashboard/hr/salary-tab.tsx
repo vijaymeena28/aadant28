@@ -3,6 +3,7 @@
 import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { api, input, monthLabel, printSalarySlip, rupees, STATUS_INFO } from "./shared";
+import { Check, X } from "lucide-react";
 
 interface SalaryRow {
   staffId: string;
@@ -118,7 +119,7 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
                   <p className="text-xl font-bold text-gray-900">{rupees(r.payment ? r.payment.net : r.net)}</p>
                   {r.payment ? (
                     <p className="text-xs font-semibold text-emerald-600">
-                      ✓ Paid ({r.payment.method}) · <button onClick={() => printSalarySlip(r.payment!.id)} className="underline">Slip</button>
+                      <Check className="w-4 h-4" aria-hidden="true" /> Paid ({r.payment.method}) · <button onClick={() => printSalarySlip(r.payment!.id)} className="underline">Slip</button>
                     </p>
                   ) : (
                     <div className="flex gap-2 justify-end mt-1">
@@ -137,7 +138,7 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
                   {r.adjustments.map((a) => (
                     <span key={a.id} className="bg-gray-50 border rounded-md px-2 py-0.5">
                       {a.type === "BONUS" ? "+" : "−"}{rupees(a.amount)} {a.type.toLowerCase()}{a.note ? ` (${a.note})` : ""}
-                      {!r.payment && <button onClick={() => removeAdj(a.id)} className="ml-1 text-red-500">✕</button>}
+                      {!r.payment && <button onClick={() => removeAdj(a.id)} className="ml-1 text-red-500"><X className="w-4 h-4" aria-hidden="true" /> </button>}
                     </span>
                   ))}
                 </div>
@@ -148,8 +149,8 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
       )}
 
       {open && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-w-sm w-full max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold text-gray-900 mb-1">{open.mode === "adjust" ? "Advance / Bonus / Deduction" : "Mark salary paid"}</h2>
             <p className="text-sm text-gray-500 mb-4">{open.row.name} · {monthLabel(month)}</p>
             {open.mode === "adjust" ? (

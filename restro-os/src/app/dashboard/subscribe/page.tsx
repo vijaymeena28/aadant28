@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
 import Link from "next/link";
 import { PageSkeleton } from "../page-skeleton";
+import { Check, CircleCheck, PartyPopper } from "lucide-react";
 
 interface Plan {
   id: string;
@@ -185,7 +186,7 @@ export default function SubscribePage() {
       {success && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="font-semibold text-emerald-800">🎉 Payment successful — your plan is active!</p>
+            <p className="font-semibold text-emerald-800"><PartyPopper className="w-4 h-4" aria-hidden="true" /> Payment successful — your plan is active!</p>
             <p className="text-sm text-emerald-700">You can now set up your restaurant and start taking orders.</p>
           </div>
           <a href="/dashboard" className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm text-center">
@@ -197,7 +198,7 @@ export default function SubscribePage() {
       {trialStarted && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="font-semibold text-emerald-800">🎉 Your free trial is active!</p>
+            <p className="font-semibold text-emerald-800"><PartyPopper className="w-4 h-4" aria-hidden="true" /> Your free trial is active!</p>
             <p className="text-sm text-emerald-700">Set up your restaurant, add your menu and start taking orders.</p>
           </div>
           <a href="/dashboard" className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm text-center">
@@ -209,7 +210,7 @@ export default function SubscribePage() {
       {/* Current status */}
       {freeAccess ? (
         <div className="bg-[#E8F3FE] border border-[#CFE3F9] rounded-xl p-5 mb-8">
-          <p className="font-semibold text-[#0B2545]">✅ Free access account</p>
+          <p className="font-semibold text-[#0B2545]"><CircleCheck className="w-4 h-4" aria-hidden="true" /> Free access account</p>
           <p className="text-sm text-[#5B6B82]">This account can use every feature without a subscription (test/demo account).</p>
         </div>
       ) : active ? (
@@ -292,7 +293,7 @@ export default function SubscribePage() {
               <ul className="mt-5 space-y-2">
                 {planFeatures(plan).map((f) => (
                   <li key={f} className="flex gap-2 text-sm text-[#0B2545]">
-                    <span className="text-[#1E6FD9] font-bold">✓</span>
+                    <span className="text-[#1E6FD9] font-bold"><Check className="w-4 h-4" aria-hidden="true" /> </span>
                     {f}
                   </li>
                 ))}

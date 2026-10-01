@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { PageSkeleton } from "../page-skeleton";
+import { KeyRound, Trash2 } from "lucide-react";
 
 interface StaffMember {
   id: string;
@@ -101,7 +102,7 @@ export default function StaffPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6 gap-3">
+      <div className="flex flex-wrap items-center justify-between mb-6 gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Staff</h1>
           <p className="text-gray-500 text-sm">Each staff member gets their own login with role-based access</p>
@@ -147,7 +148,7 @@ export default function StaffPage() {
       <div className="md:hidden space-y-3">
         {staff.map((m) => (
           <div key={m.id} className={`bg-white rounded-xl border p-4 ${m.isActive ? "" : "opacity-50"}`}>
-            <div className="flex items-start justify-between gap-2 mb-2">
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
               <div className="min-w-0">
                 <p className="font-medium">{m.name} {m.isMe && <span className="text-xs text-gray-400">(you)</span>}</p>
                 <p className="text-sm text-gray-600 truncate">{m.email}</p>
@@ -173,8 +174,8 @@ export default function StaffPage() {
               )}
               {canManage(m) && (
                 <>
-                  <button onClick={() => resetPassword(m)} className="text-sm px-3 h-10 rounded-lg bg-gray-100">🔑 Password</button>
-                  <button onClick={() => remove(m)} className="text-sm px-3 h-10 rounded-lg bg-red-50 text-red-600">🗑️ Remove</button>
+                  <button onClick={() => resetPassword(m)} className="text-sm px-3 h-10 rounded-lg bg-gray-100"><KeyRound className="w-4 h-4" aria-hidden="true" /> Password</button>
+                  <button onClick={() => remove(m)} className="text-sm px-3 h-10 rounded-lg bg-red-50 text-red-600"><Trash2 className="w-4 h-4" aria-hidden="true" /> Remove</button>
                 </>
               )}
             </div>
@@ -219,8 +220,8 @@ export default function StaffPage() {
                 <td className="px-5 py-3 text-right whitespace-nowrap">
                   {canManage(m) && (
                     <>
-                      <button onClick={() => resetPassword(m)} className="text-xs text-gray-500 hover:text-gray-800 mr-3">🔑 Password</button>
-                      <button onClick={() => remove(m)} className="text-xs text-red-500 hover:text-red-700">🗑️ Remove</button>
+                      <button onClick={() => resetPassword(m)} className="text-xs text-gray-500 hover:text-gray-800 mr-3"><KeyRound className="w-4 h-4" aria-hidden="true" /> Password</button>
+                      <button onClick={() => remove(m)} className="text-xs text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" aria-hidden="true" /> Remove</button>
                     </>
                   )}
                 </td>

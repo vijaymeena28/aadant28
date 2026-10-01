@@ -3,34 +3,8 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
+import { MAX_SOURCE_BYTES, isAllowedImage, resizeToDataUrl } from "@/lib/image-resize";
 
-// Photo ko beech se square kaat ke 300x300 JPEG — chhota (~20-40 KB), customer ke phone pe jaldi khule
-function resizeLogo(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const size = 300;
-      const side = Math.min(img.width, img.height);
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return reject(new Error("canvas"));
-      // Transparent PNG ka background safed — JPEG mein kaala na ho jaaye
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, size, size);
-      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.85));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("image"));
-    };
-    img.src = url;
-  });
-}
 import { PageSkeleton } from "../page-skeleton";
 
 export default function SettingsPage() {
@@ -170,16 +144,16 @@ export default function SettingsPage() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+    if (!isAllowedImage(file)) {
       toast.error("Please choose a JPG, PNG or WebP image");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > MAX_SOURCE_BYTES) {
       toast.error("Image is too large — please choose one under 5 MB");
       return;
     }
     try {
-      await saveLogo(await resizeLogo(file));
+      await saveLogo(await resizeToDataUrl(file, 300));
     } catch {
       toast.error("Could not read this image. Please try another one.");
     }
@@ -256,7 +230,7 @@ export default function SettingsPage() {
             className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
             <input type="text" name="city" value={form.city} onChange={handleChange}
@@ -273,7 +247,7 @@ export default function SettingsPage() {
       <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
         <h2 className="font-semibold text-gray-900">Tax & Billing</h2>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">GST Number</label>
             <input type="text" name="gstNumber" value={form.gstNumber} onChange={handleChange}

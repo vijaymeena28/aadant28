@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { clearMenuCache } from "@/lib/menu-cache";
 import { requireAuth } from "@/lib/api";
+import { deleteMenuImages } from "@/lib/menu-images";
 
 // GET — Saari categories lao
 export async function GET() {
@@ -15,7 +16,7 @@ export async function GET() {
     });
 
     if (!outlet) {
-      return NextResponse.json({ success: true, data: [] });
+      return NextResponse.json({ success: true, data: [], restaurantId: ctx.restaurantId });
     }
 
     const categories = await db.menuCategory.findMany({
@@ -33,7 +34,8 @@ export async function GET() {
       orderBy: { sortOrder: "asc" },
     });
 
-    return NextResponse.json({ success: true, data: categories });
+    // restaurantId — photo upload folder ke liye (alag /api/auth/me call nahi)
+    return NextResponse.json({ success: true, data: categories, restaurantId: ctx.restaurantId });
   } catch (error) {
     console.error("Get categories error:", error);
     return NextResponse.json(
@@ -150,9 +152,15 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: "Category not found" }, { status: 404 });
     }
 
+    // Category ke saath items bhi jaate hain — unki photos bhi Blob se hatao
+    const photos = await db.menuItem.findMany({
+      where: { categoryId: category.id, image: { not: null } },
+      select: { image: true },
+    });
     await db.menuCategory.delete({ where: { id: category.id } });
 
     clearMenuCache(ctx.restaurantId);
+    await deleteMenuImages(photos.map((p) => p.image), ctx.restaurantId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

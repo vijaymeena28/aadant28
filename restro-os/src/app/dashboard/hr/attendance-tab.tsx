@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, STATUS_INFO, STATUS_ORDER, timeText } from "./shared";
+import { CircleCheck } from "lucide-react";
 
 interface Row {
   staffId: string;
@@ -52,7 +53,7 @@ export function AttendanceTab({ today }: { today: string }) {
             disabled={busy}
             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg"
           >
-            ✅ Mark remaining {unmarked.length} present
+            <CircleCheck className="w-4 h-4" aria-hidden="true" /> Mark remaining {unmarked.length} present
           </button>
         )}
         <div className="flex flex-wrap gap-2 text-xs">

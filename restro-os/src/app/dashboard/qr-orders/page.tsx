@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Script from "next/script";
 import { BUSINESS } from "@/lib/business";
 import { PageSkeleton } from "../page-skeleton";
+import { MapPin, PartyPopper, Truck } from "lucide-react";
 
 interface Product { id: string; name: string; description: string | null; price: number }
 interface TableRow { id: string; label: string; areaName: string }
@@ -174,7 +175,7 @@ export default function QrOrdersPage() {
 
       {success && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-6">
-          <p className="font-semibold text-emerald-800">🎉 Order #{success} placed! We&apos;ll print and ship your QR codes.</p>
+          <p className="font-semibold text-emerald-800"><PartyPopper className="w-4 h-4" aria-hidden="true" /> Order #{success} placed! We&apos;ll print and ship your QR codes.</p>
         </div>
       )}
 
@@ -208,8 +209,8 @@ export default function QrOrdersPage() {
             <div className="space-y-3">
               {areas.map(([area, rows]) => (
                 <div key={area} className="border rounded-lg p-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-sm font-semibold text-gray-700">📍 {area}</p>
+                  <div className="flex flex-wrap items-center justify-between mb-2 gap-2">
+                    <p className="text-sm font-semibold text-gray-700"><MapPin className="w-4 h-4" aria-hidden="true" /> {area}</p>
                     <button onClick={() => toggleArea(rows)} className="text-xs text-[#1E6FD9] font-medium">
                       {rows.every((r) => selected.has(r.id)) ? "Clear" : "Select all"}
                     </button>
@@ -278,7 +279,7 @@ export default function QrOrdersPage() {
               <p className="text-xs text-gray-500 mt-1">
                 {o.tables.map((t) => `${t.areaName} · ${t.label}`).join(", ")}
               </p>
-              {o.trackingInfo && <p className="text-sm text-[#1558B0] mt-1">🚚 {o.trackingInfo}</p>}
+              {o.trackingInfo && <p className="text-sm text-[#1558B0] mt-1"><Truck className="w-4 h-4" aria-hidden="true" /> {o.trackingInfo}</p>}
               <p className="text-xs text-gray-400 mt-1">{new Date(o.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
             </div>
           ))}

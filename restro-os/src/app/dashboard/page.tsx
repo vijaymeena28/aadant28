@@ -5,6 +5,10 @@ import { startOfToday } from "@/lib/time";
 import { canAccess, homeFor } from "@/lib/permissions";
 import { isLow } from "@/lib/inventory";
 import Link from "next/link";
+import {
+  ArrowRight, BellRing, BookOpen, ChefHat, IndianRupee, QrCode, ReceiptText, Settings, ShoppingBag,
+  TriangleAlert, Armchair,
+} from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -78,10 +82,10 @@ export default async function DashboardPage() {
   const lowStock = stockItems.filter(isLow);
 
   const stats = [
-    { label: "Today's Orders", value: String(totalOrders), sub: `${countOf("CANCELLED")} cancelled`, icon: "📦", color: "bg-[#E8F3FE] text-[#1558B0]" },
-    { label: "Collected", value: `₹${collected.toFixed(0)}`, sub: `${invoiceTotals._count} bills • ₹${orderValue.toFixed(0)} ordered`, icon: "💰", color: "bg-emerald-50 text-emerald-700" },
-    { label: "In Kitchen", value: String(pending), sub: `${countOf("READY")} ready to serve`, icon: "⏳", color: "bg-amber-50 text-amber-700" },
-    { label: "Open Tables", value: String(openTables), sub: "bill pending", icon: "🪑", color: "bg-indigo-50 text-indigo-700" },
+    { label: "Today's Orders", value: String(totalOrders), sub: `${countOf("CANCELLED")} cancelled`, icon: ShoppingBag, color: "bg-[#E8F3FE] text-[#1558B0]" },
+    { label: "Collected", value: `₹${collected.toFixed(0)}`, sub: `${invoiceTotals._count} bills • ₹${orderValue.toFixed(0)} ordered`, icon: IndianRupee, color: "bg-emerald-50 text-emerald-700" },
+    { label: "In Kitchen", value: String(pending), sub: `${countOf("READY")} ready to serve`, icon: ChefHat, color: "bg-amber-50 text-amber-700" },
+    { label: "Open Tables", value: String(openTables), sub: "bill pending", icon: Armchair, color: "bg-indigo-50 text-indigo-700" },
   ];
 
   return (
@@ -89,10 +93,15 @@ export default async function DashboardPage() {
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Dashboard</h1>
       <p className="text-gray-500 mb-8">Welcome back to {restaurant.name}</p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
         {stats.map((stat) => (
-          <div key={stat.label} className="bg-white rounded-xl border border-gray-200 p-5">
-            <span className={`text-xs font-medium px-2 py-1 rounded-full ${stat.color}`}>{stat.icon} {stat.label}</span>
+          <div key={stat.label} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-5">
+            <div className="flex items-center gap-2.5">
+              <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${stat.color}`}>
+                <stat.icon className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              </span>
+              <span className="text-xs sm:text-sm font-medium text-gray-600 leading-tight">{stat.label}</span>
+            </div>
             <p className="text-2xl font-bold text-gray-900 mt-3">{stat.value}</p>
             <p className="text-xs text-gray-500 mt-1">{stat.sub}</p>
           </div>
@@ -101,7 +110,9 @@ export default async function DashboardPage() {
 
       {lowStock.length > 0 && (
         <Link href="/dashboard/inventory" className="block bg-red-50 border border-red-200 rounded-xl p-4 mb-6 hover:bg-red-100 transition">
-          <p className="font-semibold text-red-700">⚠️ {lowStock.length} item{lowStock.length > 1 ? "s are" : " is"} low on stock</p>
+          <p className="font-semibold text-red-700 flex items-center gap-2">
+            <TriangleAlert className="w-4 h-4" /> {lowStock.length} item{lowStock.length > 1 ? "s are" : " is"} low on stock
+          </p>
           <p className="text-sm text-red-600 mt-0.5">
             {lowStock.slice(0, 5).map((i) => i.name).join(", ")}
             {lowStock.length > 5 ? ` +${lowStock.length - 5} more` : ""} — tap to open Inventory
@@ -110,18 +121,20 @@ export default async function DashboardPage() {
       )}
 
       <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <h2 className="font-semibold text-gray-900 mb-4">Quick Actions</h2>
+        <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+          Quick Actions <ArrowRight className="w-4 h-4 text-gray-400" />
+        </h2>
         <div className="flex flex-wrap gap-3">
-          <Link href="/dashboard/orders" className="px-4 py-2 bg-[#1E6FD9] text-white rounded-lg text-sm font-medium hover:bg-[#1558B0] transition">🔔 View Orders</Link>
-          <Link href="/dashboard/billing" className="px-4 py-2 bg-indigo-50 text-indigo-700 rounded-lg text-sm font-medium hover:bg-indigo-100 transition">🧾 Billing</Link>
+          <Link href="/dashboard/orders" className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1E6FD9] text-white rounded-lg text-sm font-medium hover:bg-[#1558B0] transition"><BellRing className="w-4 h-4" />View Orders</Link>
+          <Link href="/dashboard/billing" className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-50 text-indigo-700 rounded-lg text-sm font-medium hover:bg-indigo-100 transition"><ReceiptText className="w-4 h-4" />Billing</Link>
           {canAccess(restaurantUser.role, "menu") && (
-            <Link href="/dashboard/menu" className="px-4 py-2 bg-sky-50 text-sky-700 rounded-lg text-sm font-medium hover:bg-sky-100 transition">📋 Manage Menu</Link>
+            <Link href="/dashboard/menu" className="inline-flex items-center gap-2 px-4 py-2.5 bg-sky-50 text-sky-700 rounded-lg text-sm font-medium hover:bg-sky-100 transition"><BookOpen className="w-4 h-4" />Manage Menu</Link>
           )}
           {canAccess(restaurantUser.role, "tables") && (
-            <Link href="/dashboard/tables" className="px-4 py-2 bg-[#E8F3FE] text-[#1558B0] rounded-lg text-sm font-medium hover:bg-[#DCEBFC] transition">🪑 Manage Tables</Link>
+            <Link href="/dashboard/tables" className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#E8F3FE] text-[#1558B0] rounded-lg text-sm font-medium hover:bg-[#DCEBFC] transition"><QrCode className="w-4 h-4" />Manage Tables</Link>
           )}
           {canAccess(restaurantUser.role, "settings") && (
-            <Link href="/dashboard/settings" className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 transition">⚙️ Settings</Link>
+            <Link href="/dashboard/settings" className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 transition"><Settings className="w-4 h-4" />Settings</Link>
           )}
         </div>
       </div>

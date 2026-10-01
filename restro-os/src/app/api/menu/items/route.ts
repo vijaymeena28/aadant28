@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { clearMenuCache } from "@/lib/menu-cache";
 import { requireAuth } from "@/lib/api";
+import { deleteMenuImages, isOwnMenuImage } from "@/lib/menu-images";
 
 function isValidPrice(p: unknown) {
   const n = typeof p === "number" ? p : parseFloat(String(p));
@@ -25,7 +26,13 @@ export async function POST(request: Request) {
       isBestseller,
       variants,
       addons,
+      image,
     } = body;
+
+    // Photo — sirf hamare Blob store ka, isi restaurant ke folder ka link
+    if (image && (typeof image !== "string" || !isOwnMenuImage(image, ctx.restaurantId))) {
+      return NextResponse.json({ success: false, error: "Invalid photo" }, { status: 400 });
+    }
 
     if (!categoryId || !name || basePrice === undefined) {
       return NextResponse.json(
@@ -72,6 +79,7 @@ export async function POST(request: Request) {
         name: name.trim(),
         description: description?.trim() || null,
         basePrice: parseFloat(basePrice),
+        image: image || null,
         foodType: foodType || "VEG",
         isBestseller: isBestseller || false,
         sortOrder: count + 1,
@@ -203,6 +211,16 @@ export async function PATCH(request: Request) {
       }
       allowedUpdates.foodType = updates.foodType;
     }
+    // Photo badli/hati — naya link check, purani file baad mein Blob se hatao
+    let oldImageToDelete: string | null = null;
+    if (updates.image !== undefined) {
+      const next = updates.image ? String(updates.image) : null;
+      if (next && !isOwnMenuImage(next, ctx.restaurantId)) {
+        return NextResponse.json({ success: false, error: "Invalid photo" }, { status: 400 });
+      }
+      allowedUpdates.image = next;
+      if (item.image && item.image !== next) oldImageToDelete = item.image;
+    }
     if (updates.name !== undefined && !String(updates.name).trim()) {
       return NextResponse.json({ success: false, error: "Name cannot be empty" }, { status: 400 });
     }
@@ -231,6 +249,7 @@ export async function PATCH(request: Request) {
     });
 
     clearMenuCache(ctx.restaurantId);
+    await deleteMenuImages([oldImageToDelete], ctx.restaurantId);
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
@@ -274,6 +293,7 @@ export async function DELETE(request: Request) {
     await db.menuItem.delete({ where: { id: itemId } });
 
     clearMenuCache(ctx.restaurantId);
+    await deleteMenuImages([item.image], ctx.restaurantId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

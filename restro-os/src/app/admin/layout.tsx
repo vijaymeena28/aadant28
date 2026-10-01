@@ -5,6 +5,7 @@ import { FullLogo } from "@/components/Logo";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import Link from "next/link";
 import { AdminNav } from "./admin-nav";
+import { KeyRound, Lock } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F6FAFF] p-4">
         <div className="bg-white rounded-2xl border p-8 max-w-sm text-center">
-          <p className="text-4xl mb-3">🔒</p>
+          <p className="text-4xl mb-3"><Lock className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <h1 className="text-xl font-bold mb-2">Admin only</h1>
           <p className="text-gray-500 text-sm mb-6">This area is only for the AADANT28 team.</p>
           <LogoutButton />
@@ -39,7 +40,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
           <div className="flex items-center gap-4 text-sm">
             <span className="text-white/80 hidden sm:inline">{admin.email}</span>
-            <a href="/change-password" className="text-white/80 hover:text-white">🔑 Password</a>
+            <a href="/change-password" className="text-white/80 hover:text-white"><KeyRound className="w-4 h-4" aria-hidden="true" /> Password</a>
             <div className="w-28">
               <LogoutButton />
             </div>

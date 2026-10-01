@@ -4,6 +4,8 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
+import { Armchair, Banknote, Check, CreditCard, Gift, Hourglass, Printer, ReceiptText, Smartphone, TriangleAlert, UserRound, Wallet, X } from "lucide-react";
 
 interface BillItem {
   name: string;
@@ -48,20 +50,23 @@ interface InvoiceRow {
 }
 
 const PAYMENT_METHODS = [
-  { key: "CASH", label: "💵 Cash" },
-  { key: "UPI", label: "📱 UPI" },
-  { key: "CARD", label: "💳 Card" },
-  { key: "OTHER", label: "Other" },
+  { key: "CASH", label: "Cash", icon: Banknote },
+  { key: "UPI", label: "UPI", icon: Smartphone },
+  { key: "CARD", label: "Card", icon: CreditCard },
+  { key: "OTHER", label: "Other", icon: Wallet },
 ];
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export default function BillingPage() {
-  const [openTables, setOpenTables] = useState<OpenTable[]>([]);
-  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
-  const [taxPercent, setTaxPercent] = useState(0);
-  const [serviceChargePercent, setServiceChargePercent] = useState(0);
-  const [loading, setLoading] = useState(true);
+  // Pichhli baar ka data turant — naya peeche se (har 15 sec)
+  type BillingCache = { openTables: OpenTable[]; invoices: InvoiceRow[]; taxPercent: number; serviceChargePercent: number };
+  const cached = peekCache<BillingCache>("billing");
+  const [openTables, setOpenTables] = useState<OpenTable[]>(cached?.openTables ?? []);
+  const [invoices, setInvoices] = useState<InvoiceRow[]>(cached?.invoices ?? []);
+  const [taxPercent, setTaxPercent] = useState(cached?.taxPercent ?? 0);
+  const [serviceChargePercent, setServiceChargePercent] = useState(cached?.serviceChargePercent ?? 0);
+  const [loading, setLoading] = useState(!cached);
 
   const [settling, setSettling] = useState<OpenTable | null>(null);
   const [discount, setDiscount] = useState("");
@@ -82,6 +87,7 @@ export default function BillingPage() {
         setInvoices(data.data.invoices);
         setTaxPercent(data.data.taxPercent);
         setServiceChargePercent(data.data.serviceChargePercent);
+        putCache("billing", data.data);
       }
     } catch (err) {
       console.error(err);
@@ -242,20 +248,20 @@ export default function BillingPage() {
       <h2 className="font-semibold text-gray-900 mb-3">Open Tables</h2>
       {openTables.length === 0 ? (
         <div className="bg-white rounded-xl border p-8 text-center mb-8">
-          <p className="text-3xl mb-2">🪑</p>
+          <p className="text-3xl mb-2"><Armchair className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <p className="text-gray-500">No tables are occupied right now</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-8">
           {openTables.map((t) => (
             <div key={t.sessionId} className="bg-white rounded-xl border p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-bold text-lg">🪑 {t.tableLabel}</span>
+              <div className="flex flex-wrap items-center justify-between mb-2 gap-2">
+                <span className="font-bold text-lg"><Armchair className="w-4 h-4" aria-hidden="true" /> {t.tableLabel}</span>
                 <span className="text-xs text-gray-400">since {formatTime(t.startedAt)}</span>
               </div>
               {t.customerName && (
                 <p className="text-sm text-gray-600 mb-2">
-                  👤 {t.customerName} {t.customerPhone && `• ${t.customerPhone}`}
+                  <UserRound className="w-4 h-4" aria-hidden="true" /> {t.customerName} {t.customerPhone && `• ${t.customerPhone}`}
                 </p>
               )}
               <p className="text-sm text-gray-500 mb-1">
@@ -263,10 +269,10 @@ export default function BillingPage() {
               </p>
               {t.pendingInKitchen > 0 && (
                 <p className="text-xs text-yellow-700 bg-yellow-50 rounded px-2 py-1 mb-2">
-                  ⏳ {t.pendingInKitchen} order(s) in the kitchen
+                  <Hourglass className="w-4 h-4" aria-hidden="true" /> {t.pendingInKitchen} order(s) in the kitchen
                 </p>
               )}
-              <div className="flex items-center justify-between mt-3">
+              <div className="flex flex-wrap items-center justify-between mt-3 gap-2">
                 <span className="font-bold text-lg">
                   ₹{t.preview.total.toFixed(0)}
                   {t.preview.paidOnline > 0 && (
@@ -279,7 +285,7 @@ export default function BillingPage() {
                   onClick={() => openSettle(t)}
                   className="px-4 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold rounded-lg text-sm transition"
                 >
-                  {t.items.length === 0 ? "Close Table" : "🧾 Settle Bill"}
+                  {t.items.length === 0 ? "Close Table" : <><ReceiptText className="w-4 h-4" aria-hidden="true" /> Settle Bill</>}
                 </button>
               </div>
             </div>
@@ -291,11 +297,34 @@ export default function BillingPage() {
       <h2 className="font-semibold text-gray-900 mb-3">Today&apos;s Bills</h2>
       {invoices.length === 0 ? (
         <div className="bg-white rounded-xl border p-8 text-center">
-          <p className="text-3xl mb-2">🧾</p>
+          <p className="text-3xl mb-2"><ReceiptText className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <p className="text-gray-500">No bills generated today</p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border overflow-x-auto">
+        <>
+        {/* Phone pe cards — table side-scroll nahi */}
+        <div className="md:hidden space-y-2">
+          {invoices.map((inv) => (
+            <div key={inv.id} className="bg-white rounded-xl border p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-bold text-gray-900">
+                  {inv.invoiceNumber} <span className="font-normal text-sm text-gray-500">· <Armchair className="w-4 h-4" aria-hidden="true" /> {inv.tableLabel || "—"}</span>
+                </p>
+                <p className="text-xs text-gray-500 truncate">
+                  {formatTime(inv.createdAt)} · {inv.paymentMethod || "—"}
+                  {inv.customerName ? ` · ${inv.customerName}` : ""}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="font-semibold">₹{inv.total.toFixed(0)}</p>
+                <a href={`/print/bill/${inv.sessionId}`} target="_blank" className="text-sm text-[#1E6FD9] font-medium">
+                  <Printer className="w-4 h-4" aria-hidden="true" /> Print
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="hidden md:block bg-white rounded-xl border overflow-x-auto">
           <table className="w-full min-w-[600px]">
             <thead className="bg-gray-50 border-b">
               <tr>
@@ -310,7 +339,7 @@ export default function BillingPage() {
               {invoices.map((inv) => (
                 <tr key={inv.id} className="hover:bg-gray-50">
                   <td className="px-5 py-3 font-bold text-gray-900">{inv.invoiceNumber}</td>
-                  <td className="px-5 py-3 text-sm">🪑 {inv.tableLabel || "—"}</td>
+                  <td className="px-5 py-3 text-sm"><Armchair className="w-4 h-4" aria-hidden="true" /> {inv.tableLabel || "—"}</td>
                   <td className="px-5 py-3 text-sm text-gray-600">{inv.customerName || "—"}</td>
                   <td className="px-5 py-3 text-sm">{inv.paymentMethod || "—"}</td>
                   <td className="px-5 py-3 text-sm font-medium">₹{inv.total.toFixed(2)}</td>
@@ -321,7 +350,7 @@ export default function BillingPage() {
                       target="_blank"
                       className="text-sm text-[#1E6FD9] hover:text-[#1558B0] font-medium"
                     >
-                      🖨️ Print
+                      <Printer className="w-4 h-4" aria-hidden="true" /> Print
                     </a>
                   </td>
                 </tr>
@@ -329,20 +358,21 @@ export default function BillingPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {/* Settle Modal */}
       {settling && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between mb-4">
-              <h2 className="text-xl font-bold">Bill — 🪑 {settling.tableLabel}</h2>
-              <button onClick={() => setSettling(null)} aria-label="Close" className="text-gray-400 text-xl w-10 h-10 -mr-2 -mt-2">✕</button>
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="flex flex-wrap justify-between mb-4 gap-2">
+              <h2 className="text-xl font-bold">Bill — <Armchair className="w-4 h-4" aria-hidden="true" /> {settling.tableLabel}</h2>
+              <button onClick={() => setSettling(null)} aria-label="Close" className="text-gray-400 text-xl w-10 h-10 -mr-2 -mt-2"><X className="w-4 h-4" aria-hidden="true" /> </button>
             </div>
 
             {settling.pendingInKitchen > 0 && (
               <div className="text-sm text-red-700 bg-red-50 rounded-lg p-3 mb-4">
-                <p>⚠️ {settling.pendingInKitchen} order(s) still marked as in the kitchen.</p>
+                <p><TriangleAlert className="w-4 h-4" aria-hidden="true" /> {settling.pendingInKitchen} order(s) still marked as in the kitchen.</p>
                 <label className="flex items-center gap-2 mt-2 font-medium cursor-pointer">
                   <input
                     type="checkbox"
@@ -357,7 +387,7 @@ export default function BillingPage() {
 
             {settling.awaitingVerification > 0 && (
               <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3 mb-4">
-                💳 A UPI payment for this table is waiting for verification. Confirm it from Live
+                <CreditCard className="w-4 h-4" aria-hidden="true" /> A UPI payment for this table is waiting for verification. Confirm it from Live
                 Orders first.
               </p>
             )}
@@ -370,7 +400,7 @@ export default function BillingPage() {
               <>
                 <div className="border-t border-b py-3 mb-3 max-h-60 overflow-y-auto">
                   {settling.items.map((item, i) => (
-                    <div key={i} className="flex justify-between text-sm mb-1">
+                    <div key={i} className="flex flex-wrap justify-between text-sm mb-1 gap-2">
                       <span>
                         {item.quantity}× {item.name} {item.variant ? `(${item.variant})` : ""}
                         {item.addons.length > 0 && (
@@ -378,7 +408,7 @@ export default function BillingPage() {
                         )}
                       </span>
                       <span>
-                        {item.paidOnline && <span className="text-xs text-green-600 mr-1">✓ paid</span>}
+                        {item.paidOnline && <span className="text-xs text-green-600 mr-1"><Check className="w-4 h-4" aria-hidden="true" /> paid</span>}
                         ₹{item.total.toFixed(2)}
                       </span>
                     </div>
@@ -387,7 +417,7 @@ export default function BillingPage() {
 
                 {settling.loyalty && (
                   <div className="rounded-lg border border-[#CFE3F9] bg-[#F6FAFF] p-3 mb-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-[#0B2545]">
                         {settling.loyalty.stampIcon} {settling.loyalty.cardName}: {settling.loyalty.stamps}/{settling.loyalty.size}
                       </p>
@@ -407,7 +437,7 @@ export default function BillingPage() {
                                 : "bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50"
                             }`}
                           >
-                            🎁 {rewardId === r.id ? "Applied" : "Apply"}: {r.title} {r.discount > 0 ? `(−₹${r.discount.toFixed(0)})` : "(give by hand)"}
+                            <Gift className="w-4 h-4" aria-hidden="true" /> {rewardId === r.id ? "Applied" : "Apply"}: {r.title} {r.discount > 0 ? `(−₹${r.discount.toFixed(0)})` : "(give by hand)"}
                           </button>
                         ))}
                       </div>
@@ -439,21 +469,21 @@ export default function BillingPage() {
                 </div>
 
                 <div className="space-y-1 text-sm mb-4">
-                  <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>₹{bill.subtotal.toFixed(2)}</span></div>
+                  <div className="flex flex-wrap justify-between gap-2"><span className="text-gray-500">Subtotal</span><span>₹{bill.subtotal.toFixed(2)}</span></div>
                   {bill.discount > 0 && (
-                    <div className="flex justify-between text-green-600"><span>Discount</span><span>−₹{bill.discount.toFixed(2)}</span></div>
+                    <div className="flex flex-wrap justify-between text-green-600 gap-2"><span>Discount</span><span>−₹{bill.discount.toFixed(2)}</span></div>
                   )}
                   {bill.serviceCharge > 0 && (
-                    <div className="flex justify-between"><span className="text-gray-500">Service Charge ({serviceChargePercent}%)</span><span>₹{bill.serviceCharge.toFixed(2)}</span></div>
+                    <div className="flex flex-wrap justify-between gap-2"><span className="text-gray-500">Service Charge ({serviceChargePercent}%)</span><span>₹{bill.serviceCharge.toFixed(2)}</span></div>
                   )}
-                  <div className="flex justify-between"><span className="text-gray-500">GST ({taxPercent}%)</span><span>₹{bill.tax.toFixed(2)}</span></div>
-                  <div className="flex justify-between font-bold text-base pt-2 border-t mt-2">
+                  <div className="flex flex-wrap justify-between gap-2"><span className="text-gray-500">GST ({taxPercent}%)</span><span>₹{bill.tax.toFixed(2)}</span></div>
+                  <div className="flex flex-wrap justify-between font-bold text-base pt-2 border-t mt-2 gap-2">
                     <span>Total</span><span>₹{bill.total.toFixed(2)}</span>
                   </div>
                   {bill.paidOnline > 0 && (
                     <>
-                      <div className="flex justify-between text-green-600"><span>Paid online</span><span>−₹{bill.paidOnline.toFixed(2)}</span></div>
-                      <div className="flex justify-between font-bold text-base"><span>Amount Due</span><span>₹{bill.due.toFixed(2)}</span></div>
+                      <div className="flex flex-wrap justify-between text-green-600 gap-2"><span>Paid online</span><span>−₹{bill.paidOnline.toFixed(2)}</span></div>
+                      <div className="flex flex-wrap justify-between font-bold text-base gap-2"><span>Amount Due</span><span>₹{bill.due.toFixed(2)}</span></div>
                     </>
                   )}
                 </div>
@@ -472,7 +502,7 @@ export default function BillingPage() {
                           : "bg-white text-gray-700 hover:bg-gray-50"
                       }`}
                     >
-                      {m.label}
+                      {"icon" in m && m.icon && <m.icon className="w-4 h-4 mr-1" aria-hidden="true" />}{m.label}
                     </button>
                   ))}
                 </div>
@@ -506,7 +536,7 @@ export default function BillingPage() {
                     rel="noopener noreferrer"
                     className="block text-center text-sm text-[#1558B0] border border-[#CFE3F9] rounded-lg py-2.5 mb-3 hover:bg-[#F6FAFF]"
                   >
-                    🖨️ Print bill for customer (before payment)
+                    <Printer className="w-4 h-4" aria-hidden="true" /> Print bill for customer (before payment)
                   </a>
                 )}
               </>
@@ -522,8 +552,8 @@ export default function BillingPage() {
                 : settling.items.length === 0
                 ? "Close Table"
                 : bill.due === 0
-                ? "✅ Fully paid online — Close Table"
-                : `✅ Collected ₹${bill.due.toFixed(0)} — Close Table`}
+                ? "Fully paid online — Close Table"
+                : `Collected ₹${bill.due.toFixed(0)} — Close Table`}
             </button>
           </div>
         </div>

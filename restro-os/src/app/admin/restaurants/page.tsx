@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Gift } from "lucide-react";
 
 interface Row {
   id: string;
@@ -194,7 +195,7 @@ export default function AdminRestaurants() {
                   <td className="px-4 py-3 text-sm text-gray-600">{r.orders}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <button onClick={() => openGrant(r)} className="text-sm font-medium text-[#1E6FD9] hover:underline mr-3">
-                      🎁 Give free plan
+                      <Gift className="w-4 h-4" aria-hidden="true" /> Give free plan
                     </button>
                     {r.plan && (
                       <button onClick={() => revoke(r)} className="text-sm text-red-500 hover:underline">

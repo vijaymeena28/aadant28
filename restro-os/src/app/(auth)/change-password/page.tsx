@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CircleCheck } from "lucide-react";
 
 // Logged-in user (owner, staff, admin) — apna password badle
 export default function ChangePasswordPage() {
@@ -39,7 +40,7 @@ export default function ChangePasswordPage() {
       <h1 className="text-2xl font-bold text-gray-900 mb-4">Change password</h1>
       {done ? (
         <>
-          <p className="text-sm text-gray-600 mb-6">✅ Your password has been changed.</p>
+          <p className="text-sm text-gray-600 mb-6"><CircleCheck className="w-4 h-4" aria-hidden="true" /> Your password has been changed.</p>
           <button onClick={() => router.back()} className="w-full py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold rounded-lg text-sm">
             Go back
           </button>

@@ -74,7 +74,7 @@ export function ReportTab() {
           ) : (
             <div className="bg-white rounded-xl border divide-y">
               {r.topUsed.map((t) => (
-                <div key={t.name} className="flex justify-between p-3 text-sm">
+                <div key={t.name} className="flex flex-wrap justify-between p-3 text-sm gap-2">
                   <span className="text-gray-900">{t.name}</span>
                   <span className="text-gray-600">
                     {qtyText(t.qty, t.unit)} · <b>{rupees(t.cost)}</b>

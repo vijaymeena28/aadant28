@@ -8,6 +8,8 @@ import { canAccess } from "@/lib/permissions";
 import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
+import { Armchair, Ban, BellRing, Check, CheckCheck, CircleCheck, CookingPot, CreditCard, Inbox, Printer, RefreshCw, Sparkles, StickyNote, UserRound, X, type LucideIcon } from "lucide-react";
 
 interface OrderItem {
   name: string;
@@ -43,18 +45,18 @@ interface Order {
 }
 
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; next: string | null; nextLabel: string }> = {
-  NEW: { label: "🆕 New", color: "text-blue-700", bg: "bg-blue-50 border-blue-200", next: "ACCEPTED", nextLabel: "✅ Accept Order" },
-  ACCEPTED: { label: "✅ Accepted", color: "text-indigo-700", bg: "bg-indigo-50 border-indigo-200", next: "PREPARING", nextLabel: "🍳 Start Preparing" },
-  PREPARING: { label: "🍳 Preparing", color: "text-yellow-700", bg: "bg-yellow-50 border-yellow-200", next: "READY", nextLabel: "🎉 Mark Ready" },
-  READY: { label: "🎉 Ready", color: "text-green-700", bg: "bg-green-50 border-green-200", next: "COMPLETED", nextLabel: "✔️ Complete" },
-  COMPLETED: { label: "✔️ Done", color: "text-gray-500", bg: "bg-gray-50 border-gray-200", next: null, nextLabel: "" },
-  CANCELLED: { label: "✕ Cancelled", color: "text-red-600", bg: "bg-red-50 border-red-200 opacity-70", next: null, nextLabel: "" },
+const STATUS_CONFIG: Record<string, { label: string; icon: LucideIcon; color: string; bg: string; next: string | null; nextLabel: string; nextIcon?: LucideIcon }> = {
+  NEW: { label: "New", icon: Sparkles, color: "text-blue-700", bg: "bg-blue-50 border-blue-200", next: "ACCEPTED", nextLabel: "Accept Order", nextIcon: Check },
+  ACCEPTED: { label: "Accepted", icon: CircleCheck, color: "text-indigo-700", bg: "bg-indigo-50 border-indigo-200", next: "PREPARING", nextLabel: "Start Preparing", nextIcon: CookingPot },
+  PREPARING: { label: "Preparing", icon: CookingPot, color: "text-yellow-700", bg: "bg-yellow-50 border-yellow-200", next: "READY", nextLabel: "Mark Ready", nextIcon: BellRing },
+  READY: { label: "Ready", icon: BellRing, color: "text-green-700", bg: "bg-green-50 border-green-200", next: "COMPLETED", nextLabel: "Complete", nextIcon: CheckCheck },
+  COMPLETED: { label: "Done", icon: CheckCheck, color: "text-gray-500", bg: "bg-gray-50 border-gray-200", next: null, nextLabel: "" },
+  CANCELLED: { label: "Cancelled", icon: Ban, color: "text-red-600", bg: "bg-red-50 border-red-200 opacity-70", next: null, nextLabel: "" },
 };
 
 export default function LiveOrdersPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState<Order[]>(() => peekCache<Order[]>("orders") ?? []);
+  const [loading, setLoading] = useState(() => !peekCache("orders"));
   const [filter, setFilter] = useState("ACTIVE");
   const [verifications, setVerifications] = useState<PendingPayment[]>([]);
   const [canConfirm, setCanConfirm] = useState(false);
@@ -77,6 +79,7 @@ export default function LiveOrdersPage() {
       if (data.success && !data.unchanged) {
         versionRef.current = data.version || "";
         setOrders(data.data);
+        putCache("orders", data.data);
       }
       const pay = payRes ? await payRes.json() : null;
       if (pay?.success) {
@@ -177,7 +180,7 @@ export default function LiveOrdersPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between mb-6 gap-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Live Orders</h1>
           <p className="text-gray-500 text-sm">
@@ -186,7 +189,7 @@ export default function LiveOrdersPage() {
         </div>
         <div className="flex gap-2">
           <button onClick={fetchOrders} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium transition">
-            🔄 Refresh
+            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Refresh
           </button>
           {canTakeOrder && (
             <Link href="/dashboard/orders/new" className="px-4 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white rounded-lg text-sm font-semibold transition">
@@ -199,19 +202,19 @@ export default function LiveOrdersPage() {
       {/* UPI payments to verify */}
       {verifications.length > 0 && (
         <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-4 mb-6">
-          <h2 className="font-bold text-amber-900 mb-1">💳 UPI payments to verify ({verifications.length})</h2>
+          <h2 className="font-bold text-amber-900 mb-1"><CreditCard className="w-4 h-4" aria-hidden="true" /> UPI payments to verify ({verifications.length})</h2>
           <p className="text-xs text-amber-800 mb-3">
             Check your UPI app or bank for the amount below. Confirm only after you see the money.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {verifications.map((p) => (
               <div key={p.orderId} className="bg-white rounded-lg border p-3">
-                <div className="flex justify-between items-center mb-1">
-                  <span className="font-bold">#{p.orderNumber} • 🪑 {p.tableLabel}</span>
+                <div className="flex flex-wrap justify-between items-center mb-1 gap-2">
+                  <span className="font-bold">#{p.orderNumber} • <Armchair className="w-4 h-4" aria-hidden="true" /> {p.tableLabel}</span>
                   <span className="font-bold text-lg">₹{p.amount.toFixed(2)}</span>
                 </div>
                 {p.customerName && (
-                  <p className="text-sm text-gray-600">👤 {p.customerName} {p.customerPhone && `• ${p.customerPhone}`}</p>
+                  <p className="text-sm text-gray-600"><UserRound className="w-4 h-4" aria-hidden="true" /> {p.customerName} {p.customerPhone && `• ${p.customerPhone}`}</p>
                 )}
                 <p className="text-xs text-gray-500 mb-3">
                   {p.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
@@ -220,11 +223,11 @@ export default function LiveOrdersPage() {
                   <div className="flex gap-2">
                     <button onClick={() => confirmPayment(p, true)}
                       className="flex-1 py-2 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-lg text-sm transition">
-                      ✓ Payment Received
+                      <Check className="w-4 h-4" aria-hidden="true" /> Payment Received
                     </button>
                     <button onClick={() => confirmPayment(p, false)}
                       className="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg text-sm transition">
-                      ✕ Not Received
+                      <X className="w-4 h-4" aria-hidden="true" /> Not Received
                     </button>
                   </div>
                 ) : (
@@ -282,7 +285,7 @@ export default function LiveOrdersPage() {
       {/* Orders */}
       {filteredOrders.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
-          <p className="text-3xl mb-3">📭</p>
+          <p className="text-3xl mb-3"><Inbox className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <p className="text-gray-500">{q || tableFilter !== "ALL" ? "No orders match your search" : "No orders yet"}</p>
         </div>
       ) : (
@@ -292,30 +295,30 @@ export default function LiveOrdersPage() {
             return (
               <div key={order.id} className={`rounded-xl border-2 p-4 ${config.bg} ${order.status === "NEW" ? "animate-pulse" : ""}`}>
                 {/* Header */}
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
                   <div>
                     <span className="font-bold text-lg">#{order.orderNumber}</span>
-                    <span className="ml-2 text-sm text-gray-500">🪑 {order.tableLabel}</span>
+                    <span className="ml-2 text-sm text-gray-500"><Armchair className="w-4 h-4" aria-hidden="true" /> {order.tableLabel}</span>
                   </div>
-                  <span className={`text-sm font-semibold ${config.color}`}>{config.label}</span>
+                  <span className={`inline-flex items-center gap-1 text-sm font-semibold ${config.color}`}><config.icon className="w-4 h-4" aria-hidden="true" />{config.label}</span>
                 </div>
 
                 {order.paidOnline && (
                   <p className="text-xs font-semibold text-green-700 bg-green-100 inline-block rounded px-2 py-0.5 mb-2">
-                    ✓ Paid online
+                    <Check className="w-4 h-4" aria-hidden="true" /> Paid online
                   </p>
                 )}
 
                 {/* Customer */}
                 {order.customerName && (
-                  <p className="text-sm text-gray-600 mb-2">👤 {order.customerName}</p>
+                  <p className="text-sm text-gray-600 mb-2"><UserRound className="w-4 h-4" aria-hidden="true" /> {order.customerName}</p>
                 )}
 
                 {/* Items */}
                 <div className="bg-white/70 rounded-lg p-3 mb-3">
                   {order.items.map((item, i) => (
                     <div key={i} className="text-sm mb-1.5 last:mb-0">
-                      <div className="flex justify-between">
+                      <div className="flex flex-wrap justify-between gap-2">
                         <span>
                           <span className="font-medium">{item.quantity}×</span> {item.name}
                           {item.variant && <span className="text-gray-400"> ({item.variant})</span>}
@@ -326,18 +329,18 @@ export default function LiveOrdersPage() {
                         <p className="text-xs text-gray-400 ml-5">+ {item.addons.join(", ")}</p>
                       )}
                       {item.instruction && (
-                        <p className="text-xs text-[#1E6FD9] ml-5">📝 {item.instruction}</p>
+                        <p className="text-xs text-[#1E6FD9] ml-5"><StickyNote className="w-4 h-4" aria-hidden="true" /> {item.instruction}</p>
                       )}
                     </div>
                   ))}
                 </div>
 
                 {order.specialInstruction && (
-                  <p className="text-xs text-[#1558B0] mb-2">📝 {order.specialInstruction}</p>
+                  <p className="text-xs text-[#1558B0] mb-2"><StickyNote className="w-4 h-4" aria-hidden="true" /> {order.specialInstruction}</p>
                 )}
 
                 {/* Total + Time */}
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
                   <span className="font-bold text-lg">₹{order.total.toFixed(0)}</span>
                   <span className="text-xs text-gray-400">{timeAgo(order.createdAt)}</span>
                 </div>
@@ -347,7 +350,7 @@ export default function LiveOrdersPage() {
                   {config.next && (
                     <button onClick={() => updateStatus(order.id, config.next!)}
                       className="flex-1 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold rounded-lg text-sm transition">
-                      {config.nextLabel}
+                      {config.nextIcon && <config.nextIcon className="w-4 h-4" aria-hidden="true" />} {config.nextLabel}
                     </button>
                   )}
                   {order.status !== "AWAITING_PAYMENT" && order.status !== "CANCELLED" && (
@@ -359,13 +362,13 @@ export default function LiveOrdersPage() {
                       title="Print KOT"
                       className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm transition"
                     >
-                      🖨️
+                      <Printer className="w-4 h-4" aria-hidden="true" />
                     </a>
                   )}
                   {canCancel && order.status !== "COMPLETED" && order.status !== "CANCELLED" && (
                     <button onClick={() => cancelOrder(order)} aria-label={`Cancel order ${order.orderNumber}`}
                       className="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg text-sm transition">
-                      ✕
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}
                 </div>

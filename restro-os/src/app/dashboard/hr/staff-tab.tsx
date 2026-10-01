@@ -3,6 +3,7 @@
 import { confirmDialog } from "@/components/dialogs";
 import { useState } from "react";
 import { api, input, rupees } from "./shared";
+import { CircleCheck, Pencil } from "lucide-react";
 
 export interface HrStaff {
   id: string;
@@ -114,7 +115,32 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
         </div>
       )}
 
-      <div className="bg-white rounded-xl border overflow-x-auto">
+      {/* Phone pe cards — table side-scroll nahi */}
+      <div className="md:hidden space-y-3">
+        {staff.length === 0 && <p className="bg-white rounded-xl border px-4 py-10 text-center text-gray-500">No staff yet.</p>}
+        {staff.map((s) => (
+          <div key={s.id} className={`bg-white rounded-xl border p-4 ${s.isActive ? "" : "opacity-50"}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-medium text-gray-900">{s.name} {s.hasLogin && <span className="text-xs text-gray-500">· <CircleCheck className="w-4 h-4" aria-hidden="true" /> login</span>}</p>
+                <p className="text-sm text-gray-600">{s.designation}{s.phone ? ` · ${s.phone}` : ""}</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Joined {new Date(s.joiningDate).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} ·{" "}
+                  {s.salaryAmount > 0 ? `${rupees(s.salaryAmount)} / ${s.salaryType === "DAILY" ? "day" : "month"}` : <span className="text-amber-600">Salary not set</span>}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2 mt-3 text-sm">
+              <button onClick={() => startEdit(s)} className="px-3 h-10 rounded-lg bg-[#E8F3FE] text-[#1558B0] font-medium"><Pencil className="w-4 h-4" aria-hidden="true" /> Edit</button>
+              <button onClick={() => toggleActive(s)} className={`px-3 h-10 rounded-lg font-medium ${s.isActive ? "bg-red-50 text-red-600" : "bg-emerald-50 text-emerald-700"}`}>
+                {s.isActive ? "Mark left" : "Rejoin"}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden md:block bg-white rounded-xl border overflow-x-auto">
         <table className="w-full min-w-[680px]">
           <thead className="bg-gray-50 border-b">
             <tr>
@@ -135,9 +161,9 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
                 <td className="px-4 py-2.5 text-sm">
                   {s.salaryAmount > 0 ? `${rupees(s.salaryAmount)} / ${s.salaryType === "DAILY" ? "day" : "month"}` : <span className="text-amber-600">Not set</span>}
                 </td>
-                <td className="px-4 py-2.5 text-sm">{s.hasLogin ? "✅" : "—"}</td>
+                <td className="px-4 py-2.5 text-sm">{s.hasLogin ? <CircleCheck className="w-4 h-4 text-emerald-600" aria-label="Has login" /> : "—"}</td>
                 <td className="px-4 py-2.5 text-right whitespace-nowrap text-sm">
-                  <button onClick={() => startEdit(s)} className="text-[#1E6FD9] mr-3">✏️ Edit</button>
+                  <button onClick={() => startEdit(s)} className="text-[#1E6FD9] mr-3"><Pencil className="w-4 h-4" aria-hidden="true" /> Edit</button>
                   <button onClick={() => toggleActive(s)} className={s.isActive ? "text-red-500" : "text-emerald-600"}>
                     {s.isActive ? "Mark left" : "Rejoin"}
                   </button>

@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { CircleCheck } from "lucide-react";
 
 function ResetForm() {
   const token = useSearchParams().get("token") || "";
@@ -44,7 +45,7 @@ function ResetForm() {
   if (done) {
     return (
       <>
-        <p className="text-sm text-gray-600 mb-6">✅ Your password has been changed. You can now log in with your new password.</p>
+        <p className="text-sm text-gray-600 mb-6"><CircleCheck className="w-4 h-4" aria-hidden="true" /> Your password has been changed. You can now log in with your new password.</p>
         <Link href="/login" className="block w-full py-2.5 text-center bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold rounded-lg text-sm">
           Log in
         </Link>
