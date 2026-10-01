@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 interface Row {
@@ -75,7 +77,7 @@ export default function AdminRestaurants() {
         body: JSON.stringify(body),
       });
       const j = await res.json();
-      if (!j.success) alert(j.error);
+      if (!j.success) toast.error(j.error);
       return j.success;
     } finally {
       setSaving(false);
@@ -103,7 +105,7 @@ export default function AdminRestaurants() {
   };
 
   const revoke = async (r: Row) => {
-    if (!r.plan || !confirm(`End the current plan for "${r.name}" now? They will lose access immediately.`)) return;
+    if (!r.plan || !(await confirmDialog(`End the current plan for "${r.name}" now? They will lose access immediately.`))) return;
     if (await post({ action: "revoke", subscriptionId: r.plan.id })) load();
   };
 
@@ -169,7 +171,7 @@ export default function AdminRestaurants() {
                     <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${STATUS[r.status].color}`}>{STATUS[r.status].label}</span>
                     {r.plan && (
                       <p className="text-xs text-gray-500 mt-1">
-                        {r.plan.name}{r.plan.source === "ADMIN_GRANT" ? " · free (admin)" : ""}
+                        {r.plan.name}{r.plan.source === "ADMIN_GRANT" ? " · free (admin)" : r.plan.source === "TRIAL_CODE" ? " · trial code" : ""}
                       </p>
                     )}
                   </td>

@@ -1,6 +1,8 @@
 "use client";
 
+import { toast } from "sonner";
 import { useCallback, useEffect, useState } from "react";
+import { PageSkeleton } from "../page-skeleton";
 
 interface Settings {
   counterEnabled: boolean;
@@ -110,10 +112,10 @@ export default function PaymentsPage() {
         setS(data.data);
         return true;
       }
-      alert(data.error);
+      toast.error(data.error);
       return false;
     } catch {
-      alert("Something went wrong");
+      toast.error("Something went wrong");
       return false;
     } finally {
       setSaving("");
@@ -136,7 +138,7 @@ export default function PaymentsPage() {
 
   const submitBank = async () => {
     if (bank.accountNumber !== bank.confirmAccountNumber) {
-      alert("Bank account numbers do not match");
+      toast.error("Bank account numbers do not match");
       return;
     }
     setSaving("bank");
@@ -154,7 +156,7 @@ export default function PaymentsPage() {
         setBank(emptyBank);
         load();
       } else {
-        alert(data.error);
+        toast.error(data.error);
         load();
       }
     } finally {
@@ -167,14 +169,14 @@ export default function PaymentsPage() {
     try {
       const res = await fetch("/api/payment-settings/linked-account");
       const data = await res.json();
-      if (!data.success) alert(data.error);
+      if (!data.success) toast.error(data.error);
       load();
     } finally {
       setSaving("");
     }
   };
 
-  if (loading || !s) return <p className="text-gray-500 py-20 text-center">Loading payment settings...</p>;
+  if (loading || !s) return <PageSkeleton />;
 
   const linkedStatus = s.linkedAccountStatus ? STATUS_LABEL[s.linkedAccountStatus] || { label: s.linkedAccountStatus, color: "bg-gray-100 text-gray-700" } : null;
   const bankFormAllowed = !s.linkedAccountStatus || ["created", "stakeholder_added", "needs_clarification"].includes(s.linkedAccountStatus);

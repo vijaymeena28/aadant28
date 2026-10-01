@@ -112,6 +112,46 @@ export async function POST(request: Request) {
   }
 }
 
+type OptionInput = { id?: string; name: string; price: number };
+
+function parseOptions(raw: unknown): OptionInput[] | null | "invalid" {
+  if (raw === undefined) return null;
+  if (!Array.isArray(raw) || raw.length > 30) return "invalid";
+  const out: OptionInput[] = [];
+  for (const o of raw) {
+    const name = typeof o?.name === "string" ? o.name.trim() : "";
+    if (!name || name.length > 100 || !isValidPrice(o?.price)) return "invalid";
+    out.push({ id: typeof o.id === "string" ? o.id : undefined, name, price: parseFloat(String(o.price)) });
+  }
+  return out;
+}
+
+// Purane options update, naye create, hataaye gaye chhupa do (delete nahi — order history safe)
+type OptionDelegate = {
+  findMany(args: { where: { menuItemId: string; isAvailable: boolean } }): Promise<{ id: string }[]>;
+  updateMany(args: { where: { id: string | { in: string[] }; menuItemId: string }; data: object }): Promise<unknown>;
+  create(args: { data: { menuItemId: string; name: string; price: number; sortOrder: number } }): Promise<unknown>;
+};
+
+async function syncOptions(delegate: OptionDelegate, menuItemId: string, options: OptionInput[]) {
+  const existing = await delegate.findMany({ where: { menuItemId, isAvailable: true } });
+  const keep = new Set(options.map((o) => o.id).filter(Boolean));
+  const removed = existing.map((e) => e.id).filter((id) => !keep.has(id));
+  if (removed.length) {
+    await delegate.updateMany({ where: { id: { in: removed }, menuItemId }, data: { isAvailable: false } });
+  }
+  for (const [i, o] of options.entries()) {
+    if (o.id && existing.some((e) => e.id === o.id)) {
+      await delegate.updateMany({
+        where: { id: o.id, menuItemId },
+        data: { name: o.name, price: o.price, sortOrder: i + 1 },
+      });
+    } else {
+      await delegate.create({ data: { menuItemId, name: o.name, price: o.price, sortOrder: i + 1 } });
+    }
+  }
+}
+
 // PATCH — Item update karo (availability, bestseller, etc.)
 export async function PATCH(request: Request) {
   try {
@@ -157,12 +197,37 @@ export async function PATCH(request: Request) {
       }
       allowedUpdates.basePrice = parseFloat(updates.basePrice);
     }
-    if (updates.foodType) allowedUpdates.foodType = updates.foodType;
+    if (updates.foodType) {
+      if (!["VEG", "NON_VEG", "EGG"].includes(updates.foodType)) {
+        return NextResponse.json({ success: false, error: "Invalid food type" }, { status: 400 });
+      }
+      allowedUpdates.foodType = updates.foodType;
+    }
+    if (updates.name !== undefined && !String(updates.name).trim()) {
+      return NextResponse.json({ success: false, error: "Name cannot be empty" }, { status: 400 });
+    }
 
-    const updated = await db.menuItem.update({
-      where: { id: itemId },
-      data: allowedUpdates,
-      include: { variants: true, addons: true },
+    // Variants/add-ons — edit form poori list bhejta hai (id wale purane, bina id ke naye)
+    const variants = parseOptions(updates.variants);
+    const addons = parseOptions(updates.addons);
+    if (variants === "invalid" || addons === "invalid") {
+      return NextResponse.json(
+        { success: false, error: "Each option needs a name and a price between 0 and 1,00,000" },
+        { status: 400 }
+      );
+    }
+
+    const updated = await db.$transaction(async (tx) => {
+      if (variants) await syncOptions(tx.menuVariant, itemId, variants);
+      if (addons) await syncOptions(tx.menuAddon, itemId, addons);
+      return tx.menuItem.update({
+        where: { id: itemId },
+        data: allowedUpdates,
+        include: {
+          variants: { where: { isAvailable: true }, orderBy: { sortOrder: "asc" } },
+          addons: { where: { isAvailable: true }, orderBy: { sortOrder: "asc" } },
+        },
+      });
     });
 
     clearMenuCache(ctx.restaurantId);

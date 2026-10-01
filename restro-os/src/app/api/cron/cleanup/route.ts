@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { todayKey } from "@/lib/time";
 
 // Roz raat Vercel Cron chalata hai (vercel.json) — purana log/history data hatao taaki DB na phoole.
 // Orders, invoices, customers KABHI nahi hatte (GST ke liye saalon rakhne padte hain).
@@ -15,13 +16,19 @@ export async function GET(request: Request) {
     const days = Math.max(90, Number(process.env.DATA_RETENTION_DAYS) || 365);
     const cutoff = new Date(Date.now() - days * 86400000);
 
-    const [auditLogs, statusHistory, stockMoves, resetTokens] = await Promise.all([
+    // Daily order/KOT counters (key ke end mein YYYY-MM-DD) — 2 din se purane kaam ke nahi
+    const counterCutoff = todayKey(new Date(Date.now() - 2 * 86400000));
+
+    const [auditLogs, statusHistory, stockMoves, resetTokens, rateKeys, dayCounters] = await Promise.all([
       db.auditLog.deleteMany({ where: { createdAt: { lt: cutoff } } }),
       db.orderStatusHistory.deleteMany({ where: { changedAt: { lt: cutoff } } }),
       // Stock ki current quantity StockItem.currentQty mein hai — ye sirf history hai
       db.stockMove.deleteMany({ where: { createdAt: { lt: cutoff } } }),
       // Expire ho chuke password reset links
       db.passwordResetToken.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
+      // Rate limit windows — sab minutes/ghanton wale, raat ko sab hata do
+      db.$executeRaw`DELETE FROM counters WHERE key LIKE 'rl:%'`,
+      db.$executeRaw`DELETE FROM counters WHERE key ~ '^(order|kot):.*:[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND right(key, 10) < ${counterCutoff}`,
     ]);
 
     return NextResponse.json({
@@ -33,6 +40,8 @@ export async function GET(request: Request) {
           orderStatusHistory: statusHistory.count,
           stockMoves: stockMoves.count,
           passwordResetTokens: resetTokens.count,
+          rateLimitKeys: rateKeys,
+          dailyCounters: dayCounters,
         },
       },
     });

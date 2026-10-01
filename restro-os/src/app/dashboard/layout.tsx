@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { getSession } from "@/lib/auth";
+import { getSession, sessionIsCurrent } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DashboardSidebar } from "./sidebar";
 import { LogoutButton } from "./logout-button";
@@ -15,6 +15,12 @@ export default async function DashboardLayout({
   const session = await getSession();
 
   if (!session.userId) {
+    redirect("/login");
+  }
+
+  // Password kahin aur badla gaya — is device ko dobara login karna hoga
+  const me = await db.user.findUnique({ where: { id: session.userId }, select: { sessionVersion: true } });
+  if (!me || !sessionIsCurrent(session, me)) {
     redirect("/login");
   }
 

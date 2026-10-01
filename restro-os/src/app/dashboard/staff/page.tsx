@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { PageSkeleton } from "../page-skeleton";
 
@@ -62,7 +64,7 @@ export default function StaffPage() {
         setShowForm(false);
         fetchStaff();
       } else {
-        alert(data.error);
+        toast.error(data.error);
       }
     } finally {
       setSaving(false);
@@ -77,20 +79,20 @@ export default function StaffPage() {
     });
     const data = await res.json();
     if (data.success) fetchStaff();
-    else alert(data.error);
+    else toast.error(data.error);
   };
 
-  const resetPassword = (m: StaffMember) => {
-    const password = prompt(`New password for ${m.name} (min 8 characters)`);
+  const resetPassword = async (m: StaffMember) => {
+    const password = await promptDialog(`New password for ${m.name} (min 8 characters)`);
     if (password) update(m.id, { password });
   };
 
   const remove = async (m: StaffMember) => {
-    if (!confirm(`Remove ${m.name} from your staff?`)) return;
+    if (!(await confirmDialog(`Remove ${m.name} from your staff?`))) return;
     const res = await fetch(`/api/staff?id=${m.id}`, { method: "DELETE" });
     const data = await res.json();
     if (data.success) fetchStaff();
-    else alert(data.error);
+    else toast.error(data.error);
   };
 
   const canManage = (m: StaffMember) => !m.isMe && assignable.includes(m.role);
@@ -141,7 +143,46 @@ export default function StaffPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl border overflow-x-auto">
+      {/* Phone pe cards — table side-scroll nahi */}
+      <div className="md:hidden space-y-3">
+        {staff.map((m) => (
+          <div key={m.id} className={`bg-white rounded-xl border p-4 ${m.isActive ? "" : "opacity-50"}`}>
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <div className="min-w-0">
+                <p className="font-medium">{m.name} {m.isMe && <span className="text-xs text-gray-400">(you)</span>}</p>
+                <p className="text-sm text-gray-600 truncate">{m.email}</p>
+              </div>
+              {canManage(m) ? (
+                <button onClick={() => update(m.id, { isActive: !m.isActive })}
+                  className={`text-xs px-3 py-2 rounded-full font-medium shrink-0 ${m.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
+                  {m.isActive ? "Active" : "Blocked"}
+                </button>
+              ) : (
+                <span className="text-xs text-gray-500 shrink-0">{m.isActive ? "Active" : "Blocked"}</span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {canManage(m) ? (
+                <select value={m.role} onChange={(e) => update(m.id, { role: e.target.value })}
+                  aria-label={`Role for ${m.name}`}
+                  className="text-sm border rounded-lg px-2 h-10">
+                  {assignable.map((r) => <option key={r} value={r}>{ROLE_INFO[r].label}</option>)}
+                </select>
+              ) : (
+                <span className={`text-xs px-2 py-1 rounded-full font-medium ${ROLE_INFO[m.role]?.color}`}>{ROLE_INFO[m.role]?.label || m.role}</span>
+              )}
+              {canManage(m) && (
+                <>
+                  <button onClick={() => resetPassword(m)} className="text-sm px-3 h-10 rounded-lg bg-gray-100">🔑 Password</button>
+                  <button onClick={() => remove(m)} className="text-sm px-3 h-10 rounded-lg bg-red-50 text-red-600">🗑️ Remove</button>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden md:block bg-white rounded-xl border overflow-x-auto">
         <table className="w-full min-w-[640px]">
           <thead className="bg-gray-50 border-b">
             <tr>

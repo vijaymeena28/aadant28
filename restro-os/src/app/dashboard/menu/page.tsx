@@ -1,6 +1,8 @@
 "use client";
 
+import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { PageSkeleton } from "../page-skeleton";
 
 interface Variant {
@@ -38,15 +40,60 @@ export default function MenuPage() {
   const [loading, setLoading] = useState(true);
   const [newCatName, setNewCatName] = useState("");
   const [showAddItem, setShowAddItem] = useState<string | null>(null);
+  // Edit mode — kaunsa item edit ho raha hai (null = naya item)
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [savingItem, setSavingItem] = useState(false);
   const [itemForm, setItemForm] = useState({
     name: "",
     description: "",
     basePrice: "",
     foodType: "VEG",
     isBestseller: false,
-    variants: [] as { name: string; price: string }[],
-    addons: [] as { name: string; price: string }[],
+    variants: [] as { id?: string; name: string; price: string }[],
+    addons: [] as { id?: string; name: string; price: string }[],
   });
+
+  const emptyForm = () => ({
+    name: "",
+    description: "",
+    basePrice: "",
+    foodType: "VEG",
+    isBestseller: false,
+    variants: [] as { id?: string; name: string; price: string }[],
+    addons: [] as { id?: string; name: string; price: string }[],
+  });
+
+  // Server ka jawab padho — fail hua toh toast, network gaya toh bhi toast
+  const call = async (url: string, init?: RequestInit) => {
+    try {
+      const res = await fetch(url, init);
+      const data = await res.json();
+      if (!data.success) toast.error(data.error || "Something went wrong");
+      return data.success ? data : null;
+    } catch {
+      toast.error("Network problem — please try again");
+      return null;
+    }
+  };
+  const jsonInit = (method: string, body: unknown): RequestInit => ({
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  const startEdit = (categoryId: string, item: MenuItem) => {
+    setShowAddItem(categoryId);
+    setEditingId(item.id);
+    setItemForm({
+      name: item.name,
+      description: item.description || "",
+      basePrice: String(Number(item.basePrice)),
+      foodType: item.foodType,
+      isBestseller: item.isBestseller,
+      variants: item.variants.map((v) => ({ id: v.id, name: v.name, price: String(Number(v.price)) })),
+      addons: item.addons.map((a) => ({ id: a.id, name: a.name, price: String(Number(a.price)) })),
+    });
+  };
 
   const fetchMenu = async () => {
     try {
@@ -67,32 +114,18 @@ export default function MenuPage() {
   // Category banao
   const handleAddCategory = async () => {
     if (!newCatName.trim()) return;
-    const res = await fetch("/api/menu/categories", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newCatName }),
-    });
-    const data = await res.json();
-    if (data.success) {
+    if (await call("/api/menu/categories", jsonInit("POST", { name: newCatName }))) {
       setNewCatName("");
+      toast.success("Category added");
       fetchMenu();
-    } else {
-      alert(data.error);
     }
   };
 
   // Category rename
   const handleRenameCategory = async (cat: Category) => {
-    const name = prompt("New category name", cat.name);
+    const name = await promptDialog("New category name", cat.name);
     if (!name || !name.trim() || name.trim() === cat.name) return;
-    const res = await fetch("/api/menu/categories", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ categoryId: cat.id, name }),
-    });
-    const data = await res.json();
-    if (data.success) fetchMenu();
-    else alert(data.error);
+    if (await call("/api/menu/categories", jsonInit("PATCH", { categoryId: cat.id, name }))) fetchMenu();
   };
 
   // Category delete — uske saare items bhi jaayenge
@@ -100,77 +133,68 @@ export default function MenuPage() {
     const msg = cat.items.length
       ? `Delete "${cat.name}" and its ${cat.items.length} items? This cannot be undone.`
       : `Delete "${cat.name}"?`;
-    if (!confirm(msg)) return;
-    const res = await fetch(`/api/menu/categories?categoryId=${cat.id}`, { method: "DELETE" });
-    const data = await res.json();
-    if (data.success) fetchMenu();
-    else alert(data.error);
+    if (!(await confirmDialog(msg))) return;
+    if (await call(`/api/menu/categories?categoryId=${cat.id}`, { method: "DELETE" })) {
+      toast.success(`"${cat.name}" deleted`);
+      fetchMenu();
+    }
   };
 
-  // Item banao
-  const handleAddItem = async (categoryId: string) => {
-    if (!itemForm.name || !itemForm.basePrice) {
-      alert("Please enter a name and price");
+  // Item banao / edit karo
+  const handleSaveItem = async (categoryId: string) => {
+    if (!itemForm.name.trim() || itemForm.basePrice === "") {
+      toast.error("Please enter a name and price");
       return;
     }
-    const res = await fetch("/api/menu/items", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        categoryId,
-        ...itemForm,
-        variants: itemForm.variants.filter((v) => v.name && v.price),
-        addons: itemForm.addons.filter((a) => a.name && a.price),
-      }),
-    });
-    const data = await res.json();
-    if (data.success) {
+    if (savingItem) return;
+    const payload = {
+      ...itemForm,
+      variants: itemForm.variants.filter((v) => v.name.trim() && v.price !== ""),
+      addons: itemForm.addons.filter((a) => a.name.trim() && a.price !== ""),
+    };
+    setSavingItem(true);
+    const ok = editingId
+      ? await call("/api/menu/items", jsonInit("PATCH", { itemId: editingId, ...payload }))
+      : await call("/api/menu/items", jsonInit("POST", { categoryId, ...payload }));
+    setSavingItem(false);
+    if (ok) {
+      toast.success(editingId ? "Item updated" : "Item added");
       setShowAddItem(null);
-      setItemForm({
-        name: "",
-        description: "",
-        basePrice: "",
-        foodType: "VEG",
-        isBestseller: false,
-        variants: [],
-        addons: [],
-      });
+      setEditingId(null);
+      setItemForm(emptyForm());
       fetchMenu();
-    } else {
-      alert(data.error);
     }
   };
 
   // Availability toggle
+  // Turant screen pe badlo, fail ho toh wapas
+  const patchItemLocal = (itemId: string, patch: Partial<MenuItem>) =>
+    setCategories((prev) =>
+      prev.map((c) => ({ ...c, items: c.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) }))
+    );
+
   const toggleAvailability = async (itemId: string, current: boolean) => {
-    const res = await fetch("/api/menu/items", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ itemId, isAvailable: !current }),
-    });
-    const data = await res.json();
-    if (data.success) fetchMenu();
+    patchItemLocal(itemId, { isAvailable: !current });
+    if (!(await call("/api/menu/items", jsonInit("PATCH", { itemId, isAvailable: !current })))) {
+      patchItemLocal(itemId, { isAvailable: current });
+    }
   };
 
   // Bestseller toggle
   const toggleBestseller = async (itemId: string, current: boolean) => {
-    const res = await fetch("/api/menu/items", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ itemId, isBestseller: !current }),
-    });
-    const data = await res.json();
-    if (data.success) fetchMenu();
+    patchItemLocal(itemId, { isBestseller: !current });
+    if (!(await call("/api/menu/items", jsonInit("PATCH", { itemId, isBestseller: !current })))) {
+      patchItemLocal(itemId, { isBestseller: current });
+    }
   };
 
   // Delete item
   const handleDelete = async (itemId: string, name: string) => {
-    if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
-    const res = await fetch(`/api/menu/items?itemId=${itemId}`, {
-      method: "DELETE",
-    });
-    const data = await res.json();
-    if (data.success) fetchMenu();
+    if (!(await confirmDialog(`Delete "${name}"? This cannot be undone.`))) return;
+    if (await call(`/api/menu/items?itemId=${itemId}`, { method: "DELETE" })) {
+      toast.success(`"${name}" deleted`);
+      fetchMenu();
+    }
   };
 
   // Add variant row
@@ -240,16 +264,9 @@ export default function MenuPage() {
               <button onClick={() => handleDeleteCategory(cat)} className="text-xs text-red-500 hover:text-red-700">🗑️ Delete</button>
               <button
                 onClick={() => {
-                  setShowAddItem(showAddItem === cat.id ? null : cat.id);
-                  setItemForm({
-                    name: "",
-                    description: "",
-                    basePrice: "",
-                    foodType: "VEG",
-                    isBestseller: false,
-                    variants: [],
-                    addons: [],
-                  });
+                  setShowAddItem(showAddItem === cat.id && !editingId ? null : cat.id);
+                  setEditingId(null);
+                  setItemForm(emptyForm());
                 }}
                 className="px-4 py-2 bg-[#E8F3FE] text-[#1558B0] hover:bg-[#DCEBFC] font-medium rounded-lg text-sm transition"
               >
@@ -261,6 +278,9 @@ export default function MenuPage() {
             {/* Add Item Form */}
             {showAddItem === cat.id && (
               <div className="border border-[#CFE3F9] rounded-lg p-4 mb-4 bg-[#E8F3FE]/30">
+                <p className="text-sm font-semibold text-[#1558B0] mb-3">
+                  {editingId ? `Editing: ${itemForm.name || "item"}` : "New item"}
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                   <input
                     type="text"
@@ -339,6 +359,13 @@ export default function MenuPage() {
                         }}
                         className="w-24 px-3 py-2 border border-gray-300 rounded-lg text-sm"
                       />
+                      <button
+                        aria-label="Remove variant"
+                        onClick={() => setItemForm({ ...itemForm, variants: itemForm.variants.filter((_, j) => j !== i) })}
+                        className="w-10 text-gray-400 hover:text-red-600"
+                      >
+                        ✕
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -374,19 +401,30 @@ export default function MenuPage() {
                         }}
                         className="w-24 px-3 py-2 border border-gray-300 rounded-lg text-sm"
                       />
+                      <button
+                        aria-label="Remove add-on"
+                        onClick={() => setItemForm({ ...itemForm, addons: itemForm.addons.filter((_, j) => j !== i) })}
+                        className="w-10 text-gray-400 hover:text-red-600"
+                      >
+                        ✕
+                      </button>
                     </div>
                   ))}
                 </div>
 
                 <div className="flex gap-2">
                   <button
-                    onClick={() => handleAddItem(cat.id)}
-                    className="px-5 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
+                    onClick={() => handleSaveItem(cat.id)}
+                    disabled={savingItem}
+                    className="px-5 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:opacity-60 text-white font-medium rounded-lg text-sm transition"
                   >
-                    Save Item
+                    {savingItem ? "Saving…" : editingId ? "Save Changes" : "Save Item"}
                   </button>
                   <button
-                    onClick={() => setShowAddItem(null)}
+                    onClick={() => {
+                      setShowAddItem(null);
+                      setEditingId(null);
+                    }}
                     className="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm transition"
                   >
                     Cancel
@@ -450,10 +488,16 @@ export default function MenuPage() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 ml-4">
+                      <div className="flex flex-wrap items-center justify-end gap-2 ml-4">
+                        <button
+                          onClick={() => startEdit(cat.id, item)}
+                          className="text-sm px-3 py-2 rounded bg-[#E8F3FE] text-[#1558B0] hover:bg-[#DCEBFC] font-medium"
+                        >
+                          ✏️ Edit
+                        </button>
                         <button
                           onClick={() => toggleBestseller(item.id, item.isBestseller)}
-                          className={`text-xs px-2 py-1 rounded ${
+                          className={`text-sm px-3 py-2 rounded ${
                             item.isBestseller
                               ? "bg-yellow-100 text-yellow-700"
                               : "bg-gray-100 text-gray-500"
@@ -464,7 +508,7 @@ export default function MenuPage() {
                         </button>
                         <button
                           onClick={() => toggleAvailability(item.id, item.isAvailable)}
-                          className={`text-xs px-3 py-1 rounded font-medium ${
+                          className={`text-sm px-3 py-2 rounded font-medium ${
                             item.isAvailable
                               ? "bg-green-100 text-green-700"
                               : "bg-red-100 text-red-700"
@@ -474,7 +518,8 @@ export default function MenuPage() {
                         </button>
                         <button
                           onClick={() => handleDelete(item.id, item.name)}
-                          className="text-xs px-2 py-1 bg-red-50 text-red-500 hover:bg-red-100 rounded"
+                          aria-label={`Delete ${item.name}`}
+                          className="text-sm px-3 py-2 bg-red-50 text-red-500 hover:bg-red-100 rounded"
                         >
                           🗑️
                         </button>

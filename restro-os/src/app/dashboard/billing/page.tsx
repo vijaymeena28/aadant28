@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
 
@@ -68,6 +69,9 @@ export default function BillingPage() {
   const [notes, setNotes] = useState("");
   const [rewardId, setRewardId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [markServed, setMarkServed] = useState(false);
+  // Cash — customer ne kitna diya, kitna wapas dena hai
+  const [cashGiven, setCashGiven] = useState("");
 
   const fetchBilling = useCallback(async () => {
     try {
@@ -95,6 +99,8 @@ export default function BillingPage() {
     setPaymentMethod("CASH");
     setNotes("");
     setRewardId(null);
+    setMarkServed(false);
+    setCashGiven("");
   };
 
   // Live preview — server bhi same formula use karta hai
@@ -132,6 +138,7 @@ export default function BillingPage() {
           paymentMethod,
           notes: notes || undefined,
           rewardId: rewardId || undefined,
+          markServed,
         }),
       });
       const data = await res.json();
@@ -139,16 +146,52 @@ export default function BillingPage() {
         const sessionId = settling.sessionId;
         setSettling(null);
         fetchBilling();
-        if (data.data.invoice) window.open(`/print/bill/${sessionId}`, "_blank");
+        if (data.data.invoice) {
+          const url = `/print/bill/${sessionId}?autoprint=1`;
+          // Popup blocker ne rok diya toh button de do
+          const win = window.open(url, "_blank");
+          toast.success(`Bill ${data.data.invoice.invoiceNumber} settled — table is free`, {
+            ...(win ? {} : { action: { label: "Print bill", onClick: () => window.open(url, "_blank") } }),
+            duration: 8000,
+          });
+        } else {
+          toast.success("Table closed");
+        }
       } else {
-        alert(data.error);
+        toast.error(data.error || "Could not settle the bill");
+        // Orders badal gaye the — fresh data lao
+        if (res.status === 409) {
+          setSettling(null);
+          fetchBilling();
+        }
       }
     } catch {
-      alert("Something went wrong");
+      toast.error("Network problem — the bill was not settled. Please try again.");
     } finally {
       setSaving(false);
     }
   };
+
+  // Settle modal shortcuts: Esc band, Enter settle, 1-4 payment method (input mein type karte waqt nahi — galti se settle na ho)
+  const settleRef = useRef(handleSettle);
+  settleRef.current = handleSettle;
+  const canSettle =
+    !!settling && !saving && !(settling.pendingInKitchen > 0 && !markServed) && settling.awaitingVerification === 0;
+  useEffect(() => {
+    if (!settling) return;
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (e.key === "Escape") setSettling(null);
+      else if (e.key === "Enter" && !typing && canSettle && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        settleRef.current();
+      } else if (!typing && ["1", "2", "3", "4"].includes(e.key)) {
+        setPaymentMethod(PAYMENT_METHODS[Number(e.key) - 1].key);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settling, canSettle]);
 
   const formatTime = (date: string) =>
     new Date(date).toLocaleTimeString("en-IN", {
@@ -294,14 +337,22 @@ export default function BillingPage() {
           <div className="bg-white rounded-2xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between mb-4">
               <h2 className="text-xl font-bold">Bill — 🪑 {settling.tableLabel}</h2>
-              <button onClick={() => setSettling(null)} className="text-gray-400 text-xl">✕</button>
+              <button onClick={() => setSettling(null)} aria-label="Close" className="text-gray-400 text-xl w-10 h-10 -mr-2 -mt-2">✕</button>
             </div>
 
             {settling.pendingInKitchen > 0 && (
-              <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3 mb-4">
-                ⚠️ {settling.pendingInKitchen} order(s) still in the kitchen. Mark them Ready or
-                cancel them from Live Orders first.
-              </p>
+              <div className="text-sm text-red-700 bg-red-50 rounded-lg p-3 mb-4">
+                <p>⚠️ {settling.pendingInKitchen} order(s) still marked as in the kitchen.</p>
+                <label className="flex items-center gap-2 mt-2 font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="w-5 h-5"
+                    checked={markServed}
+                    onChange={(e) => setMarkServed(e.target.checked)}
+                  />
+                  Food is served — mark them done and settle
+                </label>
+              </div>
             )}
 
             {settling.awaitingVerification > 0 && (
@@ -409,12 +460,13 @@ export default function BillingPage() {
 
                 {bill.due > 0 && (<>
                 <p className="text-xs text-gray-500 mb-2">Payment method</p>
-                <div className="grid grid-cols-4 gap-2 mb-4">
-                  {PAYMENT_METHODS.map((m) => (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+                  {PAYMENT_METHODS.map((m, i) => (
                     <button
                       key={m.key}
                       onClick={() => setPaymentMethod(m.key)}
-                      className={`py-2 rounded-lg text-xs font-medium border transition ${
+                      title={`Shortcut: ${i + 1}`}
+                      className={`py-3 rounded-lg text-sm font-medium border transition ${
                         paymentMethod === m.key
                           ? "bg-[#1E6FD9] text-white border-[#1E6FD9]"
                           : "bg-white text-gray-700 hover:bg-gray-50"
@@ -424,13 +476,45 @@ export default function BillingPage() {
                     </button>
                   ))}
                 </div>
+                {paymentMethod === "CASH" && (
+                  <div className="flex items-center gap-3 mb-4">
+                    <label className="text-sm text-gray-600 shrink-0" htmlFor="cash-given">Cash received ₹</label>
+                    <input
+                      id="cash-given"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      value={cashGiven}
+                      onChange={(e) => setCashGiven(e.target.value)}
+                      placeholder={bill.due.toFixed(0)}
+                      className="w-28 px-3 py-2 border rounded-lg text-sm"
+                    />
+                    {parseFloat(cashGiven) > 0 && (
+                      <span className={`text-sm font-semibold ${parseFloat(cashGiven) >= bill.due ? "text-green-700" : "text-red-600"}`}>
+                        {parseFloat(cashGiven) >= bill.due
+                          ? `Return ₹${(parseFloat(cashGiven) - bill.due).toFixed(0)}`
+                          : `Short ₹${(bill.due - parseFloat(cashGiven)).toFixed(0)}`}
+                      </span>
+                    )}
+                  </div>
+                )}
                 </>)}
+                {bill.due > 0 && (
+                  <a
+                    href={`/print/bill/${settling.sessionId}?autoprint=1${bill.discount > 0 ? `&discount=${bill.discount}` : ""}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block text-center text-sm text-[#1558B0] border border-[#CFE3F9] rounded-lg py-2.5 mb-3 hover:bg-[#F6FAFF]"
+                  >
+                    🖨️ Print bill for customer (before payment)
+                  </a>
+                )}
               </>
             )}
 
             <button
               onClick={handleSettle}
-              disabled={saving || settling.pendingInKitchen > 0 || settling.awaitingVerification > 0}
+              disabled={!canSettle}
               className="w-full py-3 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 text-white font-bold rounded-xl transition"
             >
               {saving

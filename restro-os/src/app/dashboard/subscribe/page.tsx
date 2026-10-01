@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
 import Link from "next/link";
@@ -19,6 +20,7 @@ interface ActiveSub {
   startDate: string;
   endDate: string;
   amount: number;
+  isTrial: boolean;
 }
 
 type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void };
@@ -45,6 +47,9 @@ export default function SubscribePage() {
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [trialCode, setTrialCode] = useState("");
+  const [applying, setApplying] = useState(false);
+  const [trialStarted, setTrialStarted] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +73,7 @@ export default function SubscribePage() {
   const handlePayment = async (plan: Plan) => {
     const Razorpay = getRazorpay();
     if (!Razorpay) {
-      alert("The payment page is still loading. Please try again in a moment.");
+      toast.error("The payment page is still loading. Please try again in a moment.");
       return;
     }
     setPaying(plan.id);
@@ -80,7 +85,7 @@ export default function SubscribePage() {
       });
       const data = await res.json();
       if (!data.success) {
-        alert(data.error);
+        toast.error(data.error);
         setPaying(null);
         return;
       }
@@ -111,7 +116,7 @@ export default function SubscribePage() {
               setSuccess(true);
               load();
             } else {
-              alert(`${verifyData.error}. If money was deducted, please contact support with your payment ID ${response.razorpay_payment_id}.`);
+              toast.error(`${verifyData.error}. If money was deducted, please contact support with your payment ID ${response.razorpay_payment_id}.`);
             }
           } finally {
             setPaying(null);
@@ -121,8 +126,35 @@ export default function SubscribePage() {
       });
       rzp.open();
     } catch {
-      alert("Could not start the payment. Please try again.");
+      toast.error("Could not start the payment. Please try again.");
       setPaying(null);
+    }
+  };
+
+  // Admin ka diya trial code — allowed owner ko turant free trial
+  const applyTrial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trialCode.trim() || applying) return;
+    setApplying(true);
+    try {
+      const res = await fetch("/api/subscription/trial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trialCode }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTrialStarted(true);
+        setTrialCode("");
+        toast.success(`Free trial started — ${data.data.days} days`);
+        load();
+      } else {
+        toast.error(data.error || "Could not apply the code");
+      }
+    } catch {
+      toast.error("Network problem — please try again");
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -149,6 +181,18 @@ export default function SubscribePage() {
         </div>
       )}
 
+      {trialStarted && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="font-semibold text-emerald-800">🎉 Your free trial is active!</p>
+            <p className="text-sm text-emerald-700">Set up your restaurant, add your menu and start taking orders.</p>
+          </div>
+          <a href="/dashboard" className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm text-center">
+            Go to Dashboard →
+          </a>
+        </div>
+      )}
+
       {/* Current status */}
       {freeAccess ? (
         <div className="bg-[#E8F3FE] border border-[#CFE3F9] rounded-xl p-5 mb-8">
@@ -158,13 +202,13 @@ export default function SubscribePage() {
       ) : active ? (
         <div className="bg-white border-2 border-[#1E6FD9] rounded-xl p-5 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold text-[#1558B0] uppercase tracking-wide">Active plan</p>
+            <p className="text-xs font-semibold text-[#1558B0] uppercase tracking-wide">{active.isTrial ? "Free trial" : "Active plan"}</p>
             <p className="text-xl font-bold text-[#0B2545]">{active.planName}</p>
             <p className="text-sm text-[#5B6B82]">
               Valid till <b>{formatDate(active.endDate)}</b> · {daysLeft} day{daysLeft === 1 ? "" : "s"} left
             </p>
           </div>
-          {daysLeft <= 7 && (
+          {daysLeft <= 7 && !active.isTrial && (
             <span className="text-xs font-semibold text-amber-700 bg-amber-50 rounded-full px-3 py-1 self-start sm:self-center">
               Renew soon to avoid interruption
             </span>
@@ -175,8 +219,37 @@ export default function SubscribePage() {
           <p className="font-semibold text-amber-900">Choose a plan to start using AADANT28</p>
           <p className="text-sm text-amber-800">
             After payment you can set up your restaurant, add your menu and start taking orders.
+            Got a trial code from us? Enter it below.
           </p>
         </div>
+      )}
+
+      {/* Trial code — sirf jab koi plan nahi chal raha */}
+      {!active && !freeAccess && (
+        <form onSubmit={applyTrial} className="bg-white border border-[#D5E7FB] rounded-xl p-5 mb-8">
+          <label htmlFor="trial-code" className="block font-semibold text-[#0B2545] mb-1">Have a trial code?</label>
+          <p className="text-sm text-[#5B6B82] mb-3">
+            Enter the code you got from the AADANT28 team. It works only for the email or mobile number it was issued to.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="trial-code"
+              value={trialCode}
+              onChange={(e) => setTrialCode(e.target.value.toUpperCase())}
+              placeholder="TRIAL-XXXX-XXXX"
+              autoComplete="off"
+              maxLength={40}
+              className="flex-1 px-4 h-12 border border-gray-300 rounded-xl font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
+            />
+            <button
+              type="submit"
+              disabled={applying || !trialCode.trim()}
+              className="px-6 h-12 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-xl"
+            >
+              {applying ? "Checking…" : "Apply code"}
+            </button>
+          </div>
+        </form>
       )}
 
       {!paymentsAvailable && !freeAccess && (

@@ -3,7 +3,7 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireAuth, jsonError, type AuthContext } from "@/lib/api";
+import { requireAuth, jsonError, type AuthContext, forgetMembership } from "@/lib/api";
 
 // Owner sab add kar sakta hai (owner chhod ke), Manager sirf neeche wale roles
 function assignableRoles(actorRole: string): UserRole[] {
@@ -155,10 +155,12 @@ export async function PATCH(request: Request) {
       if (password) {
         await tx.user.update({
           where: { id: member.userId },
-          data: { password: await bcrypt.hash(password, 12) },
+          // Staff ke purane logins band — naye password se dobara login
+          data: { password: await bcrypt.hash(password, 12), sessionVersion: { increment: 1 } },
         });
       }
     });
+    forgetMembership(member.userId);
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -179,6 +181,7 @@ export async function DELETE(request: Request) {
     if (found.error) return found.error;
 
     await db.restaurantUser.delete({ where: { id: found.member.id } });
+    forgetMembership(found.member.userId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

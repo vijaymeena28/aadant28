@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 // Inventory page ke tabs ke common types + helpers
 
 export interface StockItem {
@@ -36,10 +37,10 @@ export async function api(url: string, method = "GET", body?: object) {
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json();
-    if (!data.success && method !== "GET") alert(data.error);
+    if (!data.success && method !== "GET") toast.error(data.error);
     return data;
   } catch {
-    if (method !== "GET") alert("Something went wrong");
+    if (method !== "GET") toast.error("Something went wrong");
     return { success: false };
   }
 }

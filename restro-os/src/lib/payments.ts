@@ -9,6 +9,7 @@ import { todayKey } from "@/lib/time";
 import { notifyRestaurant } from "@/lib/push";
 import { onOrderToKitchen } from "@/lib/inventory";
 import { afterResponse } from "@/lib/after-response";
+import { lockTable } from "@/lib/locks";
 
 export type PaymentSettingsRow = NonNullable<Awaited<ReturnType<typeof db.paymentSettings.findUnique>>>;
 
@@ -227,11 +228,14 @@ export async function markOrderPaid(params: {
   const { orderId, razorpayPaymentId, confirmedBy } = params;
 
   const activated = await db.$transaction(async (tx) => {
-    const payment = await tx.onlinePayment.findUnique({ where: { orderId } });
-    if (!payment || payment.status === "PAID") return false;
+    // Billing settle ke saath takraav na ho (settle is order ko cancel na kar de)
+    const target = await tx.order.findUnique({ where: { id: orderId }, select: { tableId: true } });
+    if (!target) return false;
+    await lockTable(tx, target.tableId);
 
-    await tx.onlinePayment.update({
-      where: { id: payment.id },
+    // Verify + webhook ek saath aaye toh sirf ek hi PAID mark kare (doosra count 0 pe laut jaaye)
+    const claimed = await tx.onlinePayment.updateMany({
+      where: { orderId, status: { not: "PAID" } },
       data: {
         status: "PAID",
         paidAt: new Date(),
@@ -239,6 +243,7 @@ export async function markOrderPaid(params: {
         confirmedBy: confirmedBy ?? undefined,
       },
     });
+    if (claimed.count === 0) return false;
 
     // Order abhi bhi payment ka wait kar raha ho tabhi kitchen mein bhejo
     const moved = await tx.order.updateMany({

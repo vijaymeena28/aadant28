@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { toast } from "sonner";
 import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
@@ -8,6 +9,8 @@ import { PageSkeleton } from "../page-skeleton";
 export default function KOTPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // Jis order ka button chal raha hai — double tap se do request na jaayein
+  const [busyId, setBusyId] = useState<string | null>(null);
   // Last list ka version — server "unchanged" bole toh kuch update nahi
   const versionRef = useRef("");
 
@@ -34,15 +37,25 @@ export default function KOTPage() {
   usePolling(fetchOrders, 5000);
 
   const updateStatus = async (orderId: string, status: string) => {
-    const res = await fetch("/api/orders", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId, status }),
-    });
-    const data = await res.json();
-    if (!data.success) alert(data.error);
-    window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
-    fetchOrders();
+    if (busyId) return;
+    setBusyId(orderId);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, status }),
+      });
+      const data = await res.json();
+      if (!data.success) toast.error(data.error || "Could not update the order");
+      else if (status === "READY") setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      else setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
+      window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
+      fetchOrders();
+    } catch {
+      toast.error("Network problem — please try again");
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const timeAgo = (date: string) => {
@@ -111,7 +124,16 @@ export default function KOTPage() {
               )}
 
               {/* Actions */}
-              <div className="flex gap-2">
+              <div className={`flex gap-2 ${busyId === order.id ? "opacity-60 pointer-events-none" : ""}`}>
+                <a
+                  href={`/print/kot/${order.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Print KOT"
+                  className="px-4 py-2.5 bg-white border border-gray-300 rounded-lg font-medium text-sm flex items-center"
+                >
+                  🖨️
+                </a>
                 {order.status === "NEW" && (
                   <button onClick={() => updateStatus(order.id, "ACCEPTED")}
                     className="flex-1 py-2.5 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-lg transition">

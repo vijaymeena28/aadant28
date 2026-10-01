@@ -4,6 +4,8 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { nextSeq } from "@/lib/counter";
+import { lockTable } from "@/lib/locks";
+import { getPaymentSettings, upiPaymentInfo } from "@/lib/payments";
 import { startOfToday } from "@/lib/time";
 import { onBillSettled } from "@/lib/inventory";
 import {
@@ -19,6 +21,15 @@ import {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const KITCHEN_PENDING = ["NEW", "ACCEPTED", "PREPARING"];
+
+// Settle ke beech table pe naya order aa gaya / status badla — staff bill dobara dekhe
+class BillChangedError extends Error {}
+
+const ordersFingerprint = (orders: { id: string; status: string; paidOnline: boolean }[]) =>
+  orders
+    .map((o) => `${o.id}:${o.status}:${o.paidOnline}`)
+    .sort()
+    .join("|");
 
 // Bill ka hisaab — ek hi jagah, taaki preview aur final invoice same rahein
 function computeBill(
@@ -181,10 +192,30 @@ export async function GET(request: Request) {
       ]);
       if (!restaurant) return jsonError("Restaurant not found", 404);
       if (!s) return jsonError("Bill not found", 404);
+
+      // Settle se pehle ka bill (customer ko dikhane/UPI se pay karane ke liye) — discount modal se aata hai
+      let draft = null;
+      if (!s.invoice && s.status === "ACTIVE") {
+        const discount = Math.max(0, Number(searchParams.get("discount")) || 0);
+        const bill = computeInvoice(
+          s.orders,
+          discount,
+          Number(restaurant.taxPercent) || 0,
+          Number(restaurant.serviceChargePercent) || 0
+        );
+        const pay = await getPaymentSettings(ctx.restaurantId);
+        const upi =
+          pay?.upiEnabled && pay.upiId && bill.due > 0
+            ? await upiPaymentInfo(pay, bill.due, `Table ${s.table.label} bill`)
+            : null;
+        draft = { ...bill, upi: upi ? { qr: upi.qr, upiId: upi.upiId, payeeName: upi.payeeName } : null };
+      }
+
       return NextResponse.json({
         success: true,
         data: {
           ...formatSession(s, restaurant),
+          draft,
           restaurant: {
             name: restaurant.name,
             address: restaurant.address,
@@ -252,6 +283,8 @@ const settleSchema = z.object({
   paymentMethod: z.enum(["CASH", "UPI", "CARD", "OTHER"]),
   notes: z.string().trim().max(300).optional(),
   rewardId: z.string().min(1).optional(),
+  // Kitchen mein pending orders served ho chuke — settle ke saath hi unhe complete kar do
+  markServed: z.boolean().default(false),
 });
 
 // POST — Table ka bill settle karo: invoice banao + session close (table free)
@@ -265,7 +298,7 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
     }
-    const { sessionId, discount, paymentMethod, notes, rewardId } = parsed.data;
+    const { sessionId, discount, paymentMethod, notes, rewardId, markServed } = parsed.data;
 
     const restaurant = await db.restaurant.findUnique({ where: { id: ctx.restaurantId } });
     if (!restaurant) return jsonError("Restaurant not found", 404);
@@ -275,7 +308,7 @@ export async function POST(request: Request) {
     if (s.status !== "ACTIVE" || s.invoice) return jsonError("The bill for this table has already been settled", 409);
 
     const pending = s.orders.filter((o) => KITCHEN_PENDING.includes(o.status));
-    if (pending.length > 0) {
+    if (pending.length > 0 && !markServed) {
       return jsonError(
         `${pending.length} order(s) still in the kitchen. Mark them Ready/Complete or cancel them first.`,
         400
@@ -308,6 +341,14 @@ export async function POST(request: Request) {
     );
 
     const result = await db.$transaction(async (tx) => {
+      // Customer ka naya order isi table pe ek saath na bane — lock ke baad orders dobara check
+      await lockTable(tx, s.tableId);
+      const fresh = await tx.order.findMany({
+        where: { sessionId },
+        select: { id: true, status: true, paidOnline: true },
+      });
+      if (ordersFingerprint(fresh) !== ordersFingerprint(s.orders)) throw new BillChangedError();
+
       // Double-settle se bachne ke liye — sirf ACTIVE session hi close hoga
       const closed = await tx.diningSession.updateMany({
         where: { id: sessionId, status: "ACTIVE" },
@@ -315,12 +356,20 @@ export async function POST(request: Request) {
       });
       if (closed.count === 0) return null;
 
-      // Served (READY) orders ko COMPLETED karo
-      const ready = s.orders.filter((o) => o.status === "READY");
+      // Served (READY) orders ko COMPLETED karo — markServed pe kitchen wale bhi
+      const ready = s.orders.filter(
+        (o) => o.status === "READY" || (markServed && KITCHEN_PENDING.includes(o.status))
+      );
       for (const o of ready) {
         await tx.order.update({ where: { id: o.id }, data: { status: "COMPLETED" } });
         await tx.orderStatusHistory.create({
-          data: { orderId: o.id, fromStatus: "READY", toStatus: "COMPLETED", changedBy: ctx.userId },
+          data: { orderId: o.id, fromStatus: o.status, toStatus: "COMPLETED", changedBy: ctx.userId },
+        });
+      }
+      if (markServed && pending.length > 0) {
+        await tx.kOT.updateMany({
+          where: { orderId: { in: pending.map((o) => o.id) } },
+          data: { status: "COMPLETED" },
         });
       }
 
@@ -404,6 +453,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     if (error instanceof LoyaltyError) return jsonError(error.message, 400);
+    if (error instanceof BillChangedError) {
+      return jsonError("This table's orders just changed. Please review the bill and settle again.", 409);
+    }
     console.error("Settle bill error:", error);
     return jsonError("Something went wrong", 500);
   }

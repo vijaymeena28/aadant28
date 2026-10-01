@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -18,13 +19,42 @@ export function OrderAlerts() {
   const [pushBusy, setPushBusy] = useState(false);
   const [canPush, setCanPush] = useState(false);
   const { soundOn, enableSound, disableSound } = useOrderAlert(pendingIds);
+  // Connection health — ye poll har dashboard page pe chalta hai, isliye yahi "heartbeat" hai
+  const [lastOkAt, setLastOkAt] = useState(() => Date.now());
+  const [failing, setFailing] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [loggedOut, setLoggedOut] = useState(false);
+  const [, setClock] = useState(0);
 
   const fetchPending = useCallback(async () => {
     try {
       const res = await fetch("/api/orders/pending");
+      if (res.status === 401) {
+        setLoggedOut(true);
+        return;
+      }
+      if (res.status >= 500) throw new Error("server");
       const data = await res.json();
+      setFailing(false);
+      setLastOkAt(Date.now());
       if (data.success) setPendingIds(data.data);
-    } catch {}
+    } catch {
+      setFailing(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    // "X sec pehle" wala text chalta rahe
+    const t = setInterval(() => setClock((c) => c + 1), 5000);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+      clearInterval(t);
+    };
   }, []);
 
   // Chhupe tab mein bhi chalta hai (dheere) — naye order ki ring na chhoote
@@ -51,19 +81,33 @@ export function OrderAlerts() {
       } else {
         const result = await enablePush();
         if (result.ok) setPushOn(true);
-        else alert(result.error);
+        else toast.error(result.error);
       }
     } catch {
-      alert("Could not enable notifications. Please try again.");
+      toast.error("Could not enable notifications. Please try again.");
     } finally {
       setPushBusy(false);
     }
   };
 
   const onOrdersPage = pathname === "/dashboard/orders" || pathname === "/dashboard/kot";
+  const staleSec = Math.round((Date.now() - lastOkAt) / 1000);
+  const staleText = staleSec < 90 ? `${staleSec}s` : `${Math.round(staleSec / 60)} min`;
 
   return (
-    <div className="fixed bottom-4 right-4 z-30 flex flex-col items-end gap-2">
+    <>
+    {loggedOut ? (
+      <div role="alert" className="fixed top-0 inset-x-0 z-[60] bg-red-600 text-white text-sm text-center px-4 py-2">
+        You have been logged out (password changed or access removed).{" "}
+        <a href="/login" className="underline font-semibold">Log in again</a>
+      </div>
+    ) : (!online || failing) && (
+      <div role="alert" className="fixed top-0 inset-x-0 z-[60] bg-amber-500 text-black text-sm text-center px-4 py-2 font-medium">
+        {!online ? "No internet connection" : "Can't reach the server"} — orders last updated {staleText} ago. Retrying…
+      </div>
+    )}
+    {/* New Order page pe neeche cart bar hai — uske upar rakho */}
+    <div className={`fixed right-4 z-30 flex flex-col items-end gap-2 ${pathname === "/dashboard/orders/new" ? "bottom-24 lg:bottom-4" : "bottom-4"}`}>
       {pendingIds.length > 0 && !onOrdersPage && (
         <Link
           href="/dashboard/orders"
@@ -94,5 +138,6 @@ export function OrderAlerts() {
         </button>
       </div>
     </div>
+    </>
   );
 }

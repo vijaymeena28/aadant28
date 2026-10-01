@@ -2,22 +2,39 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
+
+const schema = z.object({
+  email: z.string().trim().toLowerCase().min(1).max(200),
+  password: z.string().min(1).max(200),
+});
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { email, password } = body;
-
-    if (!email || !password) {
+    const parsed = schema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: "Please enter your email and password" },
         { status: 400 }
       );
     }
+    const { email, password } = parsed.data;
+
+    // Password guess karne wale bots rokne ke liye — per IP aur per email
+    if (
+      !(await rateLimit(`login:ip:${clientIp(request)}`, 20, 15 * 60_000)) ||
+      !(await rateLimit(`login:${email}`, 8, 15 * 60_000))
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Too many login attempts. Please wait 15 minutes and try again." },
+        { status: 429 }
+      );
+    }
 
     // Find user
     const user = await db.user.findUnique({
-      where: { email: email.toLowerCase() },
+      where: { email },
       include: {
         restaurantUsers: {
           include: { restaurant: true },
@@ -56,6 +73,7 @@ export async function POST(request: Request) {
     session.email = user.email;
     session.name = user.name;
     session.isSaasAdmin = user.isSaasAdmin;
+    session.sessionVersion = user.sessionVersion;
 
     // Agar user kisi restaurant se linked hai
     if (user.restaurantUsers.length > 0) {

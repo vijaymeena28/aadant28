@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Script from "next/script";
 import { BUSINESS } from "@/lib/business";
@@ -105,7 +106,7 @@ export default function QrOrdersPage() {
 
   const placeOrder = async () => {
     const Razorpay = getRazorpay();
-    if (!Razorpay) return alert("The payment page is still loading. Please try again in a moment.");
+    if (!Razorpay) return toast.error("The payment page is still loading. Please try again in a moment.");
     setPaying(true);
     try {
       const res = await fetch("/api/qr-orders", {
@@ -115,7 +116,7 @@ export default function QrOrdersPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        alert(data.error);
+        toast.error(data.error);
         setPaying(false);
         return;
       }
@@ -147,7 +148,7 @@ export default function QrOrdersPage() {
               setSelected(new Set());
               load();
             } else {
-              alert(`${vd.error}. If money was deducted, contact us with payment ID ${r.razorpay_payment_id}.`);
+              toast.error(`${vd.error}. If money was deducted, contact us with payment ID ${r.razorpay_payment_id}.`);
             }
           } finally {
             setPaying(false);
@@ -156,7 +157,7 @@ export default function QrOrdersPage() {
         modal: { ondismiss: () => setPaying(false) },
       }).open();
     } catch {
-      alert("Could not start the payment. Please try again.");
+      toast.error("Could not start the payment. Please try again.");
       setPaying(false);
     }
   };

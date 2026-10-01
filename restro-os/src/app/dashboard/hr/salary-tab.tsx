@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { api, input, monthLabel, printSalarySlip, rupees, STATUS_INFO } from "./shared";
 
@@ -59,12 +60,12 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
     if (d.success) {
       setOpen(null);
       load();
-      if (open.mode === "pay" && d.data?.paymentId && confirm("Salary marked as paid. Print the salary slip now?")) printSalarySlip(d.data.paymentId);
+      if (open.mode === "pay" && d.data?.paymentId && (await confirmDialog("Salary marked as paid. Print the salary slip now?"))) printSalarySlip(d.data.paymentId);
     }
   };
 
   const removeAdj = async (id: string) => {
-    if (!confirm("Remove this entry?")) return;
+    if (!(await confirmDialog("Remove this entry?"))) return;
     const d = await api("/api/hr/salary", "POST", { action: "removeAdjustment", adjustmentId: id });
     if (d.success) load();
   };

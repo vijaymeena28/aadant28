@@ -8,6 +8,7 @@ import { canAccess, homeFor, type Section } from "@/lib/permissions";
 
 const menuItems: { name: string; href: string; icon: string; section: Section }[] = [
   { name: "Dashboard", href: "/dashboard", icon: "📊", section: "dashboard" },
+  { name: "New Order", href: "/dashboard/orders/new", icon: "➕", section: "takeorder" },
   { name: "Live Orders", href: "/dashboard/orders", icon: "🔔", section: "orders" },
   { name: "KOT", href: "/dashboard/kot", icon: "🍳", section: "kot" },
   { name: "Menu", href: "/dashboard/menu", icon: "📋", section: "menu" },

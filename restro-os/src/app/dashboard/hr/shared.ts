@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 // HR page ke common helpers
 
 export const STATUS_INFO: Record<string, { short: string; label: string; color: string }> = {
@@ -31,10 +32,10 @@ export async function api(url: string, method = "GET", body?: object) {
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json();
-    if (!data.success && method !== "GET") alert(data.error);
+    if (!data.success && method !== "GET") toast.error(data.error);
     return data;
   } catch {
-    if (method !== "GET") alert("Something went wrong");
+    if (method !== "GET") toast.error("Something went wrong");
     return { success: false };
   }
 }
@@ -42,7 +43,7 @@ export async function api(url: string, method = "GET", body?: object) {
 // Salary slip — naye window mein print
 export async function printSalarySlip(paymentId: string) {
   const d = await api(`/api/hr/salary?paymentId=${paymentId}`);
-  if (!d.success) return alert(d.error || "Could not load the salary slip");
+  if (!d.success) return toast.error(d.error || "Could not load the salary slip");
   const s = d.data;
   const row = (l: string, v: string, bold = false) =>
     `<tr><td style="padding:6px 0;color:#5B6B82">${l}</td><td style="padding:6px 0;text-align:right;${bold ? "font-weight:700;font-size:18px" : ""}">${v}</td></tr>`;

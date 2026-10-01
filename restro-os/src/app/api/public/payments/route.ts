@@ -29,7 +29,7 @@ const schema = z.discriminatedUnion("action", [
 
 export async function POST(request: Request) {
   try {
-    if (!rateLimit(`pay:${clientIp(request)}`, 30, 60_000)) {
+    if (!(await rateLimit(`pay:${clientIp(request)}`, 30, 60_000))) {
       return NextResponse.json({ success: false, error: "Too many requests. Please wait a moment." }, { status: 429 });
     }
 
@@ -91,8 +91,8 @@ export async function POST(request: Request) {
         body.razorpay_payment_id,
         body.razorpay_signature
       );
+      // Galat signature pe state mat badlo — koi bhi order/table id se payment FAILED na kar sake
       if (!valid) {
-        await db.onlinePayment.update({ where: { id: payment.id }, data: { status: "FAILED" } });
         return NextResponse.json({ success: false, error: "Payment verification failed" }, { status: 400 });
       }
 

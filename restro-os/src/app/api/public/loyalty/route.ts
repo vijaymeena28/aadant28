@@ -6,7 +6,7 @@ import { cardState, getProgram } from "@/lib/loyalty";
 // GET ?tableQrId=&phone= — Customer apna stamp card dekhe (sirf stamps, koi aur personal data nahi)
 export async function GET(request: Request) {
   try {
-    if (!rateLimit(`loyalty:${clientIp(request)}`, 30, 60_000)) {
+    if (!(await rateLimit(`loyalty:${clientIp(request)}`, 30, 60_000))) {
       return NextResponse.json({ success: false, error: "Too many requests" }, { status: 429 });
     }
     const { searchParams } = new URL(request.url);

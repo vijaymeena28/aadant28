@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { PageSkeleton } from "../page-skeleton";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
+  // Last saved state — isse pata chalta hai kuch badla hai ya nahi
+  const [savedSnapshot, setSavedSnapshot] = useState("");
   // GST lena hai ya nahi — owner ka faisla. OFF = 0%
   const [gstOn, setGstOn] = useState(false);
   const [form, setForm] = useState({
@@ -32,8 +34,7 @@ export default function SettingsPage() {
         const data = await res.json();
         if (data.success && data.data.length > 0) {
           const r = data.data[0];
-          setGstOn(Number(r.taxPercent) > 0);
-          setForm({
+          const loaded = {
             name: r.name || "",
             description: r.description || "",
             address: r.address || "",
@@ -47,7 +48,11 @@ export default function SettingsPage() {
             serviceChargePercent: r.serviceChargePercent || "0",
             collectCustomerName: r.collectCustomerName ?? true,
             collectCustomerPhone: r.collectCustomerPhone ?? true,
-          });
+          };
+          const gst = Number(r.taxPercent) > 0;
+          setGstOn(gst);
+          setForm(loaded);
+          setSavedSnapshot(JSON.stringify({ form: loaded, gstOn: gst }));
         }
       } catch (err) {
         console.error(err);
@@ -65,8 +70,20 @@ export default function SettingsPage() {
     } else {
       setForm({ ...form, [name]: value });
     }
-    setMessage("");
   };
+
+  const dirty = !loading && savedSnapshot !== "" && JSON.stringify({ form, gstOn }) !== savedSnapshot;
+
+  // Bina save kiye tab band/refresh kare toh browser warning de
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -78,12 +95,13 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setMessage("✅ Settings saved successfully!");
+        toast.success("Settings saved");
+        setSavedSnapshot(JSON.stringify({ form, gstOn }));
       } else {
-        setMessage("❌ " + (data.error || "Failed to save"));
+        toast.error(data.error || "Failed to save");
       }
     } catch {
-      setMessage("❌ Something went wrong");
+      toast.error("Network problem — settings were not saved");
     } finally {
       setSaving(false);
     }
@@ -95,12 +113,6 @@ export default function SettingsPage() {
     <div className="max-w-2xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Settings</h1>
       <p className="text-gray-500 mb-6">Manage your restaurant details</p>
-
-      {message && (
-        <div className={`mb-4 p-3 rounded-lg text-sm ${message.startsWith("✅") ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
-          {message}
-        </div>
-      )}
 
       <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
         <h2 className="font-semibold text-gray-900">Basic Info</h2>
@@ -158,7 +170,7 @@ export default function SettingsPage() {
           </div>
           <div>
             <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-1 cursor-pointer">
-              <input type="checkbox" checked={gstOn} onChange={(e) => { setGstOn(e.target.checked); setMessage(""); }} className="w-4 h-4 accent-[#1E6FD9]" />
+              <input type="checkbox" checked={gstOn} onChange={(e) => setGstOn(e.target.checked)} className="w-4 h-4 accent-[#1E6FD9]" />
               Charge GST to customers
             </label>
             {gstOn ? (
@@ -209,10 +221,17 @@ export default function SettingsPage() {
         </label>
       </div>
 
-      <button onClick={handleSave} disabled={saving}
-        className="w-full py-3 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-xl transition">
-        {saving ? "Saving..." : "💾 Save Settings"}
-      </button>
+      {/* Sticky save bar — lamba form scroll karke neeche nahi jaana padta */}
+      <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t flex items-center gap-3">
+        {/* Button left mein — right corner mein Sound/Phone alert ke fixed buttons hote hain */}
+        <button onClick={handleSave} disabled={saving || !dirty}
+          className="px-6 py-3 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-xl transition">
+          {saving ? "Saving..." : "Save Settings"}
+        </button>
+        <span className={`text-sm flex-1 ${dirty ? "text-amber-700 font-medium" : "text-gray-400"}`}>
+          {dirty ? "Unsaved changes" : "All changes saved"}
+        </span>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/components/dialogs";
+import { useState } from "react";
+import Link from "next/link";
+import { usePolling } from "@/lib/use-polling";
+import { PageSkeleton } from "../page-skeleton";
 import { makeQrCard, qrFileName } from "@/lib/qr-card";
 import { BUSINESS } from "@/lib/business";
 
@@ -9,6 +14,7 @@ interface Table {
   label: string;
   qrCodeId: string;
   qrActive: boolean;
+  live: { occupiedSince: string; runningTotal: number; orderCount: number } | null;
 }
 
 interface DiningArea {
@@ -51,9 +57,13 @@ export default function TablesPage() {
     }
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  // Floor view live rahe — har 20 sec (tab chhupa ho toh band)
+  usePolling(fetchData, 20000);
+
+  const sinceText = (iso: string) => {
+    const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`;
+  };
 
   // Naya dining area banao
   const handleAddArea = async () => {
@@ -69,10 +79,10 @@ export default function TablesPage() {
         setNewAreaName("");
         fetchData();
       } else {
-        alert(data.error);
+        toast.error(data.error);
       }
     } catch {
-      alert("Something went wrong");
+      toast.error("Something went wrong");
     }
   };
 
@@ -93,10 +103,10 @@ export default function TablesPage() {
         setNewTableLabel("");
         fetchData();
       } else {
-        alert(data.error);
+        toast.error(data.error);
       }
     } catch {
-      alert("Something went wrong");
+      toast.error("Something went wrong");
     }
   };
 
@@ -129,10 +139,10 @@ export default function TablesPage() {
           fileName: qrFileName(data.data.restaurantName, data.data.areaName, data.data.label),
         });
       } else {
-        alert(data.error);
+        toast.error(data.error);
       }
     } catch {
-      alert("QR generation failed");
+      toast.error("QR generation failed");
     }
   };
 
@@ -146,38 +156,38 @@ export default function TablesPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        alert(data.error);
+        toast.error(data.error);
         return false;
       }
       fetchData();
       return true;
     } catch {
-      alert("Something went wrong");
+      toast.error("Something went wrong");
       return false;
     }
   };
 
-  const handleRenameArea = (area: DiningArea) => {
-    const name = prompt("New dining area name", area.name);
+  const handleRenameArea = async (area: DiningArea) => {
+    const name = await promptDialog("New dining area name", area.name);
     if (name && name.trim() && name.trim() !== area.name) {
       callApi("/api/dining-areas", "PATCH", { diningAreaId: area.id, name });
     }
   };
 
-  const handleDeleteArea = (area: DiningArea) => {
-    if (!confirm(`Delete "${area.name}"?`)) return;
+  const handleDeleteArea = async (area: DiningArea) => {
+    if (!(await confirmDialog(`Delete "${area.name}"?`))) return;
     callApi(`/api/dining-areas?diningAreaId=${area.id}`, "DELETE");
   };
 
-  const handleRenameTable = (table: Table) => {
-    const label = prompt("New table label", table.label);
+  const handleRenameTable = async (table: Table) => {
+    const label = await promptDialog("New table label", table.label);
     if (label && label.trim() && label.trim() !== table.label) {
       callApi("/api/tables", "PATCH", { tableId: table.id, label });
     }
   };
 
-  const handleDeleteTable = (table: Table) => {
-    if (!confirm(`Delete table "${table.label}"? Its QR code will stop working.`)) return;
+  const handleDeleteTable = async (table: Table) => {
+    if (!(await confirmDialog(`Delete table "${table.label}"? Its QR code will stop working.`))) return;
     callApi(`/api/tables?tableId=${table.id}`, "DELETE");
   };
 
@@ -186,7 +196,7 @@ export default function TablesPage() {
   };
 
   const handleRegenerateQR = async () => {
-    if (!confirm("Generate a new QR code? The old printed QR will stop working immediately.")) return;
+    if (!(await confirmDialog("Generate a new QR code? The old printed QR will stop working immediately."))) return;
     const ok = await callApi("/api/tables", "PATCH", { tableId: qrModal.tableId, regenerateQr: true });
     if (ok) handleShowQR(qrModal.tableId, qrModal.label);
   };
@@ -210,18 +220,21 @@ export default function TablesPage() {
     w.document.close();
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <p className="text-gray-500">Loading...</p>
-      </div>
-    );
-  }
+  if (loading) return <PageSkeleton />;
+
+  const allTables = diningAreas.flatMap((a) => a.tables);
+  const busyCount = allTables.filter((t) => t.live).length;
 
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Tables & QR Codes</h1>
-      <p className="text-gray-500 mb-8">Manage dining areas, tables and QR codes</p>
+      <p className="text-gray-500 mb-4">Manage dining areas, tables and QR codes</p>
+      {allTables.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-6 text-sm">
+          <span className="px-3 py-1.5 rounded-full bg-amber-100 text-amber-900 font-medium">{busyCount} busy</span>
+          <span className="px-3 py-1.5 rounded-full bg-green-100 text-green-800 font-medium">{allTables.length - busyCount} free</span>
+        </div>
+      )}
 
       {/* Add Dining Area */}
       <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
@@ -294,9 +307,9 @@ export default function TablesPage() {
                   ({area.tables.length} tables)
                 </span>
               </h3>
-              <div className="flex gap-3 text-xs">
-                <button onClick={() => handleRenameArea(area)} className="text-gray-500 hover:text-gray-800">✏️ Rename</button>
-                <button onClick={() => handleDeleteArea(area)} className="text-red-500 hover:text-red-700">🗑️ Delete</button>
+              <div className="flex gap-1 text-sm">
+                <button onClick={() => handleRenameArea(area)} className="px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-100">✏️ Rename</button>
+                <button onClick={() => handleDeleteArea(area)} className="px-3 py-2 rounded-lg text-red-600 hover:bg-red-50">🗑️ Delete</button>
               </div>
             </div>
 
@@ -307,24 +320,55 @@ export default function TablesPage() {
                 {area.tables.map((table) => (
                   <div
                     key={table.id}
-                    className="border border-gray-200 rounded-lg p-3 text-center hover:border-[#9CC4F0] hover:shadow-sm transition"
+                    className={`border-2 rounded-xl p-3 text-center transition ${
+                      table.live ? "border-amber-300 bg-amber-50" : "border-green-200 bg-green-50/40"
+                    }`}
                   >
-                    <p className="font-semibold text-gray-900 mb-1">{table.label}</p>
+                    <p className="font-bold text-gray-900 text-lg">{table.label}</p>
+                    {table.live ? (
+                      <div className="text-xs text-amber-900 mb-2">
+                        <p className="font-semibold">Busy · {sinceText(table.live.occupiedSince)}</p>
+                        <p>
+                          ₹{table.live.runningTotal.toFixed(0)} · {table.live.orderCount} order{table.live.orderCount === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-green-700 font-medium mb-2">Free</p>
+                    )}
                     {!table.qrActive && (
                       <p className="text-[10px] text-red-600 bg-red-50 rounded px-1 mb-1">QR OFF</p>
                     )}
-                    <button
-                      onClick={() => handleShowQR(table.id, table.label)}
-                      className="text-xs text-[#1E6FD9] hover:text-[#1558B0] font-medium"
-                    >
-                      📱 View QR
-                    </button>
-                    <div className="flex justify-center gap-2 mt-2 text-xs">
-                      <button onClick={() => handleToggleQR(table)} title={table.qrActive ? "Disable QR" : "Enable QR"} className="text-gray-500 hover:text-gray-800">
+                    <div className="grid grid-cols-2 gap-1 mb-1">
+                      <Link
+                        href={`/dashboard/orders/new?table=${table.id}`}
+                        className="text-xs py-2 rounded-lg bg-[#1E6FD9] text-white font-medium"
+                      >
+                        + Order
+                      </Link>
+                      {table.live ? (
+                        <Link href="/dashboard/billing" className="text-xs py-2 rounded-lg bg-white border font-medium">
+                          Bill
+                        </Link>
+                      ) : (
+                        <button
+                          onClick={() => handleShowQR(table.id, table.label)}
+                          className="text-xs py-2 rounded-lg bg-white border font-medium text-[#1558B0]"
+                        >
+                          QR
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex justify-center text-sm">
+                      {table.live && (
+                        <button onClick={() => handleShowQR(table.id, table.label)} aria-label="View QR" title="View QR" className="w-10 h-10 rounded-lg hover:bg-white">
+                          📱
+                        </button>
+                      )}
+                      <button onClick={() => handleToggleQR(table)} aria-label={table.qrActive ? "Disable QR" : "Enable QR"} title={table.qrActive ? "Disable QR" : "Enable QR"} className="w-10 h-10 rounded-lg hover:bg-white">
                         {table.qrActive ? "⏸️" : "▶️"}
                       </button>
-                      <button onClick={() => handleRenameTable(table)} title="Rename" className="text-gray-500 hover:text-gray-800">✏️</button>
-                      <button onClick={() => handleDeleteTable(table)} title="Delete" className="text-red-500 hover:text-red-700">🗑️</button>
+                      <button onClick={() => handleRenameTable(table)} aria-label="Rename table" title="Rename" className="w-10 h-10 rounded-lg hover:bg-white">✏️</button>
+                      <button onClick={() => handleDeleteTable(table)} aria-label="Delete table" title="Delete" className="w-10 h-10 rounded-lg hover:bg-white">🗑️</button>
                     </div>
                   </div>
                 ))}

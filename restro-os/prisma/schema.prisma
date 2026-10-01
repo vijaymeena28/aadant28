@@ -75,15 +75,17 @@ enum KOTStatus {
 }
 
 model User {
-  id          String   @id @default(uuid())
-  email       String   @unique
-  password    String
-  name        String
-  phone       String?
-  isSaasAdmin Boolean  @default(false)
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String   @id @default(uuid())
+  email          String   @unique
+  password       String
+  name           String
+  phone          String?
+  isSaasAdmin    Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  // Password badalne pe +1 — purane device ke login cookie apne aap invalid
+  sessionVersion Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   restaurantUsers RestaurantUser[]
   auditLogs       AuditLog[]
@@ -577,8 +579,60 @@ model Plan {
   updatedAt   DateTime @updatedAt
 
   subscriptions Subscription[]
+  trialCodes    TrialCode[]
 
   @@map("plans")
+}
+
+// ===========================================
+// TRIAL CODE — Admin code banata hai + allowed owners (email/mobile) chunta hai.
+// Sirf allowed owner code daal ke free trial le sakta hai. Ek account ko zindagi mein ek hi trial.
+// ===========================================
+
+model TrialCode {
+  id        String    @id @default(uuid())
+  code      String    @unique
+  planId    String
+  days      Int       @default(7)
+  usedCount Int       @default(0)
+  expiresAt DateTime? // is date ke baad code nahi chalega
+  isActive  Boolean   @default(true)
+  note      String?
+  createdBy String
+  createdAt DateTime  @default(now())
+
+  plan        Plan               @relation(fields: [planId], references: [id])
+  allowed     TrialCodeAllowed[]
+  redemptions TrialRedemption[]
+
+  @@map("trial_codes")
+}
+
+// Kaun is code se trial le sakta hai — lowercase email ya 10-digit mobile
+model TrialCodeAllowed {
+  id        String   @id @default(uuid())
+  codeId    String
+  value     String
+  createdAt DateTime @default(now())
+
+  code TrialCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+
+  @@unique([codeId, value])
+  @@map("trial_code_allowed")
+}
+
+// userId unique — ek account zindagi mein ek hi baar trial
+model TrialRedemption {
+  id             String   @id @default(uuid())
+  codeId         String
+  userId         String   @unique
+  subscriptionId String
+  createdAt      DateTime @default(now())
+
+  code TrialCode @relation(fields: [codeId], references: [id])
+
+  @@index([codeId])
+  @@map("trial_redemptions")
 }
 
 // ===========================================

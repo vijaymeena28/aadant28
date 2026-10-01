@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/dialogs";
 import { useState } from "react";
 import { api, input, type Supplier } from "./shared";
 
@@ -18,7 +19,7 @@ export function SuppliersTab({ suppliers, canManage, reload }: { suppliers: Supp
   };
 
   const remove = async (s: Supplier) => {
-    if (!confirm(`Remove supplier "${s.name}"? Past purchases stay in history.`)) return;
+    if (!(await confirmDialog(`Remove supplier "${s.name}"? Past purchases stay in history.`))) return;
     const d = await api(`/api/inventory/suppliers?id=${s.id}`, "DELETE");
     if (d.success) reload();
   };

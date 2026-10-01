@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { makeQrCard, qrFileName } from "@/lib/qr-card";
 import { BUSINESS } from "@/lib/business";
@@ -80,22 +82,22 @@ export default function AdminQrOrders() {
   );
 
   const update = async (o: Order, body: object, confirmText?: string) => {
-    if (confirmText && !confirm(confirmText)) return;
+    if (confirmText && !(await confirmDialog(confirmText))) return;
     setBusy(o.id);
     try {
       const j = await (
         await fetch("/api/admin/qr-orders", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: o.id, ...body }) })
       ).json();
-      if (!j.success) alert(j.error);
+      if (!j.success) toast.error(j.error);
       else load();
     } finally {
       setBusy("");
     }
   };
 
-  const move = (o: Order, to: string) => {
+  const move = async (o: Order, to: string) => {
     if (to === "SHIPPED") {
-      const tracking = prompt("Courier and tracking number (shown to the restaurant)", o.trackingInfo || "");
+      const tracking = await promptDialog("Courier and tracking number (shown to the restaurant)", o.trackingInfo || "");
       if (tracking === null) return;
       return update(o, { status: to, trackingInfo: tracking });
     }
@@ -128,7 +130,7 @@ export default function AdminQrOrders() {
       );
       w.document.close();
     } catch {
-      alert("Could not create the QR cards");
+      toast.error("Could not create the QR cards");
     } finally {
       setBusy("");
     }
@@ -146,7 +148,7 @@ export default function AdminQrOrders() {
         await new Promise((r) => setTimeout(r, 250));
       }
     } catch {
-      alert("Could not create the QR cards");
+      toast.error("Could not create the QR cards");
     } finally {
       setBusy("");
     }
@@ -223,8 +225,8 @@ export default function AdminQrOrders() {
                   </button>
                 ))}
                 <button
-                  onClick={() => {
-                    const note = prompt("Internal note", o.adminNote || "");
+                  onClick={async () => {
+                    const note = await promptDialog("Internal note", o.adminNote || "");
                     if (note !== null) update(o, { adminNote: note });
                   }}
                   disabled={busy === o.id}

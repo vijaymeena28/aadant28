@@ -1,6 +1,10 @@
 "use client";
 
+import { toast } from "sonner";
+import { confirmDialog } from "@/components/dialogs";
 import { useState, useRef } from "react";
+import Link from "next/link";
+import { canAccess } from "@/lib/permissions";
 import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
@@ -56,22 +60,29 @@ export default function LiveOrdersPage() {
   const [canConfirm, setCanConfirm] = useState(false);
   // Last list ka version — server "unchanged" bole toh orders dobara set nahi
   const versionRef = useRef("");
+  // Kitchen/waiter UPI verify nahi kar sakte — unke phone payments API har 5 sec na maarein
+  const canConfirmRef = useRef<boolean | null>(null);
+  const [role, setRole] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [tableFilter, setTableFilter] = useState("ALL");
 
   const fetchOrders = async () => {
     try {
       const [res, payRes] = await Promise.all([
         fetch(`/api/orders?today=true&v=${encodeURIComponent(versionRef.current)}`),
-        fetch("/api/payments"),
+        canConfirmRef.current === false ? null : fetch("/api/payments"),
       ]);
       const data = await res.json();
+      if (data.role) setRole(data.role);
       if (data.success && !data.unchanged) {
         versionRef.current = data.version || "";
         setOrders(data.data);
       }
-      const pay = await payRes.json();
-      if (pay.success) {
+      const pay = payRes ? await payRes.json() : null;
+      if (pay?.success) {
         setVerifications(pay.data.payments);
         setCanConfirm(pay.data.canConfirm);
+        canConfirmRef.current = pay.data.canConfirm;
       }
     } catch (err) {
       console.error("Fetch error:", err);
@@ -94,11 +105,11 @@ export default function LiveOrdersPage() {
       window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
       if (data.success) fetchOrders();
       else {
-        alert(data.error);
+        toast.error(data.error);
         fetchOrders();
       }
     } catch {
-      alert("Failed to update");
+      toast.error("Failed to update");
     }
   };
 
@@ -106,7 +117,7 @@ export default function LiveOrdersPage() {
     const msg = order.paidOnline
       ? `Order #${order.orderNumber} was PAID ONLINE (₹${order.total.toFixed(0)}). Cancel it? You will need to refund the customer yourself.`
       : "Cancel this order?";
-    if (!confirm(msg)) return;
+    if (!(await confirmDialog(msg))) return;
     updateStatus(order.id, "CANCELLED");
   };
 
@@ -115,7 +126,7 @@ export default function LiveOrdersPage() {
     const msg = received
       ? `Confirm you received ₹${p.amount.toFixed(0)} for Table ${p.tableLabel}? The order will go to the kitchen.`
       : `Payment of ₹${p.amount.toFixed(0)} not received? The order will be cancelled.`;
-    if (!confirm(msg)) return;
+    if (!(await confirmDialog(msg))) return;
     try {
       const res = await fetch("/api/payments", {
         method: "POST",
@@ -124,10 +135,10 @@ export default function LiveOrdersPage() {
       });
       const data = await res.json();
       window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
-      if (!data.success) alert(data.error);
+      if (!data.success) toast.error(data.error);
       fetchOrders();
     } catch {
-      alert("Failed to update");
+      toast.error("Failed to update");
     }
   };
 
@@ -140,9 +151,24 @@ export default function LiveOrdersPage() {
 
   // Filter orders
   const activeStatuses = ["NEW", "ACCEPTED", "PREPARING", "READY"];
-  const filteredOrders = filter === "ACTIVE"
+  const q = search.trim().toLowerCase().replace(/^#/, "");
+  const tableLabels = Array.from(new Set(orders.map((o) => o.tableLabel))).sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true })
+  );
+  const filteredOrders = (filter === "ACTIVE"
     ? orders.filter((o) => activeStatuses.includes(o.status))
-    : orders.filter((o) => o.status === filter);
+    : orders.filter((o) => o.status === filter)
+  ).filter(
+    (o) =>
+      (tableFilter === "ALL" || o.tableLabel === tableFilter) &&
+      (!q ||
+        String(o.orderNumber) === q ||
+        o.tableLabel.toLowerCase().includes(q) ||
+        (o.customerName || "").toLowerCase().includes(q) ||
+        o.items.some((i) => i.name.toLowerCase().includes(q)))
+  );
+  const canCancel = canAccess(role, "billing");
+  const canTakeOrder = canAccess(role, "takeorder");
 
   const newCount = orders.filter((o) => o.status === "NEW").length;
   const activeCount = orders.filter((o) => activeStatuses.includes(o.status)).length;
@@ -158,9 +184,16 @@ export default function LiveOrdersPage() {
             {activeCount} active • {newCount} new • Auto-refreshes every 5s
           </p>
         </div>
-        <button onClick={fetchOrders} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium transition">
-          🔄 Refresh
-        </button>
+        <div className="flex gap-2">
+          <button onClick={fetchOrders} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium transition">
+            🔄 Refresh
+          </button>
+          {canTakeOrder && (
+            <Link href="/dashboard/orders/new" className="px-4 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] text-white rounded-lg text-sm font-semibold transition">
+              + New Order
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* UPI payments to verify */}
@@ -203,6 +236,29 @@ export default function LiveOrdersPage() {
         </div>
       )}
 
+      {/* Search + table */}
+      <div className="flex gap-2 mb-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search order #, table, customer or dish…"
+          className="flex-1 min-w-0 border border-gray-300 rounded-lg px-3 h-10 text-sm bg-white"
+        />
+        <select
+          value={tableFilter}
+          onChange={(e) => setTableFilter(e.target.value)}
+          aria-label="Filter by table"
+          className="border border-gray-300 rounded-lg px-2 h-10 text-sm bg-white"
+        >
+          <option value="ALL">All tables</option>
+          {tableLabels.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Filter Tabs */}
       <div className="flex gap-2 mb-6 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
         {[
@@ -227,7 +283,7 @@ export default function LiveOrdersPage() {
       {filteredOrders.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
           <p className="text-3xl mb-3">📭</p>
-          <p className="text-gray-500">No orders yet</p>
+          <p className="text-gray-500">{q || tableFilter !== "ALL" ? "No orders match your search" : "No orders yet"}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -294,8 +350,20 @@ export default function LiveOrdersPage() {
                       {config.nextLabel}
                     </button>
                   )}
-                  {order.status !== "COMPLETED" && order.status !== "CANCELLED" && (
-                    <button onClick={() => cancelOrder(order)}
+                  {order.status !== "AWAITING_PAYMENT" && order.status !== "CANCELLED" && (
+                    <a
+                      href={`/print/kot/${order.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Print KOT"
+                      title="Print KOT"
+                      className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm transition"
+                    >
+                      🖨️
+                    </a>
+                  )}
+                  {canCancel && order.status !== "COMPLETED" && order.status !== "CANCELLED" && (
+                    <button onClick={() => cancelOrder(order)} aria-label={`Cancel order ${order.orderNumber}`}
                       className="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg text-sm transition">
                       ✕
                     </button>

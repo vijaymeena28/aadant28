@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     }
     const email = parsed.data.email;
 
-    if (!rateLimit(`forgot:ip:${clientIp(request)}`, 5, 15 * 60_000) || !rateLimit(`forgot:${email}`, 3, 15 * 60_000)) {
+    if (!(await rateLimit(`forgot:ip:${clientIp(request)}`, 5, 15 * 60_000)) || !(await rateLimit(`forgot:${email}`, 3, 15 * 60_000))) {
       return NextResponse.json({ success: false, error: "Too many requests. Please try again in 15 minutes." }, { status: 429 });
     }
 

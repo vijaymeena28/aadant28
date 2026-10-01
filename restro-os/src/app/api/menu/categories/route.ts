@@ -24,8 +24,9 @@ export async function GET() {
         items: {
           orderBy: { sortOrder: "asc" },
           include: {
-            variants: { orderBy: { sortOrder: "asc" } },
-            addons: { orderBy: { sortOrder: "asc" } },
+            // Edit mein hataaye gaye options chhupe rehte hain (purane orders ke liye row rehti hai)
+            variants: { where: { isAvailable: true }, orderBy: { sortOrder: "asc" } },
+            addons: { where: { isAvailable: true }, orderBy: { sortOrder: "asc" } },
           },
         },
       },

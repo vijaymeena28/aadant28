@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/dialogs";
 import { useState } from "react";
 import { api, input, qtyText, rupees, type StockItem, type Supplier } from "./shared";
 
@@ -119,7 +120,7 @@ export function StockTab({
   };
 
   const remove = async (item: StockItem) => {
-    if (!confirm(`Delete "${item.name}"? It will also be removed from recipes. History is kept.`)) return;
+    if (!(await confirmDialog(`Delete "${item.name}"? It will also be removed from recipes. History is kept.`))) return;
     const d = await api(`/api/inventory/items?id=${item.id}`, "DELETE");
     if (d.success) reload();
   };
@@ -176,7 +177,46 @@ export function StockTab({
           No stock items yet. {canManage ? "Add paneer, milk, oil… to start tracking." : ""}
         </div>
       ) : (
-        <div className="bg-white rounded-xl border overflow-x-auto">
+        <>
+        {/* Phone pe cards — table side-scroll nahi */}
+        <div className="md:hidden space-y-3">
+          {shown.map((i) => (
+            <div key={i.id} className={`bg-white rounded-xl border p-4 ${i.low ? "border-red-200 bg-red-50/60" : ""}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium text-gray-900">{i.name}</p>
+                  {i.category && <p className="text-xs text-gray-500">{i.category}</p>}
+                </div>
+                <p className={`text-sm font-semibold text-right ${i.low ? "text-red-600" : "text-gray-900"}`}>
+                  {qtyText(i.currentQty, i.unit)} {i.low && "⚠️"}
+                </p>
+              </div>
+              <p className="text-xs text-gray-500 mt-1">
+                Alert below {i.lowStockLevel > 0 ? qtyText(i.lowStockLevel, i.unit) : "—"}
+                {i.avgCost > 0 && ` · ${rupees(i.avgCost)}/${i.unit}`}
+                {i.value > 0 && ` · Value ${rupees(i.value)}`}
+              </p>
+              <div className="flex flex-wrap gap-2 mt-3 text-sm">
+                {canManage && (
+                  <button onClick={() => open("purchase", i)} className="px-3 h-10 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">+ Stock in</button>
+                )}
+                <button onClick={() => open("wastage", i)} className="px-3 h-10 rounded-lg bg-red-50 text-red-600 font-semibold">− Wastage</button>
+                {canManage && (
+                  <button onClick={() => open("count", i)} className="px-3 h-10 rounded-lg bg-gray-100 text-gray-700">Count</button>
+                )}
+                <button onClick={() => open("history", i)} className="px-3 h-10 rounded-lg bg-gray-100 text-gray-700">History</button>
+                {canManage && (
+                  <>
+                    <button onClick={() => open("edit", i)} aria-label={`Edit ${i.name}`} className="w-10 h-10 rounded-lg bg-gray-100">✏️</button>
+                    <button onClick={() => remove(i)} aria-label={`Delete ${i.name}`} className="w-10 h-10 rounded-lg bg-red-50">🗑️</button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden md:block bg-white rounded-xl border overflow-x-auto">
           <table className="w-full min-w-[760px]">
             <thead className="bg-gray-50 border-b">
               <tr>
@@ -219,6 +259,7 @@ export function StockTab({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {action && (

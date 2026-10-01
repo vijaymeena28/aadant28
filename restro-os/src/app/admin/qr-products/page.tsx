@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+import { promptDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
 
 interface Product { id: string; name: string; description: string | null; price: number; isActive: boolean }
@@ -25,7 +27,7 @@ export default function AdminQrProducts() {
     setSaving(true);
     try {
       const j = await (await fetch("/api/admin/qr-products", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
-      if (!j.success) alert(j.error);
+      if (!j.success) toast.error(j.error);
       else load();
       return j.success;
     } finally {
@@ -39,8 +41,8 @@ export default function AdminQrProducts() {
     }
   };
 
-  const editPrice = (p: Product) => {
-    const v = prompt(`New price for "${p.name}" (₹ per table)`, String(p.price));
+  const editPrice = async (p: Product) => {
+    const v = await promptDialog(`New price for "${p.name}" (₹ per table)`, String(p.price));
     if (v && parseFloat(v) > 0) call("PATCH", { id: p.id, price: parseFloat(v) });
   };
 

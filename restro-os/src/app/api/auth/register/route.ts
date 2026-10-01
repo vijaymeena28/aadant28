@@ -2,30 +2,42 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
+
+const schema = z.object({
+  name: z.string().trim().min(2, "Please enter your name").max(80),
+  email: z.string().trim().toLowerCase().email("Please enter a valid email").max(200),
+  password: z.string().min(8, "Password must be at least 8 characters").max(100),
+  // "98765 43210" / "+91-98765-43210" bhi chale — spaces/dash hata ke check
+  phone: z
+    .string()
+    .transform((v) => v.replace(/[\s-]/g, ""))
+    .refine((v) => v === "" || /^(\+91)?[6-9]\d{9}$/.test(v), "Please enter a valid 10-digit mobile number")
+    .optional(),
+});
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { name, email, password, phone } = body;
-
-    // Validation
-    if (!name || !email || !password) {
+    if (!(await rateLimit(`register:ip:${clientIp(request)}`, 10, 60 * 60_000))) {
       return NextResponse.json(
-        { success: false, error: "Name, email and password are required" },
-        { status: 400 }
+        { success: false, error: "Too many sign-ups from this network. Please try again later." },
+        { status: 429 }
       );
     }
 
-    if (password.length < 8) {
+    const parsed = schema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: "Password must be at least 8 characters" },
+        { success: false, error: parsed.error.issues[0]?.message || "Invalid details" },
         { status: 400 }
       );
     }
+    const { name, email, password, phone } = parsed.data;
 
     // Check if email already exists
     const existingUser = await db.user.findUnique({
-      where: { email: email.toLowerCase() },
+      where: { email },
     });
 
     if (existingUser) {
@@ -42,7 +54,7 @@ export async function POST(request: Request) {
     const user = await db.user.create({
       data: {
         name,
-        email: email.toLowerCase(),
+        email,
         password: hashedPassword,
         phone: phone || null,
       },
@@ -54,6 +66,7 @@ export async function POST(request: Request) {
     session.email = user.email;
     session.name = user.name;
     session.isSaasAdmin = user.isSaasAdmin;
+    session.sessionVersion = user.sessionVersion;
     // Naye user ka koi restaurant nahi — pichhle login ka data hatao
     delete session.restaurantId;
     delete session.restaurantName;

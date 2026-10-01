@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "sonner";
+import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
 
 interface Program {
@@ -143,10 +145,10 @@ export default function RewardsPage() {
         body: body ? JSON.stringify(body) : undefined,
       });
       const data = await res.json();
-      if (!data.success) alert(data.error);
+      if (!data.success) toast.error(data.error);
       return data;
     } catch {
-      alert("Something went wrong");
+      toast.error("Something went wrong");
       return { success: false };
     } finally {
       setSaving("");
@@ -180,7 +182,7 @@ export default function RewardsPage() {
   };
 
   const deleteReward = async (r: Reward) => {
-    if (!confirm(`Delete the reward "${r.title}"?`)) return;
+    if (!(await confirmDialog(`Delete the reward "${r.title}"?`))) return;
     const data = await call(`r-${r.id}`, `/api/loyalty/rewards?rewardId=${r.id}`, "DELETE");
     if (data.success) load();
   };
@@ -210,7 +212,7 @@ export default function RewardsPage() {
   };
 
   const redeem = async (rewardId: string, title: string) => {
-    if (!confirm(`Give "${title}" to this customer now?`)) return;
+    if (!(await confirmDialog(`Give "${title}" to this customer now?`))) return;
     const data = await call("redeem", "/api/loyalty/card", "POST", { action: "redeem", phone: phone.trim(), rewardId });
     if (data.success) {
       setLookup((l) => (l ? { ...l, card: data.data } : l));

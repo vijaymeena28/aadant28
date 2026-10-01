@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { Prisma, OrderStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { startOfToday } from "@/lib/time";
 import { onOrderCancelled } from "@/lib/inventory";
+import { lockTable } from "@/lib/locks";
+import { OrderError, insertOrder, orderItemsSchema, priceItems } from "@/lib/create-order";
+import { notifyNewOrder } from "@/lib/payments";
 
 const ORDER_STATUSES: OrderStatus[] = ["AWAITING_PAYMENT", "NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED", "CANCELLED"];
 
@@ -49,7 +53,7 @@ export async function GET(request: Request) {
     const stats = await db.order.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } });
     const version = `${stats._count._all}:${stats._max.updatedAt?.getTime() ?? 0}`;
     if (searchParams.get("v") === version) {
-      return NextResponse.json({ success: true, unchanged: true, version });
+      return NextResponse.json({ success: true, unchanged: true, version, role: ctx.role });
     }
 
     const orders = await db.order.findMany({
@@ -95,12 +99,19 @@ export async function GET(request: Request) {
       })),
     }));
 
-    return NextResponse.json({ success: true, data: formatted, version });
+    return NextResponse.json({ success: true, data: formatted, version, role: ctx.role });
   } catch (error) {
     console.error("Get orders error:", error);
     return jsonError("Something went wrong", 500);
   }
 }
+
+class SettledError extends Error {}
+
+const patchSchema = z.object({
+  orderId: z.string().min(1).max(100),
+  status: z.enum(ORDER_STATUSES as [OrderStatus, ...OrderStatus[]]),
+});
 
 // PATCH — Order status update karo
 export async function PATCH(request: Request) {
@@ -109,12 +120,9 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const body = await request.json();
-    const { orderId, status } = body as { orderId?: string; status?: OrderStatus };
-
-    if (!orderId || !status || !ORDER_STATUSES.includes(status)) {
-      return jsonError("Order ID and a valid status are required", 400);
-    }
+    const parsed = patchSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return jsonError("Order ID and a valid status are required", 400);
+    const { orderId, status } = parsed.data;
 
     if (status === "CANCELLED" && !CAN_CANCEL.includes(ctx.role)) {
       return jsonError("You do not have permission to cancel orders", 403);
@@ -139,6 +147,16 @@ export async function PATCH(request: Request) {
     // Session yahan close NAHI hota — table ka bill settle karne pe (Billing) hota hai.
     // Warna customer ka doosra round nayi session mein chala jaata tha.
     const updated = await db.$transaction(async (tx) => {
+      // Billing settle ke saath takraav na ho — settle ho gaya toh cancel nahi
+      await lockTable(tx, order.tableId);
+      if (status === "CANCELLED") {
+        const session = await tx.diningSession.findUnique({
+          where: { id: order.sessionId },
+          select: { status: true },
+        });
+        if (session?.status !== "ACTIVE") throw new SettledError();
+      }
+
       // Optimistic check — do staff ek saath click karein toh double update na ho
       const res = await tx.order.updateMany({
         where: { id: orderId, status: order.status },
@@ -184,7 +202,67 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
+    if (error instanceof SettledError) {
+      return jsonError("The bill has already been settled — this order can no longer be cancelled", 400);
+    }
     console.error("Update order error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}
+
+const createSchema = z.object({
+  tableId: z.string().min(1).max(100),
+  customerName: z.string().trim().max(80).optional(),
+  customerPhone: z
+    .string()
+    .trim()
+    .regex(/^[6-9]\d{9}$/, "Please enter a valid 10-digit mobile number")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  specialInstruction: z.string().trim().max(300).optional(),
+  items: orderItemsSchema,
+});
+
+// POST — Staff khud order le (walk-in / phone / bina smartphone wala customer). Seedha kitchen mein.
+export async function POST(request: Request) {
+  try {
+    const auth = await requireAuth("takeorder");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const parsed = createSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid order", 400);
+    const { tableId, customerName, customerPhone, specialInstruction, items } = parsed.data;
+
+    // Table isi restaurant ka hona chahiye
+    const table = await db.table.findFirst({
+      where: { id: tableId, isActive: true, outlet: { restaurantId: ctx.restaurantId, isActive: true } },
+      include: { outlet: { include: { restaurant: { select: { taxPercent: true } } } } },
+    });
+    if (!table) return jsonError("Table not found", 404);
+
+    const priced = await priceItems(table.outletId, items, Number(table.outlet.restaurant.taxPercent) || 0);
+    const order = await insertOrder({
+      restaurantId: ctx.restaurantId,
+      outletId: table.outletId,
+      tableId: table.id,
+      priced,
+      paymentMode: "COUNTER",
+      customerName,
+      customerPhone,
+      specialInstruction,
+      createdBy: ctx.userId,
+    });
+
+    await notifyNewOrder(order.id);
+
+    return NextResponse.json({
+      success: true,
+      data: { orderId: order.id, orderNumber: order.orderNumber, total: Number(order.total), tableLabel: table.label },
+    });
+  } catch (error) {
+    if (error instanceof OrderError) return jsonError(error.message, 400);
+    console.error("Staff order error:", error);
     return jsonError("Something went wrong", 500);
   }
 }

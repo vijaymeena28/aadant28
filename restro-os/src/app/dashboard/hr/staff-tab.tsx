@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/dialogs";
 import { useState } from "react";
 import { api, input, rupees } from "./shared";
 
@@ -58,7 +59,7 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
   };
 
   const toggleActive = async (s: HrStaff) => {
-    if (s.isActive && !confirm(`Mark ${s.name} as left? Their history and salary records are kept.`)) return;
+    if (s.isActive && !(await confirmDialog(`Mark ${s.name} as left? Their history and salary records are kept.`))) return;
     const d = await api("/api/hr", "PATCH", { id: s.id, isActive: !s.isActive });
     if (d.success) reload();
   };

@@ -33,9 +33,42 @@ export async function GET() {
       orderBy: { sortOrder: "asc" },
     });
 
+    // Floor view — kaunsi table busy hai, kab se, aur kitna bill chal raha hai
+    const activeSessions = await db.diningSession.findMany({
+      where: { outletId: outlet.id, status: "ACTIVE" },
+      select: { id: true, tableId: true, startedAt: true },
+    });
+    const totals = activeSessions.length
+      ? await db.order.groupBy({
+          by: ["sessionId"],
+          where: {
+            sessionId: { in: activeSessions.map((s) => s.id) },
+            status: { notIn: ["CANCELLED", "AWAITING_PAYMENT"] },
+          },
+          _sum: { total: true },
+          _count: { _all: true },
+        })
+      : [];
+    const totalBySession = new Map(totals.map((t) => [t.sessionId, t]));
+    const live = new Map(
+      activeSessions.map((s) => {
+        const t = totalBySession.get(s.id);
+        return [
+          s.tableId,
+          { occupiedSince: s.startedAt, runningTotal: Number(t?._sum.total ?? 0), orderCount: t?._count._all ?? 0 },
+        ];
+      })
+    );
+
     return NextResponse.json({
       success: true,
-      data: { outletId: outlet.id, diningAreas },
+      data: {
+        outletId: outlet.id,
+        diningAreas: diningAreas.map((a) => ({
+          ...a,
+          tables: a.tables.map((t) => ({ ...t, live: live.get(t.id) ?? null })),
+        })),
+      },
     });
   } catch (error) {
     console.error("Get tables error:", error);

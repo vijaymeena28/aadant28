@@ -8,6 +8,7 @@ export const ROLES: Role[] = ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"
 export type Section =
   | "dashboard"
   | "orders"
+  | "takeorder"
   | "kot"
   | "menu"
   | "tables"
@@ -25,6 +26,8 @@ export type Section =
 const ACCESS: Record<Section, Role[]> = {
   dashboard: ["OWNER", "MANAGER", "CASHIER"],
   orders: ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"],
+  // Staff khud order le (walk-in / phone / bina smartphone wala customer)
+  takeorder: ["OWNER", "MANAGER", "CASHIER", "WAITER"],
   kot: ["OWNER", "MANAGER", "KITCHEN"],
   menu: ["OWNER", "MANAGER"],
   tables: ["OWNER", "MANAGER"],

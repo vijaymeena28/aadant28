@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { forgetMembership } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   try {
     const session = await getSession();
     if (!session.userId) return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });
-    if (!rateLimit(`chpw:${session.userId}`, 5, 15 * 60_000)) {
+    if (!(await rateLimit(`chpw:${session.userId}`, 5, 15 * 60_000))) {
       return NextResponse.json({ success: false, error: "Too many attempts. Please try again later." }, { status: 429 });
     }
 
@@ -31,7 +32,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "New password must be different from the current one" }, { status: 400 });
     }
 
-    await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(newPassword, 12) } });
+    // Baaki sab devices logout — ye device naye version ke saath logged-in rahe
+    const updated = await db.user.update({
+      where: { id: user.id },
+      data: { password: await bcrypt.hash(newPassword, 12), sessionVersion: { increment: 1 } },
+    });
+    forgetMembership(user.id);
+    session.sessionVersion = updated.sessionVersion;
+    await session.save();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Change password error:", error);

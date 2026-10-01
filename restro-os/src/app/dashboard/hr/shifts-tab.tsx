@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { api, input } from "./shared";
 import type { HrStaff } from "./staff-tab";
@@ -43,7 +44,7 @@ export function ShiftsTab({ staff, shifts, today, reload }: { staff: HrStaff[]; 
   };
 
   const removeShift = async (s: Shift) => {
-    if (!confirm(`Delete the "${s.name}" shift? It will be removed from the roster.`)) return;
+    if (!(await confirmDialog(`Delete the "${s.name}" shift? It will be removed from the roster.`))) return;
     const d = await api("/api/hr/shifts", "POST", { action: "delete", shiftId: s.id });
     if (d.success) {
       reload();

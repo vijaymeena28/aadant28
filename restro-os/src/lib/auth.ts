@@ -10,6 +10,12 @@ export interface SessionData {
   restaurantId?: string;
   restaurantName?: string;
   role?: string;
+  sessionVersion?: number;
+}
+
+// Password badla (sessionVersion +1) toh purane cookies mismatch — dobara login
+export function sessionIsCurrent(session: { sessionVersion?: number }, user: { sessionVersion: number }) {
+  return (session.sessionVersion ?? 0) === user.sessionVersion;
 }
 
 export async function getSession() {

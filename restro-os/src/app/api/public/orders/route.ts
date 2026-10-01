@@ -1,21 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { nextSeq } from "@/lib/counter";
-import { todayKey } from "@/lib/time";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { restaurantHasAccess } from "@/lib/subscription";
+import { OrderError, insertOrder, orderItemsSchema, priceItems } from "@/lib/create-order";
 import {
-  activateOrderSideEffects,
   availableModes,
   createRazorpayOrder,
   getPaymentSettings,
   notifyNewOrder,
   upiPaymentInfo,
 } from "@/lib/payments";
-
-// Customer ko dikhane layak error — baaki sab "Something went wrong"
-class OrderError extends Error {}
 
 const orderSchema = z.object({
   tableQrId: z.string().min(1).max(100),
@@ -28,29 +23,8 @@ const orderSchema = z.object({
   consentGiven: z.boolean().optional(),
   specialInstruction: z.string().trim().max(300).optional(),
   paymentMode: z.enum(["COUNTER", "UPI_DIRECT", "RAZORPAY_OWN", "RAZORPAY_PLATFORM"]).default("COUNTER"),
-  items: z
-    .array(
-      z.object({
-        menuItemId: z.string().min(1).max(100),
-        variantId: z.string().max(100).nullish(),
-        quantity: z.number().int().min(1).max(50),
-        specialInstruction: z.string().trim().max(200).optional(),
-        addons: z
-          .array(
-            z.object({
-              addonId: z.string().min(1).max(100),
-              quantity: z.number().int().min(1).max(10).optional(),
-            })
-          )
-          .max(20)
-          .optional(),
-      })
-    )
-    .min(1, "Your cart is empty")
-    .max(50, "A maximum of 50 items is allowed per order"),
+  items: orderItemsSchema,
 });
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // GET — Customer apne orders ka status dekhe (same table ki active session)
 export async function GET(request: Request) {
@@ -108,7 +82,7 @@ export async function POST(request: Request) {
 
     // Spam rokne ke liye — per IP aur per table limit
     const ip = clientIp(request);
-    if (!rateLimit(`ip:${ip}`, 15, 60_000) || !rateLimit(`table:${tableQrId}`, 6, 60_000)) {
+    if (!(await rateLimit(`ip:${ip}`, 15, 60_000)) || !(await rateLimit(`table:${tableQrId}`, 6, 60_000))) {
       return NextResponse.json(
         { success: false, error: "Too many orders. Please try again in a moment." },
         { status: 429 }
@@ -163,150 +137,20 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const isOnline = paymentMode !== "COUNTER";
 
-    // Menu items ek query mein — aur sirf ISI outlet ke
-    const menuItemIds = Array.from(new Set(items.map((i) => i.menuItemId)));
-    const menuItems = await db.menuItem.findMany({
-      where: { id: { in: menuItemIds }, outletId, isAvailable: true, category: { isActive: true } },
-      include: { variants: true, addons: true },
-    });
-    const menuMap = new Map(menuItems.map((m) => [m.id, m]));
+    const priced = await priceItems(outletId, items, Number(restaurant.taxPercent) || 0);
+    const total = priced.total;
 
-    // Items process karo — prices hamesha database se
-    let subtotal = 0;
-    const orderItems = items.map((item) => {
-      const menuItem = menuMap.get(item.menuItemId);
-      if (!menuItem) {
-        throw new OrderError("Some items in your cart are no longer available. Please refresh the menu.");
-      }
-
-      let unitPrice = Number(menuItem.basePrice);
-      let variantName: string | null = null;
-
-      if (item.variantId) {
-        const variant = menuItem.variants.find((v) => v.id === item.variantId && v.isAvailable);
-        if (!variant) {
-          throw new OrderError(`The selected option for "${menuItem.name}" is no longer available`);
-        }
-        unitPrice = Number(variant.price);
-        variantName = variant.name;
-      }
-
-      let addonTotal = 0;
-      const orderAddons = (item.addons || []).map((addon) => {
-        const menuAddon = menuItem.addons.find((a) => a.id === addon.addonId && a.isAvailable);
-        if (!menuAddon) {
-          throw new OrderError(`An add-on for "${menuItem.name}" is no longer available`);
-        }
-        const addonQty = addon.quantity || 1;
-        addonTotal += Number(menuAddon.price) * addonQty;
-        return {
-          addonName: menuAddon.name,
-          addonPrice: Number(menuAddon.price),
-          quantity: addonQty,
-        };
-      });
-
-      const totalPrice = round2((unitPrice + addonTotal) * item.quantity);
-      subtotal += totalPrice;
-
-      return {
-        menuItemId: menuItem.id,
-        variantId: item.variantId || null,
-        itemName: menuItem.name,
-        variantName,
-        unitPrice,
-        quantity: item.quantity,
-        totalPrice,
-        specialInstruction: item.specialInstruction || null,
-        addons: { create: orderAddons },
-      };
-    });
-
-    subtotal = round2(subtotal);
-    const taxPercent = Number(restaurant.taxPercent) || 0;
-    const tax = round2((subtotal * taxPercent) / 100);
-    const total = round2(subtotal + tax);
-
-    // Transaction mein sab karo — ek bhi fail ho toh sab rollback
-    const result = await db.$transaction(async (tx) => {
-      // 1. Customer handle karo (agar phone diya hai)
-      let customerId: string | null = null;
-
-      if (customerPhone) {
-        const customer = await tx.customer.upsert({
-          where: { restaurantId_phone: { restaurantId, phone: customerPhone } },
-          // totalOrders/totalSpend order kitchen mein jaane pe badhte hain (activateOrderSideEffects)
-          update: {
-            name: customerName || undefined,
-            lastVisit: new Date(),
-            ...(consentGiven ? { consentGiven: true } : {}),
-          },
-          create: {
-            restaurantId,
-            name: customerName || null,
-            phone: customerPhone,
-            consentGiven: consentGiven || false,
-            totalOrders: 0,
-            totalSpend: 0,
-          },
-        });
-        customerId = customer.id;
-      }
-
-      // 2. Active dining session dhundho ya nayi banao
-      let session = await tx.diningSession.findFirst({
-        where: { tableId: table.id, status: "ACTIVE" },
-      });
-
-      if (!session) {
-        session = await tx.diningSession.create({
-          data: { tableId: table.id, outletId, restaurantId, customerId },
-        });
-      } else if (!session.customerId && customerId) {
-        session = await tx.diningSession.update({
-          where: { id: session.id },
-          data: { customerId },
-        });
-      }
-
-      // 3. Round number
-      const existingOrders = await tx.order.count({ where: { sessionId: session.id } });
-
-      // 4. Order number — atomic counter (IST date ke hisaab se daily reset)
-      const orderNumber = await nextSeq(tx, `order:${restaurantId}:${todayKey()}`);
-      const initialStatus = isOnline ? "AWAITING_PAYMENT" : "NEW";
-
-      // 5. Order banao
-      const order = await tx.order.create({
-        data: {
-          orderNumber,
-          sessionId: session.id,
-          outletId,
-          restaurantId,
-          tableId: table.id,
-          customerId,
-          roundNumber: existingOrders + 1,
-          specialInstruction: specialInstruction || null,
-          subtotal,
-          tax,
-          total,
-          status: initialStatus,
-          paymentMode,
-          items: { create: orderItems },
-          statusHistory: { create: { fromStatus: null, toStatus: initialStatus } },
-          ...(isOnline
-            ? { payment: { create: { restaurantId, mode: paymentMode, amount: total } } }
-            : {}),
-        },
-        include: { items: { include: { addons: true } } },
-      });
-
-      // 5. Counter order turant kitchen mein — online order payment ke baad
-      if (!isOnline) await activateOrderSideEffects(tx, order.id);
-
-      return order;
+    const result = await insertOrder({
+      restaurantId,
+      outletId,
+      tableId: table.id,
+      priced,
+      paymentMode,
+      customerName,
+      customerPhone,
+      consentGiven,
+      specialInstruction,
     });
 
     const baseData = {

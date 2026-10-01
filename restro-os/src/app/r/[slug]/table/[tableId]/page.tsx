@@ -1,4 +1,5 @@
 "use client";
+import { toast } from "sonner";
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { usePolling } from "@/lib/use-polling";
@@ -223,7 +224,7 @@ export default function CustomerMenuPage() {
   const openRazorpay = async (d: PlacedOrder) => {
     if (!d.razorpay) return;
     const Razorpay = (await loadRazorpay()) ? getRazorpay() : undefined;
-    if (!Razorpay) { alert("Could not load the payment page. Please check your internet and try again."); setPayFailed(d); return; }
+    if (!Razorpay) { toast.error("Could not load the payment page. Please check your internet and try again."); setPayFailed(d); return; }
     const rzp = new Razorpay({
       key: d.razorpay.keyId,
       amount: d.razorpay.amount,
@@ -238,8 +239,8 @@ export default function CustomerMenuPage() {
         try {
           const json = await paymentAction({ action: "verify", orderId: d.orderId, ...resp });
           if (json.success) finishOrder(d);
-          else { alert(json.error || "Payment verification failed"); setPayFailed(d); }
-        } catch { alert("Could not confirm payment. If money was deducted, please show this screen to the staff."); setPayFailed(d); }
+          else { toast.error(json.error || "Payment verification failed"); setPayFailed(d); }
+        } catch { toast.error("Could not confirm payment. If money was deducted, please show this screen to the staff."); setPayFailed(d); }
         finally { setPayBusy(false); }
       },
       modal: { ondismiss: () => setPayFailed(d) },
@@ -252,9 +253,9 @@ export default function CustomerMenuPage() {
     setPayBusy(true);
     try {
       const json = await paymentAction({ action: "cancel", orderId: d.orderId });
-      if (!json.success) { alert(json.error); return; }
+      if (!json.success) { toast.error(json.error); return; }
       setUpiPay(null); setPayFailed(null);
-    } catch { alert("Something went wrong"); }
+    } catch { toast.error("Something went wrong"); }
     finally { setPayBusy(false); }
   };
 
@@ -263,13 +264,13 @@ export default function CustomerMenuPage() {
     try {
       const json = await paymentAction({ action: "claim", orderId: d.orderId });
       if (json.success) finishOrder(d);
-      else alert(json.error);
-    } catch { alert("Something went wrong"); }
+      else toast.error(json.error);
+    } catch { toast.error("Something went wrong"); }
     finally { setPayBusy(false); }
   };
 
   const handlePlaceOrder = async () => {
-    if (!payMode) { alert("Online ordering is not available right now. Please ask the staff."); return; }
+    if (!payMode) { toast.error("Online ordering is not available right now. Please ask the staff."); return; }
     setPlacing(true);
     try {
       const res = await fetch("/api/public/orders", {
@@ -287,8 +288,8 @@ export default function CustomerMenuPage() {
         else if (d.razorpay) { await openRazorpay(d); }
         else finishOrder(d);
       }
-      else { alert(json.error || "Order failed"); }
-    } catch { alert("Something went wrong"); }
+      else { toast.error(json.error || "Order failed"); }
+    } catch { toast.error("Something went wrong"); }
     finally { setPlacing(false); }
   };
 
@@ -301,6 +302,13 @@ export default function CustomerMenuPage() {
       <div className="bg-white rounded-2xl border p-6 max-w-sm w-full text-center">
         <p className="text-sm text-gray-500">Order #{upiPay.orderNumber} • {data.restaurant.name}</p>
         <h1 className="text-3xl font-bold text-gray-900 my-2">₹{upiPay.total.toFixed(2)}</h1>
+        <div className="text-left text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4">
+          <p>
+            ⏳ <b>Your order is not confirmed yet.</b> After you pay, the restaurant will check the payment. Your order
+            will be confirmed and sent to the kitchen as soon as they confirm it.
+          </p>
+          <p className="mt-1">Restaurant ke payment confirm karte hi order confirm hoga aur kitchen me jaayega.</p>
+        </div>
         <a href={upiPay.upi.link} className="block w-full py-3 bg-green-500 hover:bg-green-600 text-white font-bold rounded-xl transition mb-4">
           📱 Pay with UPI App
         </a>
@@ -312,7 +320,6 @@ export default function CustomerMenuPage() {
           className="w-full py-3 bg-gray-900 hover:bg-gray-800 disabled:bg-gray-400 text-white font-bold rounded-xl transition">
           {payBusy ? "Please wait..." : "✅ I have paid"}
         </button>
-        <p className="text-[11px] text-gray-400 mt-2">Tap after completing the payment. The restaurant will confirm it and start preparing your order.</p>
         <button onClick={() => cancelPendingOrder(upiPay)} disabled={payBusy} className="mt-4 text-sm text-red-500">Cancel order</button>
       </div>
     </div>
@@ -333,19 +340,45 @@ export default function CustomerMenuPage() {
     </div>
   );
 
+  // UPI direct: restaurant ke confirm karne tak "waiting" — confirm hote hi "Order Confirmed"
+  const placedLive = orderPlaced ? myOrders.find((o) => o.id === orderPlaced.orderId) : undefined;
+  const upiWaiting =
+    orderPlaced?.paymentMode === "UPI_DIRECT" && (!placedLive || placedLive.status === "AWAITING_PAYMENT");
+  const upiConfirmed =
+    orderPlaced?.paymentMode === "UPI_DIRECT" && !!placedLive && !["AWAITING_PAYMENT", "CANCELLED"].includes(placedLive.status);
+  // Restaurant ne payment nahi mila bola — order cancel
+  const upiRejected = orderPlaced?.paymentMode === "UPI_DIRECT" && placedLive?.status === "CANCELLED";
+
   if (orderPlaced) return (
-    <div className="min-h-screen bg-gradient-to-b from-green-50 to-white flex items-center justify-center p-4">
+    <div className={`min-h-screen bg-gradient-to-b ${upiWaiting ? "from-amber-50" : upiRejected ? "from-red-50" : "from-green-50"} to-white flex items-center justify-center p-4`}>
       <div className="text-center max-w-sm">
-        <div className="text-6xl mb-4">🎉</div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">Order Placed!</h1>
+        <div className="text-6xl mb-4">{upiWaiting ? "⏳" : upiRejected ? "❌" : "🎉"}</div>
+        <h1 className="text-2xl font-bold text-gray-900 mb-2">
+          {upiWaiting
+            ? "Waiting for payment confirmation"
+            : upiRejected
+            ? "Payment not received — order cancelled"
+            : upiConfirmed
+            ? "Order Confirmed!"
+            : "Order Placed!"}
+        </h1>
         <p className="text-gray-500 mb-4">Order #{orderPlaced.orderNumber}</p>
         <div className="bg-white rounded-xl border p-4 mb-6 text-left">
           <div className="flex justify-between text-sm mb-2"><span className="text-gray-500">Items</span><span>{orderPlaced.items}</span></div>
           <div className="flex justify-between text-sm mb-2"><span className="text-gray-500">Status</span>{(() => { const live = myOrders.find((o) => o.id === orderPlaced.orderId); const st = live ? statusInfo(live) : orderPlaced.paymentMode === "UPI_DIRECT" ? statusInfo({ status: "AWAITING_PAYMENT", paymentStatus: "CLAIMED" }) : statusInfo({ status: "NEW" }); return <span className={`font-medium ${st.color}`}>{st.label}</span>; })()}</div>
           <div className="flex justify-between font-bold"><span>Total</span><span>₹{orderPlaced.total.toFixed(2)}</span></div>
         </div>
-        {orderPlaced.paymentMode === "UPI_DIRECT" && myOrders.find((o) => o.id === orderPlaced.orderId)?.status !== "NEW" && (
-          <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3 mb-4">The restaurant is confirming your UPI payment. Your order will be sent to the kitchen once confirmed.</p>
+        {upiRejected && (
+          <div className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg p-3 mb-4 text-left">
+            <p>The restaurant could not find your UPI payment, so this order was cancelled. If money was deducted, please show the payment in your UPI app to the staff.</p>
+            <p className="mt-1">Restaurant ko payment nahi mila, isliye order cancel hua. Agar paisa kat gaya hai to staff ko UPI app me payment dikhaayein.</p>
+          </div>
+        )}
+        {upiWaiting && (
+          <div className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4 text-left">
+            <p>The restaurant is checking your UPI payment. Your order will be confirmed automatically — keep this page open.</p>
+            <p className="mt-1">Restaurant aapka payment check kar raha hai. Confirm hote hi order confirm ho jaayega.</p>
+          </div>
         )}
         <p className="text-sm text-gray-400 mb-4">Your order status updates automatically. Want something else? Just order again from the menu!</p>
         {data.loyalty && (
@@ -586,12 +619,22 @@ export default function CustomerMenuPage() {
                     <span>{PAY_LABEL[m] || m}</span>
                   </label>
                 ))}
-                {payMode !== "COUNTER" && payMode && (
+                {payMode === "UPI_DIRECT" ? (
+                  <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    <p>
+                      ⚠️ <b>Important:</b> Your order will be confirmed only after the restaurant verifies your UPI payment.
+                      Please pay the exact amount and tap &quot;I have paid&quot;.
+                    </p>
+                    <p className="mt-1">
+                      <b>Zaroori:</b> Restaurant ke payment confirm karte hi aapka order confirm hoga.
+                    </p>
+                  </div>
+                ) : payMode !== "COUNTER" && payMode ? (
                   <p className="text-xs text-gray-500">Your order is sent to the kitchen after payment.</p>
-                )}
+                ) : null}
               </div>
             )}
-            <button onClick={() => { if (!customerName.trim()) { alert("Please enter your name"); return; } if (!customerPhone.trim() || customerPhone.trim().length < 10) { alert("Please enter valid 10-digit mobile number"); return; } handlePlaceOrder(); }} disabled={placing}
+            <button onClick={() => { if (!customerName.trim()) { toast.error("Please enter your name"); return; } if (!customerPhone.trim() || customerPhone.trim().length < 10) { toast.error("Please enter valid 10-digit mobile number"); return; } handlePlaceOrder(); }} disabled={placing}
               className="w-full py-3 bg-green-500 hover:bg-green-600 disabled:bg-green-300 text-white font-bold rounded-xl transition text-lg">
               {placing ? "Placing Order..." : payMode && payMode !== "COUNTER" ? `Pay ₹${grandTotal.toFixed(0)} & Place Order` : `Place Order — ₹${grandTotal.toFixed(0)}`}
             </button>

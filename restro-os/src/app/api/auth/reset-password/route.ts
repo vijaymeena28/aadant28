@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { forgetMembership } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const schema = z.object({
@@ -13,7 +14,7 @@ const schema = z.object({
 // POST — Email link ke token se naya password
 export async function POST(request: Request) {
   try {
-    if (!rateLimit(`reset:${clientIp(request)}`, 10, 15 * 60_000)) {
+    if (!(await rateLimit(`reset:${clientIp(request)}`, 10, 15 * 60_000))) {
       return NextResponse.json({ success: false, error: "Too many attempts. Please try again later." }, { status: 429 });
     }
     const parsed = schema.safeParse(await request.json().catch(() => null));
@@ -27,10 +28,11 @@ export async function POST(request: Request) {
 
     const hash = await bcrypt.hash(parsed.data.password, 12);
     await db.$transaction([
-      db.user.update({ where: { id: row.userId }, data: { password: hash } }),
+      db.user.update({ where: { id: row.userId }, data: { password: hash, sessionVersion: { increment: 1 } } }),
       db.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
       db.passwordResetToken.deleteMany({ where: { userId: row.userId, usedAt: null } }),
     ]);
+    forgetMembership(row.userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Reset password error:", error);
