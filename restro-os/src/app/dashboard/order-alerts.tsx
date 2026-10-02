@@ -8,6 +8,7 @@ import { useOrderAlert } from "@/lib/use-order-alert";
 import { usePolling } from "@/lib/use-polling";
 import { disablePush, enablePush, getPushSubscription, pushSupported } from "@/lib/push-client";
 import { Bell, BellOff, Smartphone } from "lucide-react";
+import { NewOrderPopups, type PendingOrder } from "./new-order-popup";
 
 // Orders/KOT page status badle toh ye event bhejte hain — ring turant band ho
 export const ORDERS_CHANGED_EVENT = "restroos:orders-changed";
@@ -16,6 +17,9 @@ export const ORDERS_CHANGED_EVENT = "restroos:orders-changed";
 export function OrderAlerts() {
   const pathname = usePathname();
   const [pendingIds, setPendingIds] = useState<string[]>([]);
+  // Naye order ka popup — details aur UPI confirm ki permission
+  const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
+  const [canConfirm, setCanConfirm] = useState(false);
   const [pushOn, setPushOn] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [canPush, setCanPush] = useState(false);
@@ -38,7 +42,13 @@ export function OrderAlerts() {
       const data = await res.json();
       setFailing(false);
       setLastOkAt(Date.now());
-      if (data.success) setPendingIds(data.data);
+      if (data.success) {
+        setPendingIds(data.data);
+        setPendingOrders(data.orders || []);
+        setCanConfirm(!!data.canConfirm);
+        // Sidebar ke "Live Orders" badge ke liye ginti (alag request nahi)
+        window.dispatchEvent(new CustomEvent("restroos:pending", { detail: data.data.length }));
+      }
     } catch {
       setFailing(true);
     }
@@ -107,6 +117,7 @@ export function OrderAlerts() {
         {!online ? "No internet connection" : "Can't reach the server"} — orders last updated {staleText} ago. Retrying…
       </div>
     )}
+    <NewOrderPopups orders={pendingOrders} canConfirm={canConfirm} onChanged={fetchPending} />
     {/* New Order page pe neeche cart bar hai — uske upar rakho */}
     <div className={`fixed right-4 z-30 flex flex-col items-end gap-2 ${pathname === "/dashboard/orders/new" ? "bottom-24 lg:bottom-4" : "bottom-4"}`}>
       {pendingIds.length > 0 && !onOrdersPage && (

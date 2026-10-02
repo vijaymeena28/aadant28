@@ -25,6 +25,5 @@ export async function getPublicPlans(): Promise<PlanCard[]> {
   }));
 }
 
-export function periodLabel(days: number) {
-  return days === 30 ? "month" : days === 365 ? "year" : `${days} days`;
-}
+// Dikhane ka logic (discount, features) — client bhi use karta hai, isliye alag file mein
+export { periodLabel } from "@/lib/plan-display";

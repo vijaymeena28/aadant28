@@ -210,7 +210,10 @@ export async function notifyNewOrder(orderId: string) {
     });
     if (!order) return;
     await notifyRestaurant(order.restaurantId, {
-      title: `🔔 New Order #${order.orderNumber} — Table ${order.session.table.label}${order.paidOnline ? " (Paid ✓)" : ""}`,
+      // Payment ka tareeka bhi — owner ko notification se hi pata chale
+      title: `New order #${order.orderNumber} · Table ${order.session.table.label} · ${
+        order.paidOnline ? "Paid online ✓" : order.paymentMode === "COUNTER" ? "Pay at counter" : "Online payment"
+      }`,
       body: `${order.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} • ₹${Number(order.total).toFixed(0)}`,
       url: "/dashboard/orders",
       tag: `order-${order.id}`,

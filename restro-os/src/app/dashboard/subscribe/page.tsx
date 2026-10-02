@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
 import Link from "next/link";
 import { PageSkeleton } from "../page-skeleton";
-import { Check, CircleCheck, PartyPopper } from "lucide-react";
+import { IncludedFeatures, PlanCards } from "@/components/landing/PlansGrid";
+import { CircleCheck, PartyPopper } from "lucide-react";
 
 interface Plan {
   id: string;
@@ -27,15 +28,6 @@ interface ActiveSub {
 type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void };
 const getRazorpay = () => (window as unknown as { Razorpay?: RazorpayCtor }).Razorpay;
 
-// Plan ke features — JSON array ho toh wahi, warna description comma se
-function planFeatures(p: Plan) {
-  if (Array.isArray(p.features)) return p.features.map(String);
-  return (p.description || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => (s.length <= 4 ? s.toUpperCase() : s.charAt(0).toUpperCase() + s.slice(1)));
-}
 
 const formatDate = (d: string) =>
   new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
@@ -279,45 +271,26 @@ export default function SubscribePage() {
 
       {/* Plans */}
       <h2 className="font-semibold text-gray-900 mb-3">{active ? "Renew or extend" : "Plans"}</h2>
-      {plans.length === 0 ? (
-        <p className="text-gray-500">No plans are available right now.</p>
-      ) : (
-        <div className="grid md:grid-cols-2 gap-5">
-          {plans.map((plan) => (
-            <div key={plan.id} className="bg-white rounded-2xl border border-[#D5E7FB] p-6">
-              <p className="font-bold text-xl text-[#0B2545]">{plan.displayName}</p>
-              <p className="mt-3 flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-[#0B2545]">₹{plan.price.toLocaleString("en-IN")}</span>
-                <span className="text-[#5B6B82]">/ {plan.duration} days</span>
-              </p>
-              <ul className="mt-5 space-y-2">
-                {planFeatures(plan).map((f) => (
-                  <li key={f} className="flex gap-2 text-sm text-[#0B2545]">
-                    <span className="text-[#1E6FD9] font-bold"><Check className="w-4 h-4" aria-hidden="true" /> </span>
-                    {f}
-                  </li>
-                ))}
-              </ul>
-              <button
-                onClick={() => handlePayment(plan)}
-                disabled={paying !== null || !paymentsAvailable || freeAccess}
-                className="mt-6 w-full py-3 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-xl transition"
-              >
-                {paying === plan.id
-                  ? "Opening payment..."
-                  : active
-                  ? `Renew — Pay ₹${plan.price.toLocaleString("en-IN")}`
-                  : `Pay ₹${plan.price.toLocaleString("en-IN")} & Activate`}
-              </button>
-              {active && (
-                <p className="text-xs text-[#5B6B82] mt-2 text-center">
-                  {plan.duration} days will be added after {formatDate(active.endDate)}.
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      <PlanCards
+        plans={plans}
+        cta={(plan) => (
+          <button
+            onClick={() => handlePayment(plan)}
+            disabled={paying !== null || !paymentsAvailable || freeAccess}
+            className={`w-full py-3.5 font-semibold rounded-xl transition disabled:opacity-60 ${
+              plan.yearly ? "bg-white text-[#0F2E57] hover:bg-[#E8F3FE]" : "bg-[#1E6FD9] hover:bg-[#1558B0] text-white"
+            }`}
+          >
+            {paying === plan.id
+              ? "Opening payment..."
+              : active
+              ? `Renew — Pay ₹${plan.price.toLocaleString("en-IN")}`
+              : `Pay ₹${plan.price.toLocaleString("en-IN")} & Activate`}
+          </button>
+        )}
+        note={active ? (plan) => `${plan.duration} days will be added after ${formatDate(active.endDate)}.` : undefined}
+      />
+      <IncludedFeatures />
 
       <p className="text-xs text-[#5B6B82] mt-8">
         Payments are processed securely by Razorpay. Plans do not renew automatically. See our{" "}

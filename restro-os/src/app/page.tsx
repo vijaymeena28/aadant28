@@ -159,10 +159,17 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
       {/* Plans */}
       <section id="plans" className="bg-gradient-to-b from-[#E8F3FE] to-[#F6FAFF] scroll-mt-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20">
-          <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl sm:text-4xl tracking-tight text-center">
-            Subscription plans
+          <div className="text-center">
+            <span className="inline-flex text-[11px] font-semibold tracking-[0.16em] text-[#1558B0] bg-white border border-[#D5E7FB] rounded-full px-3 py-1">
+              PRICING
+            </span>
+          </div>
+          <h2 className="mt-4 font-[family-name:var(--font-display)] font-extrabold text-3xl sm:text-5xl tracking-[-0.03em] text-center">
+            Simple pricing. Everything included.
           </h2>
-          <p className="mt-3 text-[#5B6B82] text-center">Simple pricing. No setup fee.</p>
+          <p className="mt-4 text-[#5B6B82] text-center max-w-2xl mx-auto sm:text-lg">
+            Every feature in every plan. Pay monthly, or save with a yearly plan. No setup fee.
+          </p>
 
           <PlansGrid plans={plans} />
         </div>

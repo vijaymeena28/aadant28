@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       // Push response ke baad — customer ko wait na karna pade
       afterResponse(() =>
         notifyRestaurant(order.restaurantId, {
-          title: `💳 Verify UPI payment — Table ${order.session.table.label}`,
+          title: `New order #${order.orderNumber} · Table ${order.session.table.label} · UPI — verify payment`,
           body: `Order #${order.orderNumber} • ₹${Number(order.total).toFixed(0)} — check your UPI app and confirm.`,
           url: "/dashboard/orders",
           tag: `pay-${order.id}`,

@@ -58,3 +58,9 @@ svg.lucide {
   vertical-align: -0.15em;
   flex-shrink: 0;
 }
+
+/* Naye order ka popup — halka sa upar se aana */
+@keyframes pop {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}

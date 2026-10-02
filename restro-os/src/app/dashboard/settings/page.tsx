@@ -130,6 +130,7 @@ export default function SettingsPage() {
       if (data.success) {
         setLogo(value);
         toast.success(value ? "Logo updated" : "Logo removed");
+        window.dispatchEvent(new Event("restroos:logo-changed"));
       } else {
         toast.error(data.error || "Could not save the logo");
       }
@@ -171,7 +172,8 @@ export default function SettingsPage() {
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Settings</h1>
       <p className="text-gray-500 mb-6">Manage your restaurant details</p>
 
-      <div className="bg-white rounded-xl border p-6 mb-6">
+      {/* Sidebar ke restaurant card se seedha yahan (#logo) */}
+      <div id="logo" className="bg-white rounded-xl border p-6 mb-6 scroll-mt-24">
         <h2 className="font-semibold text-gray-900 mb-1">Restaurant Logo</h2>
         <p className="text-xs text-gray-500 mb-4">
           Guests see it when they scan the table QR, and it is printed on bills. A square image works best.

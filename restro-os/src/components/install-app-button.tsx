@@ -41,7 +41,7 @@ function isIOS() {
   return /iphone|ipad|ipod/i.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
 }
 
-export function InstallAppButton({ variant = "light" }: { variant?: "light" | "dark" }) {
+export function InstallAppButton({ variant = "light" }: { variant?: "light" | "dark" | "card" }) {
   const prompt = useSyncExternalStore(subscribe, () => deferred, () => null);
   const [ready, setReady] = useState(false);
   const [installed, setInstalled] = useState(false);
@@ -70,7 +70,9 @@ export function InstallAppButton({ variant = "light" }: { variant?: "light" | "d
   };
 
   const cls =
-    variant === "dark"
+    variant === "card"
+      ? "w-full flex items-center justify-center gap-2 h-10 text-sm font-semibold rounded-lg bg-white text-[#0F2E57] hover:bg-[#E8F3FE] transition"
+      : variant === "dark"
       ? "w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg bg-white/10 text-white hover:bg-white/15 transition"
       : "w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg border border-[#CFE3F9] bg-white text-[#1558B0] hover:border-[#1E6FD9] transition";
 

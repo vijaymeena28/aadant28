@@ -95,7 +95,7 @@ export default async function DashboardLayout({
         role={role}
         locked={!hasAccess}
       />
-      <main className="md:ml-64 p-4 pt-20 md:p-6 pb-24 min-w-0">
+      <main className="md:ml-[var(--sidebar-w,17rem)] md:transition-[margin] md:duration-200 p-4 pt-20 md:p-6 pb-24 min-w-0">
         {children}
       </main>
       {session.restaurantId && hasAccess && <OrderAlerts />}
