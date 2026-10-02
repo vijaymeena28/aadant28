@@ -1,12 +1,17 @@
 {
-  "name": "AADANT28 — Restaurant Dashboard",
+  "name": "AADANT28",
   "short_name": "AADANT28",
-  "start_url": "/dashboard/orders",
+  "description": "Restaurant dashboard — orders, kitchen, billing and more",
+  "id": "/dashboard",
+  "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#111827",
-  "theme_color": "#111827",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#0F2E57",
   "icons": [
-    { "src": "/logo-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

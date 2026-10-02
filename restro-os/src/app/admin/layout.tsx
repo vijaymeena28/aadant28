@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getAdminUser } from "@/lib/admin";
@@ -6,6 +7,13 @@ import { LogoutButton } from "@/app/dashboard/logout-button";
 import Link from "next/link";
 import { AdminNav } from "./admin-nav";
 import { KeyRound, Lock } from "lucide-react";
+
+// AADANT28 app (PWA) — sirf owner/staff wale pages pe install ho sake
+export const metadata: Metadata = {
+  manifest: "/manifest.json",
+  appleWebApp: { capable: true, title: "AADANT28", statusBarStyle: "default" },
+};
+
 
 export const dynamic = "force-dynamic";
 

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getSession, sessionIsCurrent } from "@/lib/auth";
@@ -8,6 +9,13 @@ import { OrderAlerts } from "./order-alerts";
 import { userHasAccess } from "@/lib/subscription";
 import { getMembership } from "@/lib/api";
 import { Hourglass, Lock } from "lucide-react";
+
+// AADANT28 app (PWA) — sirf owner/staff wale pages pe install ho sake
+export const metadata: Metadata = {
+  manifest: "/manifest.json",
+  appleWebApp: { capable: true, title: "AADANT28", statusBarStyle: "default" },
+};
+
 
 export default async function DashboardLayout({
   children,

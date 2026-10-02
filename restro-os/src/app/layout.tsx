@@ -6,13 +6,12 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "AADANT28 — Restaurant Management Platform",
   description: "Complete restaurant management SaaS platform",
-  manifest: "/manifest.json",
-  icons: { icon: "/logo-icon.png", apple: "/logo-icon.png" },
-  appleWebApp: { capable: true, title: "AADANT28", statusBarStyle: "black" },
+  // App install (manifest) sirf dashboard/login/admin pe — customer ke QR page pe "Install app" na aaye
+  icons: { icon: "/logo-icon.png", apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#111827",
+  themeColor: "#0F2E57",
 };
 
 export default function RootLayout({

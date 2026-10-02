@@ -11,6 +11,7 @@ import {
 import { FullLogo } from "@/components/Logo";
 import { canAccess, homeFor, type Section } from "@/lib/permissions";
 import { clearPageCache } from "@/lib/page-cache";
+import { InstallAppButton } from "@/components/install-app-button";
 
 const menuItems: { name: string; href: string; icon: LucideIcon; section: Section }[] = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, section: "dashboard" },
@@ -132,6 +133,10 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
         </nav>
 
         <div className="p-4 border-t border-white/10">
+          {/* Phone pe app ki tarah install — pehle se app mein khula ho toh nahi dikhta */}
+          <div className="mb-3">
+            <InstallAppButton variant="dark" />
+          </div>
           <div className="mb-3">
             <p className="text-sm font-medium truncate">{userName}</p>
             <p className="text-xs text-[#9CC4F0]">{role}</p>

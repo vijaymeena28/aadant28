@@ -1,6 +1,14 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { BUSINESS } from "@/lib/business";
+
+// AADANT28 app (PWA) — sirf owner/staff wale pages pe install ho sake
+export const metadata: Metadata = {
+  manifest: "/manifest.json",
+  appleWebApp: { capable: true, title: "AADANT28", statusBarStyle: "default" },
+};
+
 
 export default function AuthLayout({
   children,

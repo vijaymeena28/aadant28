@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clearPageCache } from "@/lib/page-cache";
+import { InstallAppButton } from "@/components/install-app-button";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -100,6 +101,11 @@ export default function LoginPage() {
           {loading ? "Logging in..." : "Login"}
         </button>
       </form>
+
+      {/* Naye phone pe login karte hi app install kar sakein */}
+      <div className="mt-4">
+        <InstallAppButton />
+      </div>
 
       <p className="mt-6 text-center text-sm text-gray-500">
         Don&apos;t have an account?{" "}
