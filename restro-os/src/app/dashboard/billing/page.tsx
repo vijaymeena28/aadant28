@@ -88,6 +88,13 @@ export default function BillingPage() {
         setTaxPercent(data.data.taxPercent);
         setServiceChargePercent(data.data.serviceChargePercent);
         putCache("billing", data.data);
+        // Dashboard ke "Open Tables" se ?settle=<sessionId> — us table ka bill seedha kholo (ek baar)
+        const want = new URLSearchParams(window.location.search).get("settle");
+        if (want) {
+          const t = (data.data.openTables as OpenTable[]).find((x) => x.sessionId === want);
+          window.history.replaceState(null, "", window.location.pathname);
+          if (t) openSettleRef.current?.(t);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -99,6 +106,8 @@ export default function BillingPage() {
   // Har 15 sec — tab chhupa ho toh band
   usePolling(fetchBilling, 15000);
 
+  // fetchBilling (useCallback, deps []) se openSettle tak pahunchne ke liye
+  const openSettleRef = useRef<((t: OpenTable) => void) | null>(null);
   const openSettle = (table: OpenTable) => {
     setSettling(table);
     setDiscount("");
@@ -108,6 +117,7 @@ export default function BillingPage() {
     setMarkServed(false);
     setCashGiven("");
   };
+  openSettleRef.current = openSettle;
 
   // Live preview — server bhi same formula use karta hai
   // Online paid orders pe discount/service charge nahi — sirf baaki (counter) hisse pe

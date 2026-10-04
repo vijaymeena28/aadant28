@@ -4,6 +4,7 @@ import { PublicPage } from "@/components/landing/PublicPage";
 import { PlansGrid } from "@/components/landing/PlansGrid";
 import { BUSINESS } from "@/lib/business";
 import { getPublicPlans } from "@/lib/plans";
+import { platformFeePercent } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: `Pricing — ${BUSINESS.brand}` };
@@ -27,7 +28,7 @@ export default async function PricingPage() {
       <p>
         Taking payments from your guests is optional. If you use UPI to your own account or your own Razorpay account,
         {` ${BUSINESS.brand}`} charges nothing extra; Razorpay&apos;s own fees apply to Razorpay payments. If you use
-        {` ${BUSINESS.brand}`} Payments, a platform fee of 1% per payment is deducted before the amount is settled to
+        {` ${BUSINESS.brand}`} Payments, a platform fee of {platformFeePercent()}% per payment is deducted before the amount is settled to
         your bank account.
       </p>
 

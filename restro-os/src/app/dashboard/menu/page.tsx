@@ -265,71 +265,18 @@ export default function MenuPage() {
     });
   };
 
-  if (loading) {
-    return <PageSkeleton />;
-  }
+  // Form khulte hi screen us tak le jao — warna lambi category mein form screen ke upar khulta tha aur dikhta nahi tha
+  useEffect(() => {
+    if (!showAddItem) return;
+    const id = requestAnimationFrame(() =>
+      document.getElementById("item-form")?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+    return () => cancelAnimationFrame(id);
+  }, [showAddItem, editingId]);
 
-  return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-1">Menu Management</h1>
-      <p className="text-gray-500 mb-8">Create categories and add food items</p>
-
-      {/* Add Category */}
-      <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
-        <h2 className="font-semibold text-gray-900 mb-3">Add Category</h2>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="text"
-            value={newCatName}
-            onChange={(e) => setNewCatName(e.target.value)}
-            placeholder="e.g. Starters, Main Course, Drinks"
-            className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] text-sm"
-            onKeyDown={(e) => e.key === "Enter" && handleAddCategory()}
-          />
-          <button
-            onClick={handleAddCategory}
-            className="px-5 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
-          >
-            + Add Category
-          </button>
-        </div>
-      </div>
-
-      {/* Categories + Items */}
-      {categories.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
-          <p className="text-3xl mb-3"><ClipboardList className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
-          <p className="text-gray-500">No categories yet. Add one above to start building your menu!</p>
-        </div>
-      ) : (
-        categories.map((cat) => (
-          <div key={cat.id} className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
-            <div className="flex flex-wrap items-center justify-between mb-4 gap-2">
-              <h3 className="font-semibold text-gray-900 text-lg">
-                {cat.name}
-                <span className="text-sm font-normal text-gray-500 ml-2">
-                  ({cat.items.length} items)
-                </span>
-              </h3>
-              <div className="flex items-center gap-3">
-              <button onClick={() => handleRenameCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800"><Pencil className="w-4 h-4" aria-hidden="true" /> Rename</button>
-              <button onClick={() => handleDeleteCategory(cat)} className="text-xs text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" aria-hidden="true" /> Delete</button>
-              <button
-                onClick={() => {
-                  setShowAddItem(showAddItem === cat.id && !editingId ? null : cat.id);
-                  setEditingId(null);
-                  setItemForm(emptyForm());
-                }}
-                className="px-4 py-2 bg-[#E8F3FE] text-[#1558B0] hover:bg-[#DCEBFC] font-medium rounded-lg text-sm transition"
-              >
-                + Add Item
-              </button>
-              </div>
-            </div>
-
-            {/* Add Item Form */}
-            {showAddItem === cat.id && (
-              <div className="border border-[#CFE3F9] rounded-lg p-4 mb-4 bg-[#E8F3FE]/30">
+  // Add / Edit item ka form — naye item ke liye category ke upar, edit ke liye usi dish ki jagah
+  const renderItemForm = (catId: string) => (
+              <div id="item-form" className="border border-[#CFE3F9] rounded-lg p-4 mb-4 bg-[#E8F3FE]/30 scroll-mt-20">
                 <p className="text-sm font-semibold text-[#1558B0] mb-3">
                   {editingId ? `Editing: ${itemForm.name || "item"}` : "New item"}
                 </p>
@@ -489,7 +436,7 @@ export default function MenuPage() {
 
                 <div className="flex gap-2">
                   <button
-                    onClick={() => handleSaveItem(cat.id)}
+                    onClick={() => handleSaveItem(catId)}
                     disabled={savingItem || uploading}
                     className="px-5 py-2 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:opacity-60 text-white font-medium rounded-lg text-sm transition"
                   >
@@ -506,14 +453,83 @@ export default function MenuPage() {
                   </button>
                 </div>
               </div>
-            )}
+  );
+
+  if (loading) {
+    return <PageSkeleton />;
+  }
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">Menu Management</h1>
+      <p className="text-gray-500 mb-8">Create categories and add food items</p>
+
+      {/* Add Category */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
+        <h2 className="font-semibold text-gray-900 mb-3">Add Category</h2>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            value={newCatName}
+            onChange={(e) => setNewCatName(e.target.value)}
+            placeholder="e.g. Starters, Main Course, Drinks"
+            className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] text-sm"
+            onKeyDown={(e) => e.key === "Enter" && handleAddCategory()}
+          />
+          <button
+            onClick={handleAddCategory}
+            className="px-5 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-medium rounded-lg text-sm transition"
+          >
+            + Add Category
+          </button>
+        </div>
+      </div>
+
+      {/* Categories + Items */}
+      {categories.length === 0 ? (
+        <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
+          <p className="text-3xl mb-3"><ClipboardList className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
+          <p className="text-gray-500">No categories yet. Add one above to start building your menu!</p>
+        </div>
+      ) : (
+        categories.map((cat) => (
+          <div key={cat.id} className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
+            <div className="flex flex-wrap items-center justify-between mb-4 gap-2">
+              <h3 className="font-semibold text-gray-900 text-lg">
+                {cat.name}
+                <span className="text-sm font-normal text-gray-500 ml-2">
+                  ({cat.items.length} items)
+                </span>
+              </h3>
+              <div className="flex items-center gap-3">
+              <button onClick={() => handleRenameCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800"><Pencil className="w-4 h-4" aria-hidden="true" /> Rename</button>
+              <button onClick={() => handleDeleteCategory(cat)} className="text-xs text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" aria-hidden="true" /> Delete</button>
+              <button
+                onClick={() => {
+                  setShowAddItem(showAddItem === cat.id && !editingId ? null : cat.id);
+                  setEditingId(null);
+                  setItemForm(emptyForm());
+                }}
+                className="px-4 py-2 bg-[#E8F3FE] text-[#1558B0] hover:bg-[#DCEBFC] font-medium rounded-lg text-sm transition"
+              >
+                + Add Item
+              </button>
+              </div>
+            </div>
+
+            {/* Add Item Form */}
+            {/* Naya item — category ke upar. Edit wala form usi dish ki jagah khulta hai */}
+            {showAddItem === cat.id && !editingId && renderItemForm(cat.id)}
 
             {/* Items List */}
             {cat.items.length === 0 ? (
               <p className="text-sm text-gray-400">No items in this category yet</p>
             ) : (
               <div className="space-y-3">
-                {cat.items.map((item) => (
+                {cat.items.map((item) =>
+                  editingId === item.id ? (
+                    <div key={item.id}>{renderItemForm(cat.id)}</div>
+                  ) : (
                   <div
                     key={item.id}
                     className={`border rounded-lg p-4 ${

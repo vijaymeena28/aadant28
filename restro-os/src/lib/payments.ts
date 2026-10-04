@@ -54,8 +54,8 @@ export function availableModes(s: PaymentSettingsRow) {
 }
 
 export function platformFeePercent() {
-  const n = parseFloat(process.env.PLATFORM_FEE_PERCENT || "1");
-  return Number.isFinite(n) && n >= 0 && n < 50 ? n : 1;
+  const n = parseFloat(process.env.PLATFORM_FEE_PERCENT || "3");
+  return Number.isFinite(n) && n >= 0 && n < 50 ? n : 3;
 }
 
 export function platformClient() {

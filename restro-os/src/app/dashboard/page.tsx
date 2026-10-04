@@ -5,10 +5,8 @@ import { startOfToday } from "@/lib/time";
 import { canAccess, homeFor } from "@/lib/permissions";
 import { isLow } from "@/lib/inventory";
 import Link from "next/link";
-import {
-  ArrowRight, BellRing, BookOpen, ChefHat, IndianRupee, QrCode, ReceiptText, Settings, ShoppingBag,
-  TriangleAlert, Armchair,
-} from "lucide-react";
+import { StatCards, type Stat } from "./stat-cards";
+import { ArrowRight, BellRing, BookOpen, QrCode, ReceiptText, Settings, TriangleAlert } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -81,11 +79,11 @@ export default async function DashboardPage() {
   // Inventory: kam stock wale items (alert level set ho tab)
   const lowStock = stockItems.filter(isLow);
 
-  const stats = [
-    { label: "Today's Orders", value: String(totalOrders), sub: `${countOf("CANCELLED")} cancelled`, icon: ShoppingBag, color: "bg-[#E8F3FE] text-[#1558B0]" },
-    { label: "Collected", value: `₹${collected.toFixed(0)}`, sub: `${invoiceTotals._count} bills • ₹${orderValue.toFixed(0)} ordered`, icon: IndianRupee, color: "bg-emerald-50 text-emerald-700" },
-    { label: "In Kitchen", value: String(pending), sub: `${countOf("READY")} ready to serve`, icon: ChefHat, color: "bg-amber-50 text-amber-700" },
-    { label: "Open Tables", value: String(openTables), sub: "bill pending", icon: Armchair, color: "bg-indigo-50 text-indigo-700" },
+  const stats: Stat[] = [
+    { key: "orders", label: "Today's Orders", value: String(totalOrders), sub: `${countOf("CANCELLED")} cancelled`, color: "bg-[#E8F3FE] text-[#1558B0]" },
+    { key: "collected", label: "Collected", value: `₹${collected.toFixed(0)}`, sub: `${invoiceTotals._count} bills • ₹${orderValue.toFixed(0)} ordered`, color: "bg-emerald-50 text-emerald-700" },
+    { key: "kitchen", label: "In Kitchen", value: String(pending), sub: `${countOf("READY")} ready to serve`, color: "bg-amber-50 text-amber-700" },
+    { key: "tables", label: "Open Tables", value: String(openTables), sub: "bill pending", color: "bg-indigo-50 text-indigo-700" },
   ];
 
   return (
@@ -93,20 +91,8 @@ export default async function DashboardPage() {
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Dashboard</h1>
       <p className="text-gray-500 mb-8">Welcome back to {restaurant.name}</p>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
-        {stats.map((stat) => (
-          <div key={stat.label} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-5">
-            <div className="flex items-center gap-2.5">
-              <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${stat.color}`}>
-                <stat.icon className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              </span>
-              <span className="text-xs sm:text-sm font-medium text-gray-600 leading-tight">{stat.label}</span>
-            </div>
-            <p className="text-2xl font-bold text-gray-900 mt-3">{stat.value}</p>
-            <p className="text-xs text-gray-500 mt-1">{stat.sub}</p>
-          </div>
-        ))}
-      </div>
+      {/* Card dabao toh side panel mein poori list */}
+      <StatCards stats={stats} />
 
       {lowStock.length > 0 && (
         <Link href="/dashboard/inventory" className="block bg-red-50 border border-red-200 rounded-xl p-4 mb-6 hover:bg-red-100 transition">

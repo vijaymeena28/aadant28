@@ -6,7 +6,7 @@ import { platformClient, platformReady } from "@/lib/payments";
 import { refreshLinkedAccountStatus } from "@/lib/linked-account";
 
 // AADANT28 Payments — restaurant ka Razorpay Route "linked account"
-// Customer AADANT28 ke Razorpay pe pay karta hai, Razorpay 1% fee kaat ke baaki seedha is bank account mein bhejta hai
+// Customer AADANT28 ke Razorpay pe pay karta hai, Razorpay platform fee (PLATFORM_FEE_PERCENT) kaat ke baaki seedha is bank account mein bhejta hai
 
 const schema = z.object({
   legalBusinessName: z.string().trim().min(3).max(120),

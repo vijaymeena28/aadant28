@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
+import { platformFeePercent } from "@/lib/payments";
 
 export const metadata: Metadata = { title: `Terms & Conditions — ${BUSINESS.brand}` };
 
@@ -52,7 +53,7 @@ export default function TermsPage() {
         <li>Payments through your own Razorpay account are subject to your agreement with Razorpay.</li>
         <li>
           Payments through {b} Payments are processed by Razorpay Software Private Limited and settled directly to your
-          linked bank account after deduction of a 1% platform fee. Settlement timelines are set by Razorpay. Your use of
+          linked bank account after deduction of a {platformFeePercent()}% platform fee. Settlement timelines are set by Razorpay. Your use of
           this option is also subject to Razorpay&apos;s terms and verification (KYC).
         </li>
       </ul>
