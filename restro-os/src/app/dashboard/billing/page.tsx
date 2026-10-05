@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
+import { promptDialog } from "@/components/dialogs";
+import { WhatsAppIcon } from "@/components/landing/SocialButtons";
 import { Armchair, Banknote, Check, CreditCard, Gift, Hourglass, Printer, ReceiptText, Smartphone, TriangleAlert, UserRound, Wallet, X } from "lucide-react";
 
 interface BillItem {
@@ -14,6 +16,7 @@ interface BillItem {
   quantity: number;
   total: number;
   paidOnline?: boolean;
+  round?: number;
 }
 
 interface OpenTable {
@@ -32,7 +35,15 @@ interface OpenTable {
     minBillAmount: number;
     available: { id: string; title: string; stampsRequired: number; discount: number }[];
   } | null;
-  amounts: { paidSubtotal: number; paidTax: number; paidTotal: number; unpaidSubtotal: number };
+  amounts: {
+    paidSubtotal: number;
+    paidTax: number;
+    paidTotal: number;
+    unpaidSubtotal: number;
+    unpaidOffer?: number;
+    offerDiscount?: number;
+    offerNames?: string[];
+  };
   orders: { id: string; orderNumber: number; status: string; total: number }[];
   items: BillItem[];
   preview: { subtotal: number; total: number; paidOnline: number; due: number };
@@ -44,9 +55,32 @@ interface InvoiceRow {
   invoiceNumber: string;
   tableLabel: string | null;
   customerName: string | null;
+  customerPhone?: string | null;
   total: number;
   paymentMethod: string | null;
   createdAt: string;
+}
+
+// Bill WhatsApp pe — number na ho toh poochho; link + sandesh staff ke WhatsApp mein khulta hai
+async function sendBillOnWhatsApp(invoiceId: string, knownPhone?: string | null) {
+  let phone = knownPhone?.replace(/\D/g, "").slice(-10) || "";
+  if (!/^[6-9]\d{9}$/.test(phone)) {
+    const typed = await promptDialog("Customer's WhatsApp number (10 digits)", "", { confirmLabel: "Send", inputType: "tel" });
+    if (typed === null) return;
+    phone = typed.replace(/\D/g, "").slice(-10);
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      toast.error("Enter a valid 10-digit mobile number");
+      return;
+    }
+  }
+  try {
+    const j = await (await fetch("/api/billing/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invoiceId, phone }) })).json();
+    if (!j.success) return toast.error(j.error || "Could not create the bill link");
+    const wa = `https://wa.me/91${phone}?text=${encodeURIComponent(j.data.text)}`;
+    if (!window.open(wa, "_blank")) window.location.href = wa;
+  } catch {
+    toast.error("Network problem — please try again");
+  }
 }
 
 const PAYMENT_METHODS = [
@@ -125,14 +159,18 @@ export default function BillingPage() {
     const a = settling?.amounts || { paidSubtotal: 0, paidTax: 0, paidTotal: 0, unpaidSubtotal: 0 };
     // Loyalty reward ki chhoot bhi discount mein judti hai
     const rewardOff = settling?.loyalty?.available.find((r) => r.id === rewardId)?.discount ?? 0;
-    const d = Math.min(Math.max(parseFloat(discount) || 0, 0) + rewardOff, a.unpaidSubtotal);
-    const taxable = a.unpaidSubtotal - d;
+    // Offer ki chhoot order pe pehle hi kat chuki — baaki discount uske baad
+    const offer = a.offerDiscount ?? 0;
+    const base = round2(a.unpaidSubtotal - (a.unpaidOffer ?? 0));
+    const d = Math.min(Math.max(parseFloat(discount) || 0, 0) + rewardOff, base);
+    const taxable = base - d;
     const sc = round2((taxable * serviceChargePercent) / 100);
     const dueTax = round2(((taxable + sc) * taxPercent) / 100);
     const due = round2(taxable + sc + dueTax);
     return {
       subtotal: round2(a.paidSubtotal + a.unpaidSubtotal),
       discount: d,
+      offer,
       serviceCharge: sc,
       tax: round2(a.paidTax + dueTax),
       paidOnline: a.paidTotal,
@@ -164,11 +202,13 @@ export default function BillingPage() {
         fetchBilling();
         if (data.data.invoice) {
           const url = `/print/bill/${sessionId}?autoprint=1`;
+          const inv = data.data.invoice;
           // Popup blocker ne rok diya toh button de do
           const win = window.open(url, "_blank");
-          toast.success(`Bill ${data.data.invoice.invoiceNumber} settled — table is free`, {
-            ...(win ? {} : { action: { label: "Print bill", onClick: () => window.open(url, "_blank") } }),
-            duration: 8000,
+          toast.success(`Bill ${inv.invoiceNumber} settled — table is free`, {
+            action: { label: "WhatsApp bill", onClick: () => sendBillOnWhatsApp(inv.id, inv.customerPhone) },
+            ...(win ? {} : { cancel: { label: "Print", onClick: () => window.open(url, "_blank") } }),
+            duration: 12000,
           });
         } else {
           toast.success("Table closed");
@@ -327,9 +367,14 @@ export default function BillingPage() {
               </div>
               <div className="text-right shrink-0">
                 <p className="font-semibold">₹{inv.total.toFixed(0)}</p>
-                <a href={`/print/bill/${inv.sessionId}`} target="_blank" className="text-sm text-[#1E6FD9] font-medium">
-                  <Printer className="w-4 h-4" aria-hidden="true" /> Print
-                </a>
+                <div className="flex gap-3 justify-end">
+                  <button onClick={() => sendBillOnWhatsApp(inv.id, inv.customerPhone)} className="text-sm text-emerald-700 font-medium">
+                    <WhatsAppIcon className="w-4 h-4 inline" /> Send
+                  </button>
+                  <a href={`/print/bill/${inv.sessionId}`} target="_blank" className="text-sm text-[#1E6FD9] font-medium">
+                    <Printer className="w-4 h-4" aria-hidden="true" /> Print
+                  </a>
+                </div>
               </div>
             </div>
           ))}
@@ -354,7 +399,10 @@ export default function BillingPage() {
                   <td className="px-5 py-3 text-sm">{inv.paymentMethod || "—"}</td>
                   <td className="px-5 py-3 text-sm font-medium">₹{inv.total.toFixed(2)}</td>
                   <td className="px-5 py-3 text-sm text-gray-500">{formatTime(inv.createdAt)}</td>
-                  <td className="px-5 py-3">
+                  <td className="px-5 py-3 whitespace-nowrap">
+                    <button onClick={() => sendBillOnWhatsApp(inv.id, inv.customerPhone)} className="text-sm text-emerald-700 hover:text-emerald-800 font-medium mr-4">
+                      <WhatsAppIcon className="w-4 h-4 inline" /> WhatsApp
+                    </button>
                     <a
                       href={`/print/bill/${inv.sessionId}`}
                       target="_blank"
@@ -410,7 +458,14 @@ export default function BillingPage() {
               <>
                 <div className="border-t border-b py-3 mb-3 max-h-60 overflow-y-auto">
                   {settling.items.map((item, i) => (
-                    <div key={i} className="flex flex-wrap justify-between text-sm mb-1 gap-2">
+                    <div key={i}>
+                    {/* Ek se zyada round ho toh har round ka chhota heading */}
+                    {settling.items.some((x) => (x.round ?? 1) > 1) && item.round !== settling.items[i - 1]?.round && (
+                      <p className={`text-[11px] font-bold uppercase tracking-wide mb-1 ${(item.round ?? 1) > 1 ? "text-orange-700 mt-2" : "text-gray-500"}`}>
+                        {(item.round ?? 1) > 1 ? `Round ${item.round} · extra order` : "Round 1"}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap justify-between text-sm mb-1 gap-2">
                       <span>
                         {item.quantity}× {item.name} {item.variant ? `(${item.variant})` : ""}
                         {item.addons.length > 0 && (
@@ -421,6 +476,7 @@ export default function BillingPage() {
                         {item.paidOnline && <span className="text-xs text-green-600 mr-1"><Check className="w-4 h-4" aria-hidden="true" /> paid</span>}
                         ₹{item.total.toFixed(2)}
                       </span>
+                    </div>
                     </div>
                   ))}
                 </div>
@@ -480,6 +536,12 @@ export default function BillingPage() {
 
                 <div className="space-y-1 text-sm mb-4">
                   <div className="flex flex-wrap justify-between gap-2"><span className="text-gray-500">Subtotal</span><span>₹{bill.subtotal.toFixed(2)}</span></div>
+                  {bill.offer > 0 && (
+                    <div className="flex flex-wrap justify-between text-green-600 gap-2">
+                      <span>Offer{settling.amounts.offerNames?.length ? ` (${settling.amounts.offerNames.join(", ")})` : ""}</span>
+                      <span>−₹{bill.offer.toFixed(2)}</span>
+                    </div>
+                  )}
                   {bill.discount > 0 && (
                     <div className="flex flex-wrap justify-between text-green-600 gap-2"><span>Discount</span><span>−₹{bill.discount.toFixed(2)}</span></div>
                   )}

@@ -6,6 +6,8 @@ import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
+import { RoundBadge, EarlierItems } from "@/components/order-round";
+import { KitchenTimer, isLate, useNow } from "@/components/kitchen-timer";
 import { Armchair, ChefHat, CircleCheck, CookingPot, PartyPopper, Printer, StickyNote, TriangleAlert } from "lucide-react";
 
 export default function KOTPage() {
@@ -15,11 +17,15 @@ export default function KOTPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   // Last list ka version — server "unchanged" bole toh kuch update nahi
   const versionRef = useRef("");
+  // Kitchen der alert — itne minute ke baad card laal (Settings se)
+  const [alertMinutes, setAlertMinutes] = useState(15);
+  const now = useNow();
 
   const fetchOrders = async () => {
     try {
       const res = await fetch(`/api/orders?today=true&v=${encodeURIComponent(versionRef.current)}`);
       const data = await res.json();
+      if (typeof data.alertMinutes === "number") setAlertMinutes(data.alertMinutes);
       if (data.success && !data.unchanged) {
         versionRef.current = data.version || "";
         // Sirf active orders dikhao (NEW, ACCEPTED, PREPARING)
@@ -61,12 +67,6 @@ export default function KOTPage() {
     }
   };
 
-  const timeAgo = (date: string) => {
-    const diff = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
-    if (diff < 60) return "Just now";
-    if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
-    return `${Math.floor(diff / 3600)} hr ago`;
-  };
 
   if (loading) return <PageSkeleton />;
 
@@ -88,6 +88,7 @@ export default function KOTPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {orders.map((order) => (
             <div key={order.id} className={`rounded-xl border-2 p-4 ${
+              isLate(order.status, order.createdAt, alertMinutes, now) ? "bg-red-50 border-red-500" :
               order.status === "NEW" ? "bg-blue-50 border-blue-300 animate-pulse" :
               order.status === "ACCEPTED" ? "bg-indigo-50 border-indigo-300" :
               "bg-yellow-50 border-yellow-300"
@@ -99,17 +100,21 @@ export default function KOTPage() {
                     <Armchair className="w-4 h-4" aria-hidden="true" /> {order.tableLabel}
                   </span>
                 </div>
-                <span className="text-xs text-gray-500">{timeAgo(order.createdAt)}</span>
+                <KitchenTimer createdAt={order.createdAt} late={isLate(order.status, order.createdAt, alertMinutes, now)} now={now} />
               </div>
+
+              <RoundBadge round={order.roundNumber ?? 1} table={order.tableLabel} />
 
               {/* Items — BIG for kitchen */}
               <div className="bg-white rounded-lg p-3 mb-3">
+                {order.roundNumber > 1 && <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700 mb-1.5">New in this round</p>}
                 {order.items.map((item: any, i: number) => (
                   <div key={i} className="mb-2 last:mb-0 pb-2 last:pb-0 border-b last:border-0">
                     <p className="font-bold text-base">
                       {item.quantity} × {item.name}
                       {item.variant && <span className="font-normal text-gray-500"> ({item.variant})</span>}
                     </p>
+                    {item.parts && <p className="text-sm font-semibold text-orange-700 ml-4">Combo: {item.parts}</p>}
                     {item.addons.length > 0 && (
                       <p className="text-sm text-blue-600 ml-4">+ {item.addons.join(", ")}</p>
                     )}
@@ -119,6 +124,8 @@ export default function KOTPage() {
                   </div>
                 ))}
               </div>
+
+              {order.roundNumber > 1 && <EarlierItems items={order.earlierItems ?? []} />}
 
               {order.specialInstruction && (
                 <p className="text-sm text-red-600 font-medium mb-3">

@@ -31,6 +31,11 @@ interface MenuItem {
   foodType: string;
   isBestseller: boolean;
   isAvailable: boolean;
+  suggestIds?: string[];
+  nameHi?: string | null;
+  descriptionHi?: string | null;
+  spiceLevel?: number;
+  isChefSpecial?: boolean;
   variants: Variant[];
   addons: Addon[];
 }
@@ -38,6 +43,7 @@ interface MenuItem {
 interface Category {
   id: string;
   name: string;
+  nameHi?: string | null;
   items: MenuItem[];
 }
 
@@ -90,9 +96,14 @@ export default function MenuPage() {
   const [itemForm, setItemForm] = useState({
     name: "",
     description: "",
+    nameHi: "",
+    descriptionHi: "",
     basePrice: "",
     foodType: "VEG",
     isBestseller: false,
+    spiceLevel: 0,
+    isChefSpecial: false,
+    suggestIds: [] as string[],
     image: "",
     variants: [] as { id?: string; name: string; price: string }[],
     addons: [] as { id?: string; name: string; price: string }[],
@@ -101,9 +112,14 @@ export default function MenuPage() {
   const emptyForm = () => ({
     name: "",
     description: "",
+    nameHi: "",
+    descriptionHi: "",
     basePrice: "",
     foodType: "VEG",
     isBestseller: false,
+    spiceLevel: 0,
+    isChefSpecial: false,
+    suggestIds: [] as string[],
     image: "",
     variants: [] as { id?: string; name: string; price: string }[],
     addons: [] as { id?: string; name: string; price: string }[],
@@ -133,9 +149,14 @@ export default function MenuPage() {
     setItemForm({
       name: item.name,
       description: item.description || "",
+      nameHi: item.nameHi || "",
+      descriptionHi: item.descriptionHi || "",
       basePrice: String(Number(item.basePrice)),
       foodType: item.foodType,
+      spiceLevel: item.spiceLevel ?? 0,
+      isChefSpecial: !!item.isChefSpecial,
       isBestseller: item.isBestseller,
+      suggestIds: item.suggestIds ?? [],
       image: item.image || "",
       variants: item.variants.map((v) => ({ id: v.id, name: v.name, price: String(Number(v.price)) })),
       addons: item.addons.map((a) => ({ id: a.id, name: a.name, price: String(Number(a.price)) })),
@@ -177,6 +198,13 @@ export default function MenuPage() {
     const name = await promptDialog("New category name", cat.name);
     if (!name || !name.trim() || name.trim() === cat.name) return;
     if (await call("/api/menu/categories", jsonInit("PATCH", { categoryId: cat.id, name }))) fetchMenu();
+  };
+
+  // Category ka Hindi naam (customer menu pe "हिंदी")
+  const handleHindiCategory = async (cat: Category) => {
+    const nameHi = await promptDialog(`Hindi name for "${cat.name}" (leave empty to remove)`, cat.nameHi ?? "");
+    if (nameHi === null) return;
+    if (await call("/api/menu/categories", jsonInit("PATCH", { categoryId: cat.id, nameHi }))) fetchMenu();
   };
 
   // Category delete — uske saare items bhi jaayenge
@@ -328,6 +356,28 @@ export default function MenuPage() {
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] resize-none"
                 />
 
+                {/* Hindi menu — customer QR pe "हिंदी" chune toh ye dikhe */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                  <input
+                    type="text"
+                    lang="hi"
+                    placeholder="Hindi name (optional) — पनीर टिक्का"
+                    value={itemForm.nameHi}
+                    maxLength={100}
+                    onChange={(e) => setItemForm({ ...itemForm, nameHi: e.target.value })}
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
+                  />
+                  <input
+                    type="text"
+                    lang="hi"
+                    placeholder="Hindi description (optional)"
+                    value={itemForm.descriptionHi}
+                    maxLength={300}
+                    onChange={(e) => setItemForm({ ...itemForm, descriptionHi: e.target.value })}
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
+                  />
+                </div>
+
                 <div className="flex gap-4 mb-3">
                   <select
                     value={itemForm.foodType}
@@ -339,6 +389,23 @@ export default function MenuPage() {
                     <option value="EGG">Egg</option>
                   </select>
 
+                  <select
+                    value={itemForm.spiceLevel}
+                    onChange={(e) => setItemForm({ ...itemForm, spiceLevel: Number(e.target.value) })}
+                    aria-label="Spice level"
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  >
+                    <option value={0}>Not spicy</option>
+                    <option value={1}>🌶️ Mild</option>
+                    <option value={2}>🌶️🌶️ Medium</option>
+                    <option value={3}>🌶️🌶️🌶️ Hot</option>
+                  </select>
+
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={itemForm.isChefSpecial} onChange={(e) => setItemForm({ ...itemForm, isChefSpecial: e.target.checked })} />
+                    Chef&apos;s special
+                  </label>
+
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
@@ -348,6 +415,51 @@ export default function MenuPage() {
                     />
                     <Star className="w-4 h-4" aria-hidden="true" /> Bestseller
                   </label>
+                </div>
+
+                {/* Suggest with — customer ko "Goes well with" upsell */}
+                <div className="mb-3">
+                  <span className="block text-sm font-medium text-gray-700 mb-1">Suggest with (upsell, optional)</span>
+                  <p className="text-xs text-gray-500 mb-2">When a guest adds this dish, we suggest these — e.g. Butter Naan with Paneer Tikka. Max 3.</p>
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {itemForm.suggestIds.map((sid) => {
+                      const it = categories.flatMap((c) => c.items).find((x) => x.id === sid);
+                      return (
+                        <span key={sid} className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 pl-3 pr-1 py-0.5 text-xs text-amber-900">
+                          {it?.name ?? "Removed dish"}
+                          <button
+                            type="button"
+                            aria-label="Remove suggestion"
+                            onClick={() => setItemForm({ ...itemForm, suggestIds: itemForm.suggestIds.filter((x) => x !== sid) })}
+                            className="w-6 h-6 rounded-full hover:bg-amber-100 flex items-center justify-center"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                  {itemForm.suggestIds.length < 3 && (
+                    <select
+                      value=""
+                      onChange={(e) => e.target.value && setItemForm({ ...itemForm, suggestIds: [...itemForm.suggestIds, e.target.value] })}
+                      className="w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                      aria-label="Add a dish to suggest"
+                    >
+                      <option value="">+ Add a dish to suggest…</option>
+                      {categories.map((c) => (
+                        <optgroup key={c.id} label={c.name}>
+                          {c.items
+                            .filter((x) => x.id !== editingId && !itemForm.suggestIds.includes(x.id))
+                            .map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {x.name} — ₹{Number(x.basePrice)}
+                              </option>
+                            ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 {/* Variants */}
@@ -503,6 +615,7 @@ export default function MenuPage() {
               </h3>
               <div className="flex items-center gap-3">
               <button onClick={() => handleRenameCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800"><Pencil className="w-4 h-4" aria-hidden="true" /> Rename</button>
+              <button onClick={() => handleHindiCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800" title="Hindi name">{cat.nameHi ? `हिं: ${cat.nameHi}` : "+ हिंदी"}</button>
               <button onClick={() => handleDeleteCategory(cat)} className="text-xs text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" aria-hidden="true" /> Delete</button>
               <button
                 onClick={() => {
@@ -547,6 +660,8 @@ export default function MenuPage() {
                             <FoodMark type={item.foodType} />
                           </span>
                           <span className="font-semibold text-gray-900">{item.name}</span>
+                          {(item.spiceLevel ?? 0) > 0 && <span className="text-xs" title="Spice level">{"🌶️".repeat(item.spiceLevel ?? 0)}</span>}
+                          {item.isChefSpecial && <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">Chef&apos;s special</span>}
                           {item.isBestseller && (
                             <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">
                               <Star className="w-4 h-4" aria-hidden="true" /> Bestseller

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
 import { MAX_SOURCE_BYTES, isAllowedImage, resizeToDataUrl } from "@/lib/image-resize";
 
+import { PREP_HOURS, REPORT_HOURS, prepHourLabel, reportHourLabel } from "@/lib/prep-hours";
 import { PageSkeleton } from "../page-skeleton";
 
 export default function SettingsPage() {
@@ -31,6 +32,10 @@ export default function SettingsPage() {
     whatsappNumber: "",
     taxPercent: "",
     serviceChargePercent: "",
+    kitchenAlertMinutes: "15",
+    prepNotifyHour: "22",
+    reportHour: "23",
+    quickNotes: [] as string[],
     collectCustomerName: true,
     collectCustomerPhone: true,
   });
@@ -56,6 +61,10 @@ export default function SettingsPage() {
             whatsappNumber: r.whatsappNumber || "",
             taxPercent: Number(r.taxPercent) > 0 ? String(Number(r.taxPercent)) : "5",
             serviceChargePercent: r.serviceChargePercent || "0",
+            kitchenAlertMinutes: String(r.kitchenAlertMinutes ?? 15),
+            prepNotifyHour: r.prepNotifyHour == null ? "off" : String(r.prepNotifyHour),
+            reportHour: r.reportHour == null ? "off" : String(r.reportHour),
+            quickNotes: Array.isArray(r.quickNotes) ? r.quickNotes : [],
             collectCustomerName: r.collectCustomerName ?? true,
             collectCustomerPhone: r.collectCustomerPhone ?? true,
           };
@@ -277,6 +286,79 @@ export default function SettingsPage() {
             <p className="text-xs text-gray-500 mt-1">Applied to the final bill (0 = off)</p>
           </div>
         </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-3 mb-6">
+        <h2 className="font-semibold text-gray-900">Kitchen delay alert</h2>
+        <p className="text-xs text-gray-500 -mt-1">
+          If an order is not ready after this many minutes, its card turns red on Live Orders and KOT, and owners/managers get one phone alert.
+        </p>
+        <div className="flex items-center gap-2 max-w-xs">
+          <input type="number" name="kitchenAlertMinutes" value={form.kitchenAlertMinutes} onChange={handleChange} min={0} max={90} step={1}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+          <span className="text-sm text-gray-500 shrink-0">minutes</span>
+        </div>
+        <p className="text-xs text-gray-500">0 = off. Usually 15–20 minutes.</p>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-3 mb-6">
+        <h2 className="font-semibold text-gray-900">Quick instruction buttons</h2>
+        <p className="text-xs text-gray-500 -mt-1">Guests tap these when adding a dish (e.g. &quot;No onion&quot;). They show on the KOT. Up to 12.</p>
+        <div className="flex flex-wrap gap-2">
+          {form.quickNotes.map((n) => (
+            <span key={n} className="inline-flex items-center gap-1 h-9 pl-3 pr-1 rounded-full bg-gray-100 text-sm">
+              {n}
+              <button type="button" onClick={() => setForm({ ...form, quickNotes: form.quickNotes.filter((x) => x !== n) })} aria-label={`Remove ${n}`} className="w-7 h-7 rounded-full hover:bg-gray-200 text-gray-500">×</button>
+            </span>
+          ))}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const input = (e.currentTarget.elements.namedItem("newNote") as HTMLInputElement);
+            const v = input.value.trim().slice(0, 30);
+            if (v && !form.quickNotes.includes(v) && form.quickNotes.length < 12) setForm({ ...form, quickNotes: [...form.quickNotes, v] });
+            input.value = "";
+          }}
+          className="flex gap-2 max-w-sm"
+        >
+          <input name="newNote" maxLength={30} placeholder="Add a button, e.g. Extra cheese" className="flex-1 min-w-0 px-4 py-2.5 border border-gray-300 rounded-lg text-sm" />
+          <button type="submit" className="px-4 rounded-lg bg-gray-900 text-white text-sm font-semibold">Add</button>
+        </form>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-3 mb-6">
+        <h2 className="font-semibold text-gray-900">Daily prep notification</h2>
+        <p className="text-xs text-gray-500 -mt-1">
+          A phone alert with the expected orders, dishes to keep ready and stock that may run short. Goes to staff who turned on &quot;Phone alert&quot;.
+        </p>
+        <select
+          name="prepNotifyHour"
+          value={form.prepNotifyHour}
+          onChange={(e) => setForm({ ...form, prepNotifyHour: e.target.value })}
+          className="w-full max-w-xs px-4 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
+        >
+          {PREP_HOURS.map((h) => (
+            <option key={h} value={String(h)}>{prepHourLabel(h)}</option>
+          ))}
+          <option value="off">Off — don&apos;t send</option>
+        </select>
+
+        <h3 className="font-semibold text-gray-900 pt-3">Daily sales report</h3>
+        <p className="text-xs text-gray-500 -mt-2">
+          Today&apos;s sales, cash / UPI split and top dishes — sent only to owners and managers who turned on &quot;Phone alert&quot;.
+        </p>
+        <select
+          name="reportHour"
+          value={form.reportHour}
+          onChange={(e) => setForm({ ...form, reportHour: e.target.value })}
+          className="w-full max-w-xs px-4 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
+        >
+          {REPORT_HOURS.map((h) => (
+            <option key={h} value={String(h)}>{reportHourLabel(h)}</option>
+          ))}
+          <option value="off">Off — don&apos;t send</option>
+        </select>
       </div>
 
       <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">

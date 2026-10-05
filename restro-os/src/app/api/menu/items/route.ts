@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { clearMenuCache } from "@/lib/menu-cache";
 import { requireAuth } from "@/lib/api";
+
+// Hindi naam — khaali ho toh null (customer ko English dikhega)
+// Teekhapan 0–3
+const spiceOf = (v: unknown) => Math.min(3, Math.max(0, Math.round(Number(v) || 0)));
+const hiText = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
 import { deleteMenuImages, isOwnMenuImage } from "@/lib/menu-images";
 
 function isValidPrice(p: unknown) {
@@ -27,6 +32,11 @@ export async function POST(request: Request) {
       variants,
       addons,
       image,
+      suggestIds,
+      nameHi,
+      descriptionHi,
+      spiceLevel,
+      isChefSpecial,
     } = body;
 
     // Photo — sirf hamare Blob store ka, isi restaurant ke folder ka link
@@ -67,6 +77,11 @@ export async function POST(request: Request) {
       );
     }
 
+    const suggest = suggestIds === undefined ? [] : await cleanSuggestIds(suggestIds, category.outletId);
+    if (suggest === "invalid") {
+      return NextResponse.json({ success: false, error: "Invalid suggested dishes" }, { status: 400 });
+    }
+
     const count = await db.menuItem.count({
       where: { categoryId },
     });
@@ -78,8 +93,14 @@ export async function POST(request: Request) {
         outletId: category.outletId,
         name: name.trim(),
         description: description?.trim() || null,
+        // Hindi menu (optional)
+        nameHi: hiText(nameHi, 100),
+        descriptionHi: hiText(descriptionHi, 300),
+        spiceLevel: spiceOf(spiceLevel),
+        isChefSpecial: !!isChefSpecial,
         basePrice: parseFloat(basePrice),
         image: image || null,
+        suggestIds: suggest,
         foodType: foodType || "VEG",
         isBestseller: isBestseller || false,
         sortOrder: count + 1,
@@ -118,6 +139,15 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+}
+
+// "Suggest with" (upsell) — sirf isi outlet ki dusri dishes, max 3
+async function cleanSuggestIds(raw: unknown, outletId: string, selfId?: string): Promise<string[] | "invalid"> {
+  if (!Array.isArray(raw)) return "invalid";
+  const ids = Array.from(new Set(raw.filter((x): x is string => typeof x === "string" && x !== selfId))).slice(0, 3);
+  if (ids.length === 0) return [];
+  const found = await db.menuItem.findMany({ where: { id: { in: ids }, outletId }, select: { id: true } });
+  return found.length === ids.length ? ids : "invalid";
 }
 
 type OptionInput = { id?: string; name: string; price: number };
@@ -196,6 +226,10 @@ export async function PATCH(request: Request) {
     if (updates.isBestseller !== undefined) allowedUpdates.isBestseller = updates.isBestseller;
     if (updates.name) allowedUpdates.name = updates.name.trim();
     if (updates.description !== undefined) allowedUpdates.description = updates.description?.trim() || null;
+    if (updates.nameHi !== undefined) allowedUpdates.nameHi = hiText(updates.nameHi, 100);
+    if (updates.spiceLevel !== undefined) allowedUpdates.spiceLevel = spiceOf(updates.spiceLevel);
+    if (updates.isChefSpecial !== undefined) allowedUpdates.isChefSpecial = !!updates.isChefSpecial;
+    if (updates.descriptionHi !== undefined) allowedUpdates.descriptionHi = hiText(updates.descriptionHi, 300);
     if (updates.basePrice !== undefined) {
       if (!isValidPrice(updates.basePrice)) {
         return NextResponse.json(
@@ -204,6 +238,13 @@ export async function PATCH(request: Request) {
         );
       }
       allowedUpdates.basePrice = parseFloat(updates.basePrice);
+    }
+    if (updates.suggestIds !== undefined) {
+      const suggest = await cleanSuggestIds(updates.suggestIds, item.outletId, item.id);
+      if (suggest === "invalid") {
+        return NextResponse.json({ success: false, error: "Invalid suggested dishes" }, { status: 400 });
+      }
+      allowedUpdates.suggestIds = suggest;
     }
     if (updates.foodType) {
       if (!["VEG", "NON_VEG", "EGG"].includes(updates.foodType)) {

@@ -1,5 +1,6 @@
 import { unstable_cache, revalidateTag } from "next/cache";
 import { db } from "@/lib/db";
+import { toOfferRule, type OfferRule } from "@/lib/offers";
 
 // Customer wala menu cache — har QR scan pe DB se poora menu na aaye.
 // Owner menu badle (menu APIs) toh clearMenuCache turant purana cache hata deta hai; warna max 5 min.
@@ -36,6 +37,58 @@ export function getPublicMenu(restaurantId: string, outletId: string) {
   )();
 }
 
+// Upsell ("Goes well with") — har dish ke liye max 2 sujhav.
+// Pehle owner ke chune (suggestIds), phir data se: pichhle 90 din mein jo dishes 3+ orders mein saath aayi.
+// 1 ghante cache; owner menu badle toh clearMenuCache ke saath ye bhi taaza.
+export function getUpsellSuggestions(restaurantId: string, outletId: string) {
+  return unstable_cache(
+    async () => {
+      const items = await db.menuItem.findMany({
+        where: { outletId, isAvailable: true, category: { isActive: true } },
+        select: { id: true, suggestIds: true },
+      });
+      const available = new Set(items.map((i) => i.id));
+      const pairs = await db.$queryRaw<{ a: string; b: string; n: number }[]>`
+        SELECT a."menuItemId" AS a, b."menuItemId" AS b, COUNT(DISTINCT a."orderId")::int AS n
+        FROM order_items a
+        JOIN order_items b ON b."orderId" = a."orderId" AND b."menuItemId" <> a."menuItemId"
+        JOIN orders o ON o.id = a."orderId"
+        WHERE o."outletId" = ${outletId}
+          AND o."createdAt" > now() - interval '90 days'
+          AND o.status <> 'CANCELLED'
+        GROUP BY 1, 2
+        HAVING COUNT(DISTINCT a."orderId") >= 3
+        ORDER BY n DESC
+        LIMIT 2000
+      `;
+      const out: Record<string, string[]> = {};
+      const push = (from: string, to: string) => {
+        if (from === to || !available.has(to)) return;
+        const list = (out[from] ||= []);
+        if (list.length < 2 && !list.includes(to)) list.push(to);
+      };
+      for (const i of items) for (const s of i.suggestIds) push(i.id, s);
+      for (const p of pairs) if (available.has(p.a)) push(p.a, p.b);
+      return out;
+    },
+    ["upsell", outletId],
+    { tags: [menuTag(restaurantId)], revalidate: 3600 }
+  )();
+}
+
 export function clearMenuCache(restaurantId: string) {
   revalidateTag(menuTag(restaurantId));
+}
+
+// Owner ke chalu offers — customer menu pe banner/tag ke liye (samay ka hisaab customer ke phone pe).
+// Offer badle toh clearMenuCache.
+export function getActiveOffers(restaurantId: string): Promise<OfferRule[]> {
+  return unstable_cache(
+    async () => {
+      const rows = await db.offer.findMany({ where: { restaurantId, isActive: true }, orderBy: { createdAt: "asc" } });
+      return rows.map(toOfferRule);
+    },
+    ["offers", restaurantId],
+    { tags: [menuTag(restaurantId)], revalidate: 300 }
+  )();
 }

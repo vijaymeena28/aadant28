@@ -6,6 +6,10 @@ import { canAccess, homeFor } from "@/lib/permissions";
 import { isLow } from "@/lib/inventory";
 import Link from "next/link";
 import { StatCards, type Stat } from "./stat-cards";
+import { RoiCard } from "@/components/roi-card";
+import { PrepCard } from "@/components/prep-card";
+import { getPrepForecast } from "@/lib/forecast";
+import { getRoiStats } from "@/lib/insights";
 import { ArrowRight, BellRing, BookOpen, QrCode, ReceiptText, Settings, TriangleAlert } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +48,10 @@ export default async function DashboardPage() {
   const since = startOfToday();
   // Sab ek saath — kam stock wali query bhi isi batch mein (pehle alag se baad mein chalti thi)
   const showStock = canAccess(restaurantUser.role, "inventory");
+  // ROI card — owner/manager ko; baaki queries ke saath saath chale
+  const roiPromise = canAccess(restaurantUser.role, "insights") ? getRoiStats(restaurant.id) : Promise.resolve(null);
+  // Kal ki tayari — owner/manager ko
+  const prepPromise = canAccess(restaurantUser.role, "insights") ? getPrepForecast(restaurant.id) : Promise.resolve(null);
   const [statusCounts, orderTotals, invoiceTotals, openTables, stockItems] = await Promise.all([
     db.order.groupBy({
       by: ["status"],
@@ -67,6 +75,8 @@ export default async function DashboardPage() {
         })
       : Promise.resolve([]),
   ]);
+
+  const [roi, prep] = await Promise.all([roiPromise.catch(() => null), prepPromise.catch(() => null)]);
 
   const countOf = (...statuses: string[]) =>
     statusCounts.filter((s) => statuses.includes(s.status)).reduce((sum, s) => sum + s._count, 0);
@@ -93,6 +103,9 @@ export default async function DashboardPage() {
 
       {/* Card dabao toh side panel mein poori list */}
       <StatCards stats={stats} />
+
+      {prep && <PrepCard f={prep} />}
+      {roi && <RoiCard roi={roi} />}
 
       {lowStock.length > 0 && (
         <Link href="/dashboard/inventory" className="block bg-red-50 border border-red-200 rounded-xl p-4 mb-6 hover:bg-red-100 transition">

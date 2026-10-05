@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { canAccess } from "@/lib/permissions";
 import { PrintControls } from "./print-controls";
 
-type KotItem = { name: string; variant: string | null; qty: number; addons: string[]; instruction: string | null };
+type KotItem = { name: string; variant: string | null; qty: number; addons: string[]; instruction: string | null; parts?: string | null };
 
 // Kitchen Order Ticket — thermal printer (80mm / 58mm). Emoji nahi (ESC/POS printer pe kachra chhapta hai)
 export default async function PrintKotPage({
@@ -59,6 +59,7 @@ export default async function PrintKotPage({
               {item.qty} x {item.name}
               {item.variant ? ` (${item.variant})` : ""}
             </p>
+            {item.parts && <p className="pl-3">= {item.parts}</p>}
             {item.addons.length > 0 && <p className="pl-3">+ {item.addons.join(", ")}</p>}
             {item.instruction && <p className="pl-3">* {item.instruction}</p>}
           </div>

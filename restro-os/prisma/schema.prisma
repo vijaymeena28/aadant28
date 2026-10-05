@@ -116,6 +116,19 @@ model Restaurant {
   collectCustomerName  Boolean  @default(true)
   collectCustomerPhone Boolean  @default(true)
   requireConsent       Boolean  @default(true)
+  // Order itne minute se pending ho toh kitchen der alert (0 = band)
+  kitchenAlertMinutes  Int      @default(15)
+  // "Kal ki tayari" phone notification ka ghanta (IST, 0–23); null = band. Subah (<12) = aaj ki tayari
+  prepNotifyHour       Int?     @default(22)
+  // Kis IST tareekh ko bheja — ek din mein ek hi baar
+  prepNotifiedOn       String?
+  // Din ka hisaab (daily sales report) notification ka ghanta (IST); null = band
+  reportHour           Int?     @default(23)
+  reportNotifiedOn     String?
+  // Customer ke jhatpat instruction buttons ("Kam teekha", "No onion"...)
+  quickNotes           String[] @default(["Less spicy", "Extra spicy", "No onion", "No garlic", "Jain", "Less oil", "Extra butter"])
+  // "Purane customer wapas bulao" ka WhatsApp sandesh — {name} ki jagah customer ka naam
+  winbackMessage       String?
   isActive             Boolean  @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
@@ -209,6 +222,8 @@ model MenuCategory {
   id          String   @id @default(uuid())
   outletId    String
   name        String
+  // Customer menu ka Hindi naam (khaali = English hi)
+  nameHi      String?
   description String?
   image       String?
   sortOrder   Int      @default(0)
@@ -235,6 +250,16 @@ model MenuItem {
   isBestseller Boolean  @default(false)
   isAvailable  Boolean  @default(true)
   sortOrder    Int      @default(0)
+  // Owner ke chune "Suggest with" (upsell) — dusre MenuItem ids, max 3
+  suggestIds   String[] @default([])
+  // Hindi menu
+  nameHi        String?
+  descriptionHi String?
+  // Teekhapan 0 = nahi, 1 mild, 2 medium, 3 hot · Chef's special tag
+  spiceLevel    Int      @default(0)
+  isChefSpecial Boolean  @default(false)
+  // Combo — andar ki dishes [{ menuItemId, name, qty, price }] (price = banate waqt ka, "₹329 → ₹299" dikhane ke liye)
+  comboOf      Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -289,6 +314,8 @@ model Customer {
   lastVisit    DateTime @default(now())
   totalOrders  Int      @default(0)
   totalSpend   Decimal  @default(0) @db.Decimal(12, 2)
+  // "Wapas bulao" WhatsApp kab bheja
+  winbackSentAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -337,8 +364,13 @@ model Order {
   subtotal           Decimal          @default(0) @db.Decimal(12, 2)
   tax                Decimal          @default(0) @db.Decimal(12, 2)
   total              Decimal          @default(0) @db.Decimal(12, 2)
+  // Offer (Happy Hour waghera) ka discount — subtotal mein se kata, tax uske baad
+  discount           Decimal          @default(0) @db.Decimal(12, 2)
+  offerName          String?
   paymentMode        OrderPaymentMode @default(COUNTER)
   paidOnline         Boolean          @default(false)
+  // Kitchen der alert ek hi baar bheja jaye
+  delayAlertedAt     DateTime?
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
@@ -368,6 +400,10 @@ model OrderItem {
   quantity           Int
   totalPrice         Decimal  @db.Decimal(10, 2)
   specialInstruction String?
+  // Customer ne upsell sujhav se joda (ROI mein "upsells accepted")
+  upsell             Boolean  @default(false)
+  // Combo ke andar kya hai — KOT pe dikhane ke liye ("1× Paneer Tikka, 2× Roti")
+  comboParts         String?
   createdAt          DateTime @default(now())
 
   order  Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -447,6 +483,8 @@ model Invoice {
   customerPhone  String?
   paidAt         DateTime?
   paidOnline     Decimal        @default(0) @db.Decimal(12, 2)
+  // Customer ko WhatsApp pe bheja jaane wala bill link — lamba random code
+  shareToken     String?
   createdBy      String?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -457,6 +495,7 @@ model Invoice {
 
   @@unique([restaurantId, invoiceNumber])
   @@index([restaurantId, createdAt])
+  @@index([shareToken])
   @@map("invoices")
 }
 
@@ -1065,4 +1104,95 @@ model PasswordResetToken {
 
   @@index([userId])
   @@map("password_reset_tokens")
+}
+
+// Website ka "Contact Us" form — admin panel ke Enquiries mein dikhta hai
+model ContactRequest {
+  id         String   @id @default(uuid())
+  name       String
+  phone      String
+  restaurant String?
+  topic      String
+  message    String
+  status     String   @default("NEW") // NEW | CONTACTED | CLOSED
+  createdAt  DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@map("contact_requests")
+}
+
+// Website-wide settings (admin panel se) — jaise WhatsApp number, Instagram username
+model SiteSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("site_settings")
+}
+
+// Owner ke offers — Happy Hour, category/dish pe discount, din/samay/tareekh ke hisaab se
+model Offer {
+  id           String    @id @default(uuid())
+  restaurantId String
+  name         String
+  discountType String // PERCENT | FLAT
+  value        Decimal   @db.Decimal(10, 2)
+  maxDiscount  Decimal?  @db.Decimal(10, 2) // PERCENT ki upper limit
+  scope        String    @default("ALL") // ALL | CATEGORY | ITEMS
+  categoryIds  String[]  @default([])
+  itemIds      String[]  @default([])
+  days         Int[]     @default([0, 1, 2, 3, 4, 5, 6]) // 0 = Sunday
+  startTime    String? // "15:00" (IST)
+  endTime      String? // "17:00"
+  startDate    String? // "2026-10-20"
+  endDate      String?
+  minBill      Decimal?  @db.Decimal(10, 2)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([restaurantId, isActive])
+  @@map("offers")
+}
+
+// Customer ne QR se "Waiter bulao / Paani / Bill lao" dabaya
+model TableCall {
+  id           String    @id @default(uuid())
+  restaurantId String
+  tableId      String
+  type         String // WAITER | WATER | BILL
+  status       String    @default("OPEN") // OPEN | DONE
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+  resolvedBy   String?
+
+  @@index([restaurantId, status])
+  @@index([tableId, createdAt])
+  @@map("table_calls")
+}
+
+// "Customers ko offer bhejo" — kis customer ko kaunsa offer WhatsApp pe bheja
+model OfferSend {
+  id         String   @id @default(uuid())
+  offerId    String
+  customerId String
+  sentAt     DateTime @default(now())
+
+  @@unique([offerId, customerId])
+  @@map("offer_sends")
+}
+
+// Loyalty level — Silver / Gold / Platinum: itni visit ke baad har order pe apne aap chhoot
+model LoyaltyTier {
+  id              String   @id @default(uuid())
+  restaurantId    String
+  name            String
+  minVisits       Int
+  discountPercent Decimal  @db.Decimal(5, 2)
+  maxDiscount     Decimal? @db.Decimal(10, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([restaurantId])
+  @@map("loyalty_tiers")
 }

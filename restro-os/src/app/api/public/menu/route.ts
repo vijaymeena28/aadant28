@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getPublicMenu } from "@/lib/menu-cache";
+import { getPublicMenu, getUpsellSuggestions, getActiveOffers } from "@/lib/menu-cache";
 import { availableModes, getPaymentSettings } from "@/lib/payments";
 import { restaurantHasAccess } from "@/lib/subscription";
 import { getActiveRewards, getProgram } from "@/lib/loyalty";
@@ -38,6 +38,7 @@ export async function GET(request: Request) {
           collectCustomerName: true,
           collectCustomerPhone: true,
           requireConsent: true,
+          quickNotes: true,
         },
       }),
       db.table.findUnique({
@@ -69,12 +70,15 @@ export async function GET(request: Request) {
     }
 
     // Plan check, menu (cached), payment options, stamp card — sab ek saath (pehle ek ke baad ek the)
-    const [hasAccess, filteredCategories, paymentSettings, program, rewards] = await Promise.all([
+    const [hasAccess, filteredCategories, paymentSettings, program, rewards, suggestions, offers] = await Promise.all([
       restaurantHasAccess(restaurant.id),
       getPublicMenu(restaurant.id, table.outletId),
       getPaymentSettings(restaurant.id),
       getProgram(restaurant.id),
       getActiveRewards(restaurant.id),
+      // Sujhav na bane toh bhi menu khule
+      getUpsellSuggestions(restaurant.id, table.outletId).catch(() => ({} as Record<string, string[]>)),
+      getActiveOffers(restaurant.id).catch(() => []),
     ]);
 
     // Restaurant ka plan expire — online ordering band
@@ -114,6 +118,8 @@ export async function GET(request: Request) {
         categories: filteredCategories,
         paymentModes,
         loyalty,
+        suggestions,
+        offers,
       },
     });
   } catch (error) {

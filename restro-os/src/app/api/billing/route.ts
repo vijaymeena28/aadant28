@@ -50,6 +50,7 @@ type BillOrder = {
   status: string;
   paidOnline: boolean;
   subtotal: unknown;
+  discount: unknown;
   tax: unknown;
   total: unknown;
 };
@@ -59,14 +60,17 @@ function splitAmounts<T extends BillOrder>(orders: T[]) {
   const billable = orders.filter((o) => o.status !== "CANCELLED" && o.status !== "AWAITING_PAYMENT");
   const paid = billable.filter((o) => o.paidOnline);
   const unpaid = billable.filter((o) => !o.paidOnline);
-  const sum = (list: BillOrder[], key: "subtotal" | "tax" | "total") =>
-    round2(list.reduce((acc, o) => acc + Number(o[key]), 0));
+  const sum = (list: BillOrder[], key: "subtotal" | "discount" | "tax" | "total") =>
+    round2(list.reduce((acc, o) => acc + Number(o[key] ?? 0), 0));
   return {
     billable,
     paidSubtotal: sum(paid, "subtotal"),
     paidTax: sum(paid, "tax"),
     paidTotal: sum(paid, "total"),
     unpaidSubtotal: sum(unpaid, "subtotal"),
+    // Offer (Happy Hour waghera) ki chhoot — order banate waqt hi kat chuki
+    unpaidOffer: sum(unpaid, "discount"),
+    offerDiscount: sum(billable, "discount"),
   };
 }
 
@@ -77,10 +81,12 @@ function computeInvoice(
   serviceChargePercent: number
 ) {
   const a = splitAmounts(orders);
-  const due = computeBill(a.unpaidSubtotal, discount, taxPercent, serviceChargePercent);
+  // Baaki hissa = items − offer ki chhoot; staff ka discount/service charge/tax uske upar
+  const due = computeBill(round2(a.unpaidSubtotal - a.unpaidOffer), discount, taxPercent, serviceChargePercent);
   return {
     subtotal: round2(a.paidSubtotal + a.unpaidSubtotal),
-    discount: due.discount,
+    // Invoice ka discount = offer + staff/reward ka discount
+    discount: round2(due.discount + a.offerDiscount),
     serviceCharge: due.serviceCharge,
     taxAmount: round2(a.paidTax + due.taxAmount),
     paidOnline: a.paidTotal,
@@ -141,9 +147,14 @@ function formatSession(
       paidTax: amounts.paidTax,
       paidTotal: amounts.paidTotal,
       unpaidSubtotal: amounts.unpaidSubtotal,
+      unpaidOffer: amounts.unpaidOffer,
+      offerDiscount: amounts.offerDiscount,
+      offerNames: Array.from(new Set(billable.map((o) => o.offerName).filter((n): n is string => !!n))),
     },
-    items: billable.flatMap((o) =>
+    // round = table pe kaunsa order (1 = pehla) — settle screen pe "Round 2" alag dikhe
+    items: billable.flatMap((o, idx) =>
       o.items.map((i) => ({
+        round: idx + 1,
         name: i.itemName,
         variant: i.variantName,
         addons: i.addons.map((a) => a.addonName),
@@ -265,6 +276,7 @@ export async function GET(request: Request) {
           invoiceNumber: inv.invoiceNumber,
           tableLabel: inv.tableLabel,
           customerName: inv.customerName,
+          customerPhone: inv.customerPhone,
           total: Number(inv.total),
           paymentMethod: inv.paymentMethod,
           paymentStatus: inv.paymentStatus,
@@ -331,7 +343,7 @@ export async function POST(request: Request) {
       if (!s.customerId) return jsonError("Add the customer's phone number to use a reward", 400);
       const r = (await getActiveRewards(ctx.restaurantId)).find((x) => x.id === rewardId);
       if (!r) return jsonError("This reward is not available", 400);
-      reward = { id: r.id, title: r.title, discount: await rewardDiscount(r, split.unpaidSubtotal) };
+      reward = { id: r.id, title: r.title, discount: await rewardDiscount(r, round2(split.unpaidSubtotal - split.unpaidOffer)) };
     }
 
     const bill = computeInvoice(
@@ -472,7 +484,8 @@ async function loyaltyForSession(
   if (!s.customerId) return null;
   if (!program.enabled) return null;
   const state = await cardState(s.restaurantId, s.customerId, { program, rewards });
-  const unpaidSubtotal = splitAmounts(s.orders).unpaidSubtotal;
+  const split = splitAmounts(s.orders);
+  const unpaidSubtotal = round2(split.unpaidSubtotal - split.unpaidOffer);
   const available = await Promise.all(
     state.rewards
       .filter((r) => r.unlocked)

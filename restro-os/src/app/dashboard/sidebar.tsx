@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BadgePercent, ClipboardList,
   BellRing, BookOpen, CalendarCheck, ChefHat, ChevronRight, CreditCard, Gift, KeyRound, LayoutDashboard, LogOut,
   Menu as MenuIcon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, QrCode, ReceiptText, Settings,
-  Smartphone, UserCog, Users, Wallet, X, type LucideIcon,
+  Smartphone, Sparkles, UserCog, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { canAccess, homeFor, type Section } from "@/lib/permissions";
 import { clearPageCache } from "@/lib/page-cache";
@@ -22,6 +23,8 @@ const GROUPS: { title: string; items: Item[] }[] = [
     title: "Overview",
     items: [
       { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, section: "dashboard", tone: "bg-blue-50 text-blue-600" },
+      { name: "Insights", href: "/dashboard/insights", icon: Sparkles, section: "insights", tone: "bg-fuchsia-50 text-fuchsia-600" },
+      { name: "Daily report", href: "/dashboard/report", icon: ClipboardList, section: "insights", tone: "bg-sky-50 text-sky-600" },
       { name: "Live Orders", href: "/dashboard/orders", icon: BellRing, section: "orders", tone: "bg-emerald-50 text-emerald-600" },
       { name: "KOT", href: "/dashboard/kot", icon: ChefHat, section: "kot", tone: "bg-orange-50 text-orange-600" },
     ],
@@ -40,6 +43,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { name: "Billing", href: "/dashboard/billing", icon: ReceiptText, section: "billing", tone: "bg-sky-50 text-sky-600" },
       { name: "Customers", href: "/dashboard/customers", icon: Users, section: "customers", tone: "bg-pink-50 text-pink-600" },
       { name: "Rewards", href: "/dashboard/rewards", icon: Gift, section: "rewards", tone: "bg-rose-50 text-rose-600" },
+      { name: "Offers", href: "/dashboard/offers", icon: BadgePercent, section: "offers", tone: "bg-orange-50 text-orange-600" },
     ],
   },
   {

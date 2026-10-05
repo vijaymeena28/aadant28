@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { Menu, MessageSquare, X } from "lucide-react";
 import { FullLogo } from "@/components/Logo";
+import { ContactDialog } from "./ContactDialog";
 
 const menuLinks = [
   { label: "For Restaurants", href: "/#restaurant" },
@@ -17,6 +18,7 @@ const menuLinks = [
 // Dark blue header — logo left, naam center, login/register + menu right
 export function LandingHeader() {
   const [open, setOpen] = useState(false);
+  const [contact, setContact] = useState(false);
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -46,6 +48,12 @@ export function LandingHeader() {
           >
             Register
           </Link>
+          <button
+            onClick={() => { setOpen(false); setContact(true); }}
+            className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg text-sm font-semibold text-white border border-white/30 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7DB8F5]"
+          >
+            <MessageSquare size={16} aria-hidden="true" /> Contact Us
+          </button>
           <button
             onClick={() => setOpen(!open)}
             aria-label={open ? "Close menu" : "Open menu"}
@@ -81,6 +89,7 @@ export function LandingHeader() {
           </nav>
         </>
       )}
+      {contact && <ContactDialog onClose={() => setContact(false)} />}
     </header>
   );
 }

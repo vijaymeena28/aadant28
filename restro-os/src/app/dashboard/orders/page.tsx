@@ -6,6 +6,8 @@ import { useState, useRef } from "react";
 import Link from "next/link";
 import { canAccess } from "@/lib/permissions";
 import { ORDERS_CHANGED_EVENT } from "../order-alerts";
+import { RoundBadge, EarlierItems } from "@/components/order-round";
+import { KitchenTimer, isLate, useNow } from "@/components/kitchen-timer";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
@@ -18,6 +20,7 @@ interface OrderItem {
   price: number;
   instruction: string | null;
   addons: string[];
+  parts?: string | null;
 }
 
 interface PendingPayment {
@@ -42,6 +45,9 @@ interface Order {
   items: OrderItem[];
   paymentMode: string;
   paidOnline: boolean;
+  roundNumber: number;
+  earlierItems: { name: string; quantity: number }[];
+  tier?: string | null;
 }
 
 
@@ -65,6 +71,9 @@ export default function LiveOrdersPage() {
   // Kitchen/waiter UPI verify nahi kar sakte — unke phone payments API har 5 sec na maarein
   const canConfirmRef = useRef<boolean | null>(null);
   const [role, setRole] = useState<string | null>(null);
+  // Kitchen der alert ki seema (Settings se) aur chalti ghadi
+  const [alertMinutes, setAlertMinutes] = useState(15);
+  const now = useNow();
   const [search, setSearch] = useState("");
   const [tableFilter, setTableFilter] = useState("ALL");
 
@@ -76,6 +85,7 @@ export default function LiveOrdersPage() {
       ]);
       const data = await res.json();
       if (data.role) setRole(data.role);
+      if (typeof data.alertMinutes === "number") setAlertMinutes(data.alertMinutes);
       if (data.success && !data.unchanged) {
         versionRef.current = data.version || "";
         setOrders(data.data);
@@ -293,7 +303,7 @@ export default function LiveOrdersPage() {
           {filteredOrders.map((order) => {
             const config = STATUS_CONFIG[order.status] || STATUS_CONFIG.NEW;
             return (
-              <div key={order.id} className={`rounded-xl border-2 p-4 ${config.bg} ${order.status === "NEW" ? "animate-pulse" : ""}`}>
+              <div key={order.id} className={`rounded-xl border-2 p-4 ${isLate(order.status, order.createdAt, alertMinutes, now) ? "bg-red-50 border-red-400" : config.bg} ${order.status === "NEW" ? "animate-pulse" : ""}`}>
                 {/* Header */}
                 <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
                   <div>
@@ -303,6 +313,8 @@ export default function LiveOrdersPage() {
                   <span className={`inline-flex items-center gap-1 text-sm font-semibold ${config.color}`}><config.icon className="w-4 h-4" aria-hidden="true" />{config.label}</span>
                 </div>
 
+                <RoundBadge round={order.roundNumber} table={order.tableLabel} />
+
                 {order.paidOnline && (
                   <p className="text-xs font-semibold text-green-700 bg-green-100 inline-block rounded px-2 py-0.5 mb-2">
                     <Check className="w-4 h-4" aria-hidden="true" /> Paid online
@@ -311,11 +323,15 @@ export default function LiveOrdersPage() {
 
                 {/* Customer */}
                 {order.customerName && (
-                  <p className="text-sm text-gray-600 mb-2"><UserRound className="w-4 h-4" aria-hidden="true" /> {order.customerName}</p>
+                  <p className="text-sm text-gray-600 mb-2">
+                    <UserRound className="w-4 h-4" aria-hidden="true" /> {order.customerName}
+                    {order.tier && <span className="ml-2 text-xs font-bold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5">⭐ {order.tier}</span>}
+                  </p>
                 )}
 
                 {/* Items */}
                 <div className="bg-white/70 rounded-lg p-3 mb-3">
+                  {order.roundNumber > 1 && <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700 mb-1.5">New in this round</p>}
                   {order.items.map((item, i) => (
                     <div key={i} className="text-sm mb-1.5 last:mb-0">
                       <div className="flex flex-wrap justify-between gap-2">
@@ -325,6 +341,7 @@ export default function LiveOrdersPage() {
                         </span>
                         <span className="text-gray-500">₹{item.price}</span>
                       </div>
+                      {item.parts && <p className="text-xs text-orange-700 ml-5">Combo: {item.parts}</p>}
                       {item.addons.length > 0 && (
                         <p className="text-xs text-gray-400 ml-5">+ {item.addons.join(", ")}</p>
                       )}
@@ -335,6 +352,8 @@ export default function LiveOrdersPage() {
                   ))}
                 </div>
 
+                {order.roundNumber > 1 && <EarlierItems items={order.earlierItems ?? []} />}
+
                 {order.specialInstruction && (
                   <p className="text-xs text-[#1558B0] mb-2"><StickyNote className="w-4 h-4" aria-hidden="true" /> {order.specialInstruction}</p>
                 )}
@@ -342,7 +361,11 @@ export default function LiveOrdersPage() {
                 {/* Total + Time */}
                 <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
                   <span className="font-bold text-lg">₹{order.total.toFixed(0)}</span>
-                  <span className="text-xs text-gray-400">{timeAgo(order.createdAt)}</span>
+                  {["NEW", "ACCEPTED", "PREPARING"].includes(order.status) ? (
+                    <KitchenTimer createdAt={order.createdAt} late={isLate(order.status, order.createdAt, alertMinutes, now)} now={now} />
+                  ) : (
+                    <span className="text-xs text-gray-400">{timeAgo(order.createdAt)}</span>
+                  )}
                 </div>
 
                 {/* Action Buttons */}

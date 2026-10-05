@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
 import { Users } from "lucide-react";
+import { WinBack } from "./winback";
 
 interface Customer {
   id: string;
@@ -19,6 +20,11 @@ export default function CustomersPage() {
   const [total, setTotal] = useState(cached?.total ?? 0);
   const [nextCursor, setNextCursor] = useState<string | null>(cached?.nextCursor ?? null);
   const [query, setQuery] = useState("");
+  // "All" ya "Win back" (purane customer wapas bulao)
+  const [tab, setTab] = useState<"all" | "winback">("all");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "winback") setTab("winback");
+  }, []);
   const [loading, setLoading] = useState(!cached);
   const [loadingMore, setLoadingMore] = useState(false);
   // Purani search ka jawab baad mein aaye toh ignore
@@ -59,6 +65,15 @@ export default function CustomersPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Customers</h1>
+      <div className="flex gap-2 my-4">
+        {([["all", "All customers"], ["winback", "Win back"]] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={`h-10 px-4 rounded-lg text-sm font-semibold transition ${tab === k ? "bg-[#1E6FD9] text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}>
+            {l}
+          </button>
+        ))}
+      </div>
+
+      {tab === "winback" ? <WinBack /> : <>
       <p className="text-gray-500 mb-4">{total} customers found</p>
 
       <input
@@ -109,6 +124,7 @@ export default function CustomersPage() {
           )}
         </>
       )}
+      </>}
     </div>
   );
 }

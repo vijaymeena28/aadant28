@@ -5,6 +5,9 @@ import { nextSeq } from "@/lib/counter";
 import { lockTable } from "@/lib/locks";
 import { todayKey } from "@/lib/time";
 import { activateOrderSideEffects } from "@/lib/payments";
+import { bestOffer, toOfferRule, type OfferLine } from "@/lib/offers";
+import { comboPartsText, readComboParts } from "@/lib/combos";
+import { tierDiscount, tierForPhone } from "@/lib/loyalty-tiers";
 
 // Order banane ka common logic — customer QR (public) aur staff "New Order" dono yahi use karte hain
 
@@ -20,6 +23,8 @@ export const orderItemsSchema = z
       variantId: z.string().max(100).nullish(),
       quantity: z.number().int().min(1).max(50),
       specialInstruction: z.string().trim().max(200).optional(),
+      // Upsell sujhav ("Goes well with") se joda gaya
+      upsell: z.boolean().optional(),
       addons: z
         .array(
           z.object({
@@ -36,8 +41,10 @@ export const orderItemsSchema = z
 
 export type OrderItemInput = z.infer<typeof orderItemsSchema>[number];
 
-// Prices hamesha database se — client ka bheja price kabhi nahi
-export async function priceItems(outletId: string, items: OrderItemInput[], taxPercent: number) {
+// Prices hamesha database se — client ka bheja price kabhi nahi.
+// restaurantId diya ho toh owner ka chalu offer (Happy Hour waghera) bhi lagta hai — sabse faydemand ek.
+// customerPhone ho toh loyalty level (Gold waghera) ki chhoot bhi dekhi jaati hai — offer ya level, jo zyada.
+export async function priceItems(outletId: string, items: OrderItemInput[], taxPercent: number, restaurantId?: string, customerPhone?: string) {
   const menuItemIds = Array.from(new Set(items.map((i) => i.menuItemId)));
   const menuItems = await db.menuItem.findMany({
     where: { id: { in: menuItemIds }, outletId, isAvailable: true, category: { isActive: true } },
@@ -46,6 +53,7 @@ export async function priceItems(outletId: string, items: OrderItemInput[], taxP
   const menuMap = new Map(menuItems.map((m) => [m.id, m]));
 
   let subtotal = 0;
+  const offerLines: OfferLine[] = [];
   const orderItems = items.map((item) => {
     const menuItem = menuMap.get(item.menuItemId);
     if (!menuItem) {
@@ -81,6 +89,7 @@ export async function priceItems(outletId: string, items: OrderItemInput[], taxP
 
     const totalPrice = round2((unitPrice + addonTotal) * item.quantity);
     subtotal += totalPrice;
+    offerLines.push({ menuItemId: menuItem.id, categoryId: menuItem.categoryId, total: totalPrice });
 
     return {
       menuItemId: menuItem.id,
@@ -91,13 +100,37 @@ export async function priceItems(outletId: string, items: OrderItemInput[], taxP
       quantity: item.quantity,
       totalPrice,
       specialInstruction: item.specialInstruction || null,
+      upsell: !!item.upsell,
+      // Combo ke andar kya hai — KOT pe kitchen ko dikhe
+      comboParts: menuItem.comboOf ? comboPartsText(readComboParts(menuItem.comboOf)) || null : null,
       addons: { create: orderAddons },
     };
   });
 
   subtotal = round2(subtotal);
-  const tax = round2((subtotal * taxPercent) / 100);
-  return { orderItems, subtotal, tax, total: round2(subtotal + tax) };
+
+  let discount = 0;
+  let offerName: string | null = null;
+  if (restaurantId) {
+    const offers = await db.offer.findMany({ where: { restaurantId, isActive: true } });
+    const best = bestOffer(offers.map(toOfferRule), offerLines, subtotal);
+    if (best) {
+      discount = best.discount;
+      offerName = best.offer.name;
+    }
+    const member = await tierForPhone(restaurantId, customerPhone).catch(() => null);
+    if (member?.current) {
+      const d = tierDiscount(member.current, subtotal);
+      if (d > discount) {
+        discount = d;
+        offerName = `${member.current.name} member`;
+      }
+    }
+  }
+
+  // Tax chhoot ke baad wale amount pe
+  const tax = round2(((subtotal - discount) * taxPercent) / 100);
+  return { orderItems, subtotal, discount, offerName, tax, total: round2(subtotal - discount + tax) };
 }
 
 type PricedOrder = Awaited<ReturnType<typeof priceItems>>;
@@ -180,6 +213,8 @@ export async function insertOrder(params: {
         roundNumber: existingOrders + 1,
         specialInstruction: params.specialInstruction || null,
         subtotal: priced.subtotal,
+        discount: priced.discount,
+        offerName: priced.offerName,
         tax: priced.tax,
         total: priced.total,
         status: initialStatus,

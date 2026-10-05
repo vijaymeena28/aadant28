@@ -1,15 +1,17 @@
 "use client";
 import { toast } from "sonner";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
 import { usePolling } from "@/lib/use-polling";
-import { CircleX, ClipboardList, CreditCard, Facebook, Frown, Hourglass, Instagram, MapPin, MessageCircle, PartyPopper, Search, Smartphone, Star, TriangleAlert, UtensilsCrossed, X } from "lucide-react";
+import { ArrowLeft, BadgePercent, CircleX, ClipboardList, CreditCard, Facebook, Frown, Hand, Hourglass, Instagram, MapPin, MessageCircle, PartyPopper, Search, Smartphone, Sparkles, Star, TriangleAlert, UtensilsCrossed, X } from "lucide-react";
+import { bestOffer, isOfferLive, offerCovers, offerValueLabel, offerWhenLabel, type OfferRule } from "@/lib/offers";
+import { CallStaffButton, CallStaffRow } from "@/components/call-staff";
 import { FoodMark } from "@/components/food-mark";
 
 interface Variant { id: string; name: string; price: number; }
 interface Addon { id: string; name: string; price: number; }
-interface MenuItem { id: string; name: string; description: string | null; basePrice: number; image: string | null; foodType: string; isBestseller: boolean; isAvailable: boolean; variants: Variant[]; addons: Addon[]; }
-interface Category { id: string; name: string; items: MenuItem[]; }
+interface MenuItem { id: string; name: string; description: string | null; basePrice: number; image: string | null; foodType: string; isBestseller: boolean; isAvailable: boolean; variants: Variant[]; addons: Addon[]; comboOf?: { name: string; qty: number; price: number }[] | null; spiceLevel?: number; isChefSpecial?: boolean; nameHi?: string | null; descriptionHi?: string | null; }
+interface Category { id: string; name: string; nameHi?: string | null; items: MenuItem[]; }
 interface TrackedOrder { id: string; orderNumber: number; status: string; paymentStatus?: string | null; total: number; createdAt: string; items: { itemName: string; variantName: string | null; quantity: number }[]; }
 interface PlacedOrder { orderId: string; orderNumber: number; status: string; total: number; items: number; paymentMode: string; upi?: { link: string; qr: string; upiId: string; payeeName: string | null }; razorpay?: { keyId: string; orderId: string; amount: number; currency: string; name: string }; }
 type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void };
@@ -66,6 +68,50 @@ function GoogleIcon() {
 
 // Google review + social + WhatsApp — gol icon buttons, welcome screen aur order ke baad dono jagah.
 // Jo link owner ne nahi bhara uska icon nahi dikhta.
+// Combo ki dishes alag-alag kitne ki — "₹329 → ₹299"
+const comboFull = (item: { comboOf?: { qty: number; price: number }[] | null }) =>
+  Array.isArray(item.comboOf) ? item.comboOf.reduce((a, p) => a + Number(p.price) * Number(p.qty), 0) : 0;
+
+// "⭐ Gold member · 10% off" / "3 visits more for Silver"
+function MemberBadge({ member }: { member: { visits: number; tier: { name: string; discountPercent: number } | null; next: { name: string; discountPercent: number; visitsLeft: number } | null } | null }) {
+  if (!member || (!member.tier && !member.next)) return null;
+  return (
+    <div className="rounded-2xl bg-gradient-to-r from-amber-100 to-yellow-50 border border-amber-200 px-4 py-3">
+      {member.tier ? (
+        <p className="font-bold text-amber-900">⭐ You&apos;re a {member.tier.name} member · {member.tier.discountPercent}% off every order</p>
+      ) : (
+        <p className="font-semibold text-amber-900">⭐ {member.visits} visit{member.visits === 1 ? "" : "s"} so far</p>
+      )}
+      {member.next && (
+        <p className="text-xs text-amber-800 mt-0.5">
+          {member.next.visitsLeft} more visit{member.next.visitsLeft === 1 ? "" : "s"} to {member.next.name} ({member.next.discountPercent}% off)
+        </p>
+      )}
+    </div>
+  );
+}
+
+// "Happy Hour · 10% off · 3 PM – 5 PM" — abhi chalu offers
+function OfferBanner({ offers }: { offers: OfferRule[] }) {
+  if (!offers.length) return null;
+  return (
+    <div className="mb-4 space-y-2">
+      {offers.slice(0, 3).map((o) => (
+        <div key={o.id} className="rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-white px-4 py-3 shadow-sm flex items-center gap-3">
+          <BadgePercent className="w-7 h-7 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-bold leading-tight">{o.name} · {offerValueLabel(o)}</p>
+            <p className="text-xs text-white/90">
+              {o.scope === "ALL" ? "On your whole order" : "On selected dishes"}
+              {o.minBill ? ` above ₹${o.minBill}` : ""} · {offerWhenLabel(o)} · applied automatically
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SocialLinks({ restaurant, tableLabel }: { restaurant: SocialInfo; tableLabel: string }) {
   const wa = restaurant.whatsappNumber
     ? `https://wa.me/91${restaurant.whatsappNumber}?text=${encodeURIComponent(`Hi ${restaurant.name}, I'm at Table ${tableLabel}`)}`
@@ -150,7 +196,24 @@ function StampCard({ info, card }: { info: LoyaltyInfo; card: LoyaltyCardState |
     </div>
   );
 }
-interface CartItem { cartId: string; menuItemId: string; name: string; foodType: string; variantId: string | null; variantName: string | null; unitPrice: number; quantity: number; addons: { addonId: string; name: string; price: number }[]; totalPrice: number; specialInstruction: string; }
+interface CartItem { cartId: string; menuItemId: string; name: string; foodType: string; variantId: string | null; variantName: string | null; unitPrice: number; quantity: number; addons: { addonId: string; name: string; price: number }[]; totalPrice: number; specialInstruction: string; upsell?: boolean; }
+
+
+// Sheet ke bade buttons — phone pe ungli se aasaani se dabein (44px)
+function SheetBack({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} aria-label="Back" className="h-11 pl-2.5 pr-4 rounded-full bg-white/95 shadow-md border border-gray-200 flex items-center gap-1 text-sm font-semibold text-gray-800 active:scale-95">
+      <ArrowLeft className="w-5 h-5" aria-hidden="true" /> Back
+    </button>
+  );
+}
+function SheetClose({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} aria-label="Close" className="w-11 h-11 rounded-full bg-white/95 shadow-md border border-gray-200 flex items-center justify-center text-gray-700 active:scale-95">
+      <X className="w-5 h-5" aria-hidden="true" />
+    </button>
+  );
+}
 
 export default function CustomerMenuPage() {
   const params = useParams();
@@ -175,12 +238,44 @@ export default function CustomerMenuPage() {
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
   const [itemQty, setItemQty] = useState(1);
   const [itemInstruction, setItemInstruction] = useState("");
+  // Jhatpat instruction ("No onion", "Less spicy") — tap se note mein jude / hate
+  const noteParts = itemInstruction.split(",").map((x) => x.trim()).filter(Boolean);
+  const toggleNote = (n: string) => {
+    const next = noteParts.includes(n) ? noteParts.filter((x) => x !== n) : [...noteParts, n];
+    setItemInstruction(next.join(", ").slice(0, 200));
+  };
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [trackedIds, setTrackedIds] = useState<string[]>([]);
   const [myOrders, setMyOrders] = useState<TrackedOrder[]>([]);
   const [showMyOrders, setShowMyOrders] = useState(false);
   const trackKey = `restroos-orders:${tableId}`;
+  // Phone ka Back / back gesture — menu se bahar jaane ki jagah khuli sheet band ho
+  const anySheetOpen = !!selectedItem || showCart || showCheckout || showMyOrders;
+  const closeAllSheets = () => {
+    setSelectedItem(null);
+    setShowCart(false);
+    setShowCheckout(false);
+    setShowMyOrders(false);
+  };
+  const closeSheetsRef = useRef(closeAllSheets);
+  closeSheetsRef.current = closeAllSheets;
+  useEffect(() => {
+    if (!anySheetOpen) return;
+    window.history.pushState({ restroSheet: true }, "");
+    let popped = false;
+    const onPop = () => {
+      popped = true;
+      closeSheetsRef.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      // Button / bahar tap se band kiya — jo history entry daali thi woh hata do
+      if (!popped && window.history.state?.restroSheet) window.history.back();
+    };
+  }, [anySheetOpen]);
+
   const [loyaltyCard, setLoyaltyCard] = useState<LoyaltyCardState | null>(null);
   const phoneKey = `restroos-phone:${slug}`;
   // QR scan pe pehle welcome screen — menu button dabane pe menu. Refresh pe menu hi khula rahe (session tak)
@@ -218,6 +313,80 @@ export default function CustomerMenuPage() {
     if (!customerPhone) setCustomerPhone(phone);
     await loadLoyalty(phone);
     setStampChecking(false);
+  };
+
+  // "Welcome back Rahul · Your usual" — phone is phone mein pehle se yaad ho tab
+  const [welcome, setWelcome] = useState<{ name: string | null; usual: { menuItemId: string; variantId: string | null }[] } | null>(null);
+  const loadWelcome = async (phone: string) => {
+    if (!/^[6-9]\d{9}$/.test(phone)) return;
+    try {
+      const res = await fetch(`/api/public/customer?tableQrId=${tableId}&phone=${phone}`);
+      const json = await res.json();
+      if (json.success && json.data && json.data.usual.length > 0) setWelcome(json.data);
+    } catch {}
+  };
+  // Loyalty level — "Aap Gold member hain"
+  const [member, setMember] = useState<{ visits: number; tier: { name: string; discountPercent: number; maxDiscount: number | null } | null; next: { name: string; discountPercent: number; visitsLeft: number } | null } | null>(null);
+  const loadMember = async (phone: string) => {
+    if (!/^[6-9]\d{9}$/.test(phone)) return;
+    try {
+      const j = await (await fetch(`/api/public/member?tableQrId=${tableId}&phone=${phone}`)).json();
+      if (j.success) setMember(j.data);
+    } catch {}
+  };
+  useEffect(() => {
+    if (!data) return;
+    try {
+      const saved = localStorage.getItem(phoneKey);
+      if (saved) { loadWelcome(saved); loadMember(saved); }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, phoneKey]);
+
+  // Upsell — dish cart mein daalte hi "Goes well with" sujhav
+  const [upsellOffer, setUpsellOffer] = useState<MenuItem | null>(null);
+  const [pendingUpsell, setPendingUpsell] = useState(false);
+  // Upsell wali sheet bina add kiye band hui — nishan hatao, agli dish galti se upsell na gine
+  useEffect(() => {
+    if (!selectedItem) setPendingUpsell(false);
+  }, [selectedItem]);
+  const findItem = (id: string): MenuItem | undefined =>
+    (data?.categories as Category[] | undefined)?.flatMap((c) => c.items).find((i) => i.id === id);
+  const makeCartItem = (item: MenuItem, variantId: string | null, upsell = false): CartItem => {
+    const variant = item.variants.find((v) => v.id === variantId) ?? null;
+    const unitPrice = variant ? Number(variant.price) : Number(item.basePrice);
+    return { cartId: `${Date.now()}-${item.id}`, menuItemId: item.id, name: item.name, foodType: item.foodType, variantId: variant?.id ?? null, variantName: variant?.name ?? null, unitPrice, quantity: 1, addons: [], totalPrice: unitPrice, specialInstruction: "", upsell };
+  };
+  const offerUpsellFor = (itemId: string, currentCart: CartItem[]) => {
+    const ids: string[] = (data?.suggestions && data.suggestions[itemId]) || [];
+    const next = ids.map(findItem).find((it) => it && !currentCart.some((c) => c.menuItemId === it.id));
+    setUpsellOffer(next ?? null);
+  };
+  useEffect(() => {
+    if (!upsellOffer) return;
+    const t = setTimeout(() => setUpsellOffer(null), 12000);
+    return () => clearTimeout(t);
+  }, [upsellOffer]);
+  const acceptUpsell = (item: MenuItem) => {
+    setUpsellOffer(null);
+    // Size/add-on wali dish — sheet kholo (upsell nishan saath); warna seedha cart mein
+    if (item.variants.length > 0 || item.addons.length > 0) {
+      setPendingUpsell(true);
+      setSelectedItem(item); setSelectedVariant(item.variants[0]?.id ?? null); setSelectedAddons([]); setItemQty(1); setItemInstruction("");
+      return;
+    }
+    setCart((prev) => [...prev, makeCartItem(item, null, true)]);
+    toast.success(`${item.name} added`);
+  };
+  const orderUsual = () => {
+    if (!welcome) return;
+    const add = welcome.usual
+      .map((u) => { const it = findItem(u.menuItemId); return it ? makeCartItem(it, u.variantId) : null; })
+      .filter((x): x is CartItem => !!x)
+      .filter((x) => !cart.some((c) => c.menuItemId === x.menuItemId));
+    if (add.length) setCart((prev) => [...prev, ...add]);
+    setView("menu");
+    setShowCart(true);
   };
 
   // Customer ka stamp card (phone se)
@@ -298,8 +467,12 @@ export default function CustomerMenuPage() {
     const addonItems = selectedAddons.map(id => { const a = selectedItem.addons.find(x => x.id === id)!; return { addonId: a.id, name: a.name, price: Number(a.price) }; });
     const addonTotal = addonItems.reduce((sum, a) => sum + a.price, 0);
     const totalPrice = (unitPrice + addonTotal) * itemQty;
-    const cartItem: CartItem = { cartId: Date.now().toString(), menuItemId: selectedItem.id, name: selectedItem.name, foodType: selectedItem.foodType, variantId: variant?.id || null, variantName: variant?.name || null, unitPrice, quantity: itemQty, addons: addonItems, totalPrice, specialInstruction: itemInstruction };
-    setCart([...cart, cartItem]);
+    const cartItem: CartItem = { cartId: Date.now().toString(), menuItemId: selectedItem.id, name: selectedItem.name, foodType: selectedItem.foodType, variantId: variant?.id || null, variantName: variant?.name || null, unitPrice, quantity: itemQty, addons: addonItems, totalPrice, specialInstruction: itemInstruction, upsell: pendingUpsell };
+    const nextCart = [...cart, cartItem];
+    setCart(nextCart);
+    // Upsell se aayi dish pe dobara sujhav nahi
+    if (!pendingUpsell) offerUpsellFor(selectedItem.id, nextCart);
+    setPendingUpsell(false);
     setSelectedItem(null);
     setSelectedVariant(null); setSelectedAddons([]); setItemQty(1); setItemInstruction("");
   };
@@ -307,14 +480,44 @@ export default function CustomerMenuPage() {
   const removeFromCart = (cartId: string) => { setCart(cart.filter(c => c.cartId !== cartId)); };
   const cartTotal = cart.reduce((sum, c) => sum + c.totalPrice, 0);
   const taxPercent = data?.restaurant?.taxPercent ? Number(data.restaurant.taxPercent) : 0;
-  const taxAmount = (cartTotal * taxPercent) / 100;
-  const grandTotal = cartTotal + taxAmount;
+  // Hindi menu — customer ki pasand phone mein yaad
+  const [lang, setLang] = useState<"en" | "hi">("en");
+  useEffect(() => {
+    try { if (localStorage.getItem("restroos-lang") === "hi") setLang("hi"); } catch {}
+  }, []);
+  const switchLang = (l: "en" | "hi") => {
+    setLang(l);
+    try { localStorage.setItem("restroos-lang", l); } catch {}
+  };
+  const hasHindi = !!(data?.categories as Category[] | undefined)?.some((c) => c.nameHi || c.items.some((i) => i.nameHi));
+  const tName = (x: { name: string; nameHi?: string | null }) => (lang === "hi" && x.nameHi ? x.nameHi : x.name);
+  const tDesc = (x: { description: string | null; descriptionHi?: string | null }) => (lang === "hi" && x.descriptionHi ? x.descriptionHi : x.description);
+
+  // Owner ke offers — abhi chalu wale; asli discount server lagata hai, yahan wahi hisaab dikhane ke liye
+  const offers: OfferRule[] = data?.offers ?? [];
+  const liveOffers = offers.filter((o) => isOfferLive(o));
+  const categoryOf = (menuItemId: string) =>
+    (data?.categories as Category[] | undefined)?.find((c) => c.items.some((i) => i.id === menuItemId))?.id ?? "";
+  // Level ki chhoot bhi ek "offer" ki tarah — server bhi offer ya level, jo zyada wahi lagata hai
+  const tierOffer: OfferRule[] = member?.tier
+    ? [{ id: "tier", name: `${member.tier.name} member`, discountType: "PERCENT", value: member.tier.discountPercent, maxDiscount: member.tier.maxDiscount, scope: "ALL", categoryIds: [], itemIds: [], days: [0, 1, 2, 3, 4, 5, 6], startTime: null, endTime: null, startDate: null, endDate: null, minBill: null, isActive: true }]
+    : [];
+  const appliedOffer = bestOffer(
+    [...liveOffers, ...tierOffer],
+    cart.map((c) => ({ menuItemId: c.menuItemId, categoryId: categoryOf(c.menuItemId), total: c.totalPrice })),
+    cartTotal
+  );
+  const offerOff = appliedOffer?.discount ?? 0;
+  const itemOffer = (item: MenuItem, categoryId: string) => liveOffers.find((o) => o.scope !== "ALL" && offerCovers(o, item.id, categoryId));
+  const taxAmount = ((cartTotal - offerOff) * taxPercent) / 100;
+  const grandTotal = cartTotal - offerOff + taxAmount;
 
   // Payment ho gaya — cart khaali, success screen
   const finishOrder = (d: PlacedOrder) => {
     setOrderPlaced(d); setCart([]); setShowCart(false); setShowCheckout(false);
     setUpiPay(null); setPayFailed(null);
     try { if (customerPhone) localStorage.setItem(phoneKey, customerPhone.trim()); } catch {}
+    if (customerPhone) loadMember(customerPhone.trim());
     if (data?.loyalty && customerPhone) loadLoyalty(customerPhone.trim());
   };
 
@@ -382,7 +585,7 @@ export default function CustomerMenuPage() {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tableQrId: tableId, paymentMode: payMode, customerName: customerName || undefined, customerPhone: customerPhone || undefined, consentGiven: !!customerPhone,
-          items: cart.map(c => ({ menuItemId: c.menuItemId, variantId: c.variantId, quantity: c.quantity, specialInstruction: c.specialInstruction || undefined, addons: c.addons.map(a => ({ addonId: a.addonId })) })),
+          items: cart.map(c => ({ menuItemId: c.menuItemId, variantId: c.variantId, quantity: c.quantity, specialInstruction: c.specialInstruction || undefined, upsell: c.upsell || undefined, addons: c.addons.map(a => ({ addonId: a.addonId })) })),
         }),
       });
       const json = await res.json();
@@ -485,7 +688,7 @@ export default function CustomerMenuPage() {
             <p className="mt-1">Restaurant aapka payment check kar raha hai. Confirm hote hi order confirm ho jaayega.</p>
           </div>
         )}
-        <p className="text-sm text-gray-400 mb-4">Your order status updates automatically. Want something else? Just order again from the menu!</p>
+        <p className="text-sm text-gray-400 mb-4">Your order status updates automatically.</p>
         {data.loyalty && (
           <div className="mb-5">
             <StampCard info={data.loyalty} card={loyaltyCard} />
@@ -493,7 +696,8 @@ export default function CustomerMenuPage() {
           </div>
         )}
         <SocialLinks restaurant={data.restaurant} tableLabel={data.table.label} />
-        <button onClick={() => { setOrderPlaced(null); }} className="block w-full mt-3 text-sm text-[#1E6FD9]">← Back to Menu</button>
+        <button onClick={() => { setOrderPlaced(null); setView("menu"); }} className="w-full mt-4 h-12 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold">+ Add more items</button>
+        <p className="text-xs text-gray-500 mt-2">Anything you order later is added to your Table {data.table.label} bill — one bill for the table.</p>
       </div>
     </div>
   );
@@ -517,12 +721,31 @@ export default function CustomerMenuPage() {
             {data.restaurant.description && <p className="text-sm text-gray-600 mt-2">{data.restaurant.description}</p>}
           </div>
 
+          {welcome && (
+            <div className="rounded-2xl bg-white border border-[#CFE3F9] p-4 shadow-sm">
+              <p className="font-bold text-gray-900 flex items-center gap-2">
+                <Hand className="w-5 h-5 text-amber-500" aria-hidden="true" /> Welcome back{welcome.name ? `, ${welcome.name}` : ""}!
+              </p>
+              <p className="text-sm text-gray-600 mt-1">
+                Your usual: <b>{welcome.usual.map((u) => findItem(u.menuItemId)?.name).filter(Boolean).join(" + ")}</b>
+              </p>
+              <button onClick={orderUsual} className="mt-3 w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold">
+                Order again
+              </button>
+            </div>
+          )}
+
+          <OfferBanner offers={liveOffers} />
+          <MemberBadge member={member} />
+
           <button onClick={() => setView("menu")} className="w-full py-7 bg-[#1E6FD9] hover:bg-[#1558B0] active:scale-[0.99] text-white rounded-3xl shadow-lg shadow-[#1E6FD9]/30 transition">
             <span className="block text-2xl font-bold">
               <UtensilsCrossed className="w-4 h-4" aria-hidden="true" /> {cartCount > 0 ? `Continue order (${cartCount} item${cartCount === 1 ? "" : "s"})` : "View Menu & Order"}
             </span>
             <span className="block text-sm text-white/85 mt-1">Browse dishes and order from your table</span>
           </button>
+
+          <CallStaffRow tableQrId={tableId} />
 
           {activeMyOrders.length > 0 && (
             <button onClick={() => { setView("menu"); setShowMyOrders(true); }} className="w-full flex items-center justify-between bg-white border rounded-xl px-4 py-3 text-sm shadow-sm">
@@ -569,6 +792,8 @@ export default function CustomerMenuPage() {
               <h1 className="font-bold text-lg text-gray-900">{data.restaurant.name}</h1>
               <p className="text-xs text-gray-500"><MapPin className="w-4 h-4" aria-hidden="true" /> Table: {data.table.label}</p>
             </div>
+            <div className="flex items-center gap-2">
+            <CallStaffButton tableQrId={tableId} />
             {data.restaurant.logo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={data.restaurant.logo} alt="" className="w-10 h-10 rounded-full object-cover border" />
@@ -577,10 +802,20 @@ export default function CustomerMenuPage() {
                 <span className="text-white font-bold">{data.restaurant.name.charAt(0)}</span>
               </div>
             )}
+            </div>
           </div>
           <div className="mt-3 relative">
             <span className="absolute left-3 top-2.5 text-gray-400"><Search className="w-4 h-4" aria-hidden="true" /> </span>
-            <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search menu..." className="w-full pl-9 pr-4 py-2 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+            <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder={lang === "hi" ? "मेन्यू में खोजें..." : "Search menu..."} className={`w-full pl-9 ${hasHindi ? "pr-28" : "pr-4"} py-2 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]`} />
+            {hasHindi && (
+              <div className="absolute right-1 top-1 flex rounded-full bg-white border text-xs font-semibold overflow-hidden" role="group" aria-label="Menu language">
+                {([["en", "English"], ["hi", "हिंदी"]] as const).map(([k, l]) => (
+                  <button key={k} type="button" onClick={() => switchLang(k)} aria-pressed={lang === k} className={`px-2.5 h-7 ${lang === k ? "bg-[#1E6FD9] text-white" : "text-gray-600"}`}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         {!search && (
@@ -589,7 +824,7 @@ export default function CustomerMenuPage() {
               {data.categories.map((cat: Category) => (
                 <button key={cat.id} onClick={() => { setActiveCategory(cat.id); document.getElementById(`cat-${cat.id}`)?.scrollIntoView({ behavior: "smooth" }); }}
                   className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition ${activeCategory === cat.id ? "bg-[#1E6FD9] text-white" : "bg-gray-100 text-gray-600"}`}>
-                  {cat.name}
+                  {tName(cat)}
                 </button>
               ))}
             </div>
@@ -617,9 +852,9 @@ export default function CustomerMenuPage() {
       )}
 
       {showMyOrders && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
-          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto">
-            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">My Orders</h2><button onClick={() => setShowMyOrders(false)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button></div>
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center" onClick={() => setShowMyOrders(false)}>
+          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 mb-4"><SheetBack onClick={() => setShowMyOrders(false)} /><h2 className="text-lg font-bold flex-1">My Orders</h2><SheetClose onClick={() => setShowMyOrders(false)} /></div>
             {myOrders.map((o) => (
               <div key={o.id} className="border rounded-xl p-3 mb-3">
                 <div className="flex justify-between mb-1">
@@ -638,12 +873,14 @@ export default function CustomerMenuPage() {
       )}
 
       <div className="max-w-lg mx-auto px-4 py-4 pb-28">
+        <OfferBanner offers={liveOffers} />
         {data.categories.map((cat: Category) => {
-          const items = search ? cat.items.filter(i => i.name.toLowerCase().includes(search.toLowerCase())) : cat.items;
+          const q = search.toLowerCase();
+          const items = search ? cat.items.filter(i => i.name.toLowerCase().includes(q) || (i.nameHi ?? "").includes(search)) : cat.items;
           if (items.length === 0) return null;
           return (
             <div key={cat.id} id={`cat-${cat.id}`} className="mb-6">
-              <h2 className="text-lg font-bold text-gray-900 mb-3">{cat.name} <span className="text-sm font-normal text-gray-400">({items.length})</span></h2>
+              <h2 className="text-lg font-bold text-gray-900 mb-3">{tName(cat)} <span className="text-sm font-normal text-gray-400">({items.length})</span></h2>
               {items.map(item => (
                 <div key={item.id} onClick={() => { setSelectedItem(item); setSelectedVariant(null); setSelectedAddons([]); setItemQty(1); setItemInstruction(""); if (item.variants.length > 0) setSelectedVariant(item.variants[0].id); }}
                   className="bg-white rounded-xl border border-gray-200 p-4 mb-3 cursor-pointer active:scale-[0.99] transition">
@@ -652,10 +889,18 @@ export default function CustomerMenuPage() {
                       <div className="flex items-center gap-2 mb-1">
                         <FoodMark type={item.foodType} />
                         {item.isBestseller && <span className="text-[10px] bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded font-medium"><Star className="w-4 h-4" aria-hidden="true" /> Bestseller</span>}
+                        {(item.spiceLevel ?? 0) > 0 && <span className="text-xs leading-none" title={["", "Mild", "Medium", "Hot"][item.spiceLevel ?? 0] + " spicy"} aria-label={`${["", "Mild", "Medium", "Hot"][item.spiceLevel ?? 0]} spicy`}>{"🌶️".repeat(item.spiceLevel ?? 0)}</span>}
+                        {item.isChefSpecial && <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-bold uppercase">Chef&apos;s special</span>}
+                        {item.comboOf && <span className="text-[10px] bg-[#E8F3FE] text-[#1558B0] px-1.5 py-0.5 rounded font-bold uppercase">Combo</span>}
+                        {(() => { const o = itemOffer(item, cat.id); return o ? <span className="text-[10px] bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded font-bold uppercase">{offerValueLabel(o)}</span> : null; })()}
                       </div>
-                      <h3 className="font-semibold text-gray-900 text-sm">{item.name}</h3>
-                      {item.description && <p className="text-xs text-gray-400 mt-0.5">{item.description}</p>}
-                      <p className="text-sm font-bold text-gray-900 mt-1">₹{Number(item.basePrice)}{item.variants.length > 0 && <span className="text-xs font-normal text-gray-400 ml-1">onwards</span>}</p>
+                      <h3 className="font-semibold text-gray-900 text-sm">{tName(item)}</h3>
+                      {tDesc(item) && <p className="text-xs text-gray-400 mt-0.5">{tDesc(item)}</p>}
+                      <p className="text-sm font-bold text-gray-900 mt-1">
+                        {/* Combo — alag-alag ka daam kata hua */}
+                        {(() => { const full = comboFull(item); return full > Number(item.basePrice) ? <span className="font-normal text-gray-400 line-through mr-1.5">₹{full}</span> : null; })()}
+                        ₹{Number(item.basePrice)}{item.variants.length > 0 && <span className="text-xs font-normal text-gray-400 ml-1">onwards</span>}
+                      </p>
                     </div>
                     <div className="ml-3 flex flex-col items-center">
                       {item.image ? (
@@ -675,6 +920,25 @@ export default function CustomerMenuPage() {
         })}
       </div>
 
+      {upsellOffer && !showCart && !selectedItem && (
+        <div className="fixed bottom-[72px] inset-x-0 z-30 px-3 max-w-lg mx-auto">
+          <div className="rounded-2xl bg-white border border-amber-200 shadow-xl p-3 flex items-center gap-3 animate-[pop_.2s_ease-out]">
+            {upsellOffer.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={upsellOffer.image} alt="" className="w-12 h-12 rounded-lg object-cover bg-gray-100 shrink-0" />
+            ) : (
+              <span className="w-12 h-12 rounded-lg bg-amber-50 flex items-center justify-center shrink-0"><Sparkles className="w-5 h-5 text-amber-500" aria-hidden="true" /></span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Goes well with</p>
+              <p className="text-sm font-semibold text-gray-900 truncate">{upsellOffer.name} · ₹{Number(upsellOffer.variants[0]?.price ?? upsellOffer.basePrice)}</p>
+            </div>
+            <button onClick={() => acceptUpsell(upsellOffer)} className="h-10 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold shrink-0">+ Add</button>
+            <button onClick={() => setUpsellOffer(null)} aria-label="No thanks" className="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 flex items-center justify-center shrink-0"><X className="w-4 h-4" /></button>
+          </div>
+        </div>
+      )}
+
       {cart.length > 0 && !showCart && (
         <div className="fixed bottom-0 left-0 right-0 z-30 bg-[#1E6FD9] text-white p-4 max-w-lg mx-auto rounded-t-2xl cursor-pointer" onClick={() => setShowCart(true)}>
           <div className="flex items-center justify-between">
@@ -685,18 +949,28 @@ export default function CustomerMenuPage() {
       )}
 
       {selectedItem && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
-          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto">
-            {selectedItem.image && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={selectedItem.image} alt={selectedItem.name} width={600} height={600} decoding="async" className="w-full max-h-72 object-cover rounded-xl mb-4 bg-gray-100" />
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center" onClick={() => setSelectedItem(null)}>
+          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            {selectedItem.image ? (
+              <div className="relative mb-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={selectedItem.image} alt={selectedItem.name} width={600} height={600} decoding="async" className="w-full max-h-72 object-cover rounded-xl bg-gray-100" />
+                <div className="absolute top-2 inset-x-2 flex justify-between">
+                  <SheetBack onClick={() => setSelectedItem(null)} />
+                  <SheetClose onClick={() => setSelectedItem(null)} />
+                </div>
+              </div>
+            ) : (
+              <div className="flex justify-between mb-3">
+                <SheetBack onClick={() => setSelectedItem(null)} />
+                <SheetClose onClick={() => setSelectedItem(null)} />
+              </div>
             )}
             <div className="flex justify-between mb-3">
               <div>
-                <div className="flex items-center gap-2"><FoodMark type={selectedItem.foodType} /><h2 className="text-xl font-bold">{selectedItem.name}</h2></div>
-                {selectedItem.description && <p className="text-sm text-gray-500 mt-1">{selectedItem.description}</p>}
+                <div className="flex items-center gap-2"><FoodMark type={selectedItem.foodType} /><h2 className="text-xl font-bold">{tName(selectedItem)}</h2></div>
+                {tDesc(selectedItem) && <p className="text-sm text-gray-500 mt-1">{tDesc(selectedItem)}</p>}
               </div>
-              <button onClick={() => setSelectedItem(null)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button>
             </div>
             {selectedItem.variants.length > 0 && (
               <div className="mb-4">
@@ -720,7 +994,20 @@ export default function CustomerMenuPage() {
                 ))}
               </div>
             )}
-            <input type="text" value={itemInstruction} onChange={e => setItemInstruction(e.target.value)} placeholder="Special instructions (optional)" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm mb-4" />
+            {(data.restaurant.quickNotes?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2">
+                {(data.restaurant.quickNotes as string[]).map((n) => {
+                  const on = noteParts.includes(n);
+                  return (
+                    <button key={n} type="button" onClick={() => toggleNote(n)} aria-pressed={on}
+                      className={`h-9 px-3 rounded-full border text-sm font-medium transition ${on ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "bg-white border-gray-300 text-gray-700"}`}>
+                      {on ? "✓ " : ""}{n}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <input type="text" value={itemInstruction} onChange={e => setItemInstruction(e.target.value)} maxLength={200} placeholder="Special instructions (optional)" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm mb-4" />
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 bg-gray-100 rounded-lg">
                 <button onClick={() => setItemQty(Math.max(1, itemQty - 1))} className="px-3 py-2 font-bold text-lg">−</button>
@@ -734,9 +1021,9 @@ export default function CustomerMenuPage() {
       )}
 
       {showCart && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
-          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">Your Cart</h2><button onClick={() => setShowCart(false)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button></div>
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center" onClick={() => setShowCart(false)}>
+          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 mb-4"><SheetBack onClick={() => setShowCart(false)} /><h2 className="text-lg font-bold flex-1">Your Cart</h2><SheetClose onClick={() => setShowCart(false)} /></div>
             {cart.length === 0 ? <p className="text-gray-500 text-center py-8">Cart is empty</p> : (
               <>
                 {cart.map(item => (
@@ -753,9 +1040,13 @@ export default function CustomerMenuPage() {
                 ))}
                 <div className="mt-4 space-y-2 text-sm">
                   <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>₹{cartTotal.toFixed(2)}</span></div>
+                  {offerOff > 0 && <div className="flex justify-between text-green-700 font-medium"><span>{appliedOffer?.offer.name} {appliedOffer?.offer.id === "tier" ? "discount" : "offer"}</span><span>−₹{offerOff.toFixed(2)}</span></div>}
                   {taxPercent > 0 && <div className="flex justify-between"><span className="text-gray-500">GST ({taxPercent}%)</span><span>₹{taxAmount.toFixed(2)}</span></div>}
                   <div className="flex justify-between font-bold text-base pt-2 border-t"><span>Total</span><span>₹{grandTotal.toFixed(2)}</span></div>
                 </div>
+                {activeMyOrders.length > 0 && (
+                  <p className="mt-3 text-xs text-[#1558B0] bg-[#E8F3FE] rounded-lg px-3 py-2">These items will be added to your Table {data.table.label} bill, along with your earlier order.</p>
+                )}
                 <button onClick={() => { setShowCart(false); setShowCheckout(true); }} className="w-full mt-4 py-3 bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold rounded-xl transition">Proceed to Order →</button>
               </>
             )}
@@ -764,9 +1055,9 @@ export default function CustomerMenuPage() {
       )}
 
       {showCheckout && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
-          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5">
-            <div className="flex justify-between mb-4"><h2 className="text-xl font-bold">Place Order</h2><button onClick={() => setShowCheckout(false)} className="text-gray-400 text-xl"><X className="w-4 h-4" aria-hidden="true" /> </button></div>
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center" onClick={() => setShowCheckout(false)}>
+          <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 mb-4"><SheetBack onClick={() => { setShowCheckout(false); setShowCart(true); }} /><h2 className="text-lg font-bold flex-1">Place Order</h2><SheetClose onClick={() => setShowCheckout(false)} /></div>
             <div className="bg-[#E8F3FE] border border-[#CFE3F9] rounded-lg p-3 mb-4">
               <p className="text-sm text-[#1558B0] font-medium"><Smartphone className="w-4 h-4" aria-hidden="true" /> Enter your name and phone number to track your order</p>
             </div>
@@ -780,6 +1071,7 @@ export default function CustomerMenuPage() {
             </div>
             <div className="bg-gray-50 rounded-lg p-3 mb-4 text-sm">
               <div className="flex justify-between"><span className="text-gray-500">{cart.length} items</span><span>₹{cartTotal.toFixed(0)}</span></div>
+              {offerOff > 0 && <div className="flex justify-between text-green-700 font-medium"><span>{appliedOffer?.offer.name} {appliedOffer?.offer.id === "tier" ? "discount" : "offer"}</span><span>−₹{offerOff.toFixed(2)}</span></div>}
               {taxPercent > 0 && <div className="flex justify-between"><span className="text-gray-500">GST</span><span>₹{taxAmount.toFixed(2)}</span></div>}
               <div className="flex justify-between font-bold mt-1 pt-1 border-t"><span>Total</span><span>₹{grandTotal.toFixed(2)}</span></div>
             </div>

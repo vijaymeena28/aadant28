@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { BUSINESS } from "@/lib/business";
 import { FullLogo } from "@/components/Logo";
+import { SocialIcons } from "./SocialButtons";
+import { getSocialLinks } from "@/lib/site-settings";
 
 const columns = [
   {
@@ -30,7 +32,8 @@ const columns = [
 ];
 
 // Public pages ka footer — policy links Razorpay verification ke liye har page pe
-export function SiteFooter() {
+export async function SiteFooter() {
+  const links = await getSocialLinks();
   return (
     <footer className="bg-[#0F2E57] text-white/80">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
@@ -45,6 +48,7 @@ export function SiteFooter() {
             <a href={`mailto:${BUSINESS.email}`} className="block mt-2 hover:text-white">{BUSINESS.email}</a>
             <a href={BUSINESS.phoneHref} className="block hover:text-white">{BUSINESS.phone}</a>
           </address>
+          <SocialIcons links={links} />
         </div>
         {columns.map((col) => (
           <div key={col.title}>

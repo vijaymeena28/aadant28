@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { clearMenuCache } from "@/lib/menu-cache";
 import { requireAuth } from "@/lib/api";
+
+// Hindi naam — khaali ho toh null (customer ko English dikhega)
+const hiText = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
 import { deleteMenuImages } from "@/lib/menu-images";
 
 // GET — Saari categories lao
@@ -53,7 +56,7 @@ export async function POST(request: Request) {
     const { ctx } = auth;
 
     const body = await request.json();
-    const { name, description } = body;
+    const { name, description, nameHi } = body;
 
     if (!name || name.trim().length < 1) {
       return NextResponse.json(
@@ -81,6 +84,7 @@ export async function POST(request: Request) {
       data: {
         outletId: outlet.id,
         name: name.trim(),
+        nameHi: hiText(nameHi, 60),
         description: description?.trim() || null,
         sortOrder: count + 1,
       },
@@ -105,7 +109,7 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const { categoryId, name, description } = await request.json();
+    const { categoryId, name, description, nameHi } = await request.json();
 
     const category = await db.menuCategory.findFirst({
       where: { id: categoryId, outlet: { restaurantId: ctx.restaurantId } },
@@ -123,6 +127,7 @@ export async function PATCH(request: Request) {
       data: {
         name: name !== undefined ? String(name).trim() : undefined,
         description: description !== undefined ? String(description).trim() || null : undefined,
+        nameHi: nameHi !== undefined ? hiText(nameHi, 60) : undefined,
       },
     });
 

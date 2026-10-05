@@ -5,10 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useOrderAlert } from "@/lib/use-order-alert";
+import { useVoiceAlerts } from "@/lib/use-voice-alerts";
 import { usePolling } from "@/lib/use-polling";
 import { disablePush, enablePush, getPushSubscription, pushSupported } from "@/lib/push-client";
-import { Bell, BellOff, Smartphone } from "lucide-react";
-import { NewOrderPopups, type PendingOrder } from "./new-order-popup";
+import { Bell, BellOff, Smartphone, Volume2, VolumeX } from "lucide-react";
+import { NewOrderPopups, type PendingOrder, type TableCallAlert } from "./new-order-popup";
 
 // Orders/KOT page status badle toh ye event bhejte hain — ring turant band ho
 export const ORDERS_CHANGED_EVENT = "restroos:orders-changed";
@@ -20,10 +21,16 @@ export function OrderAlerts() {
   // Naye order ka popup — details aur UPI confirm ki permission
   const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
   const [canConfirm, setCanConfirm] = useState(false);
+  // Customer ne QR se Waiter / Paani / Bill maanga
+  const [calls, setCalls] = useState<TableCallAlert[]>([]);
   const [pushOn, setPushOn] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [canPush, setCanPush] = useState(false);
-  const { soundOn, enableSound, disableSound } = useOrderAlert(pendingIds);
+  // Ghanti — naye orders aur khuli table calls dono pe
+  const { soundOn, enableSound, disableSound } = useOrderAlert([...pendingIds, ...calls.map((c) => c.id)]);
+  // Naya order / table call bolkar — kitchen ke liye
+  const [loaded, setLoaded] = useState(false);
+  const voice = useVoiceAlerts(pendingOrders.filter((o) => o.status === "NEW"), calls, loaded);
   // Connection health — ye poll har dashboard page pe chalta hai, isliye yahi "heartbeat" hai
   const [lastOkAt, setLastOkAt] = useState(() => Date.now());
   const [failing, setFailing] = useState(false);
@@ -46,6 +53,8 @@ export function OrderAlerts() {
         setPendingIds(data.data);
         setPendingOrders(data.orders || []);
         setCanConfirm(!!data.canConfirm);
+        setCalls(data.calls || []);
+        setLoaded(true);
         // Sidebar ke "Live Orders" badge ke liye ginti (alag request nahi)
         window.dispatchEvent(new CustomEvent("restroos:pending", { detail: data.data.length }));
       }
@@ -117,7 +126,7 @@ export function OrderAlerts() {
         {!online ? "No internet connection" : "Can't reach the server"} — orders last updated {staleText} ago. Retrying…
       </div>
     )}
-    <NewOrderPopups orders={pendingOrders} canConfirm={canConfirm} onChanged={fetchPending} />
+    <NewOrderPopups orders={pendingOrders} calls={calls} canConfirm={canConfirm} onChanged={fetchPending} />
     {/* New Order page pe neeche cart bar hai — uske upar rakho */}
     <div className={`fixed right-4 z-30 flex flex-col items-end gap-2 ${pathname === "/dashboard/orders/new" ? "bottom-24 lg:bottom-4" : "bottom-4"}`}>
       {pendingIds.length > 0 && !onOrdersPage && (
@@ -141,6 +150,19 @@ export function OrderAlerts() {
           >
             {/* Phone pe sirf icon — content ke upar bada button na aaye */}
             {pushBusy ? "..." : <><Smartphone className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">{pushOn ? " Phone alert ON" : " Phone alert OFF"}</span></>}
+          </button>
+        )}
+        {voice.supported && (
+          <button
+            onClick={voice.cycle}
+            aria-label={`Voice alerts: ${voice.mode === "off" ? "off" : voice.mode === "hi" ? "Hindi" : "English"} — tap to change`}
+            title="Speak new orders aloud (Off → Hindi → English)"
+            className={`w-11 h-11 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-full sm:rounded-lg text-base sm:text-xs font-medium shadow border transition ${
+              voice.mode === "off" ? "bg-white text-gray-600" : "bg-indigo-600 text-white border-indigo-600"
+            }`}
+          >
+            {voice.mode === "off" ? <VolumeX className="w-4 h-4" aria-hidden="true" /> : <Volume2 className="w-4 h-4" aria-hidden="true" />}
+            <span className="hidden sm:inline"> Voice {voice.mode === "off" ? "OFF" : voice.mode === "hi" ? "हिंदी" : "English"}</span>
           </button>
         )}
         <button

@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
+import { TierEditor } from "./tiers";
 import { Gift, Pause, Play, Trash2 } from "lucide-react";
 
 interface Program {
@@ -516,6 +517,8 @@ export default function RewardsPage() {
           </div>
         )}
       </section>
+
+      <TierEditor />
 
       {/* Members */}
       <section className="bg-white rounded-xl border overflow-x-auto">

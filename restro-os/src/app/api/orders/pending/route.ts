@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { canAccess } from "@/lib/permissions";
+import { getRoundInfo } from "@/lib/order-rounds";
+import { checkKitchenDelays } from "@/lib/kitchen-delay";
+import { afterResponse } from "@/lib/after-response";
 
 // GET — Bina response wale orders — har dashboard page 5 sec mein poll karta hai.
 // data = IDs (ghanti ke liye), orders = chhoti details (naye order ka popup: table, items, payment ka tareeka)
@@ -24,6 +27,7 @@ export async function GET() {
       },
       select: {
         id: true,
+        sessionId: true,
         orderNumber: true,
         status: true,
         total: true,
@@ -38,6 +42,22 @@ export async function GET() {
       orderBy: { createdAt: "asc" },
       take: 100,
     });
+
+    const [rounds, calls] = await Promise.all([
+      getRoundInfo(orders),
+      // Customer ne QR se Waiter / Paani / Bill maanga — staff ke "Done" tak
+      db.tableCall.findMany({
+        where: { restaurantId: ctx.restaurantId, status: "OPEN", createdAt: { gte: new Date(Date.now() - 2 * 3600_000) } },
+        orderBy: { createdAt: "asc" },
+        take: 30,
+      }),
+    ]);
+    const tables = calls.length
+      ? await db.table.findMany({ where: { id: { in: Array.from(new Set(calls.map((c) => c.tableId))) } }, select: { id: true, label: true } })
+      : [];
+
+    // Der wale orders ka notification — response ke baad, polling dheemi na ho
+    afterResponse(() => checkKitchenDelays(ctx.restaurantId));
 
     return NextResponse.json({
       success: true,
@@ -55,6 +75,13 @@ export async function GET() {
         customerName: o.session.customer?.name ?? null,
         items: o.items.map((i) => ({ name: i.itemName, quantity: i.quantity })),
         byStaff: !!o.statusHistory[0]?.changedBy,
+        round: rounds.get(o.id)?.round ?? 1,
+      })),
+      calls: calls.map((c) => ({
+        id: c.id,
+        type: c.type,
+        createdAt: c.createdAt,
+        tableLabel: tables.find((t) => t.id === c.tableId)?.label ?? "?",
       })),
     });
   } catch (error) {

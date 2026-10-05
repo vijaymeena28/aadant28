@@ -8,6 +8,8 @@ import { onOrderCancelled } from "@/lib/inventory";
 import { lockTable } from "@/lib/locks";
 import { OrderError, insertOrder, orderItemsSchema, priceItems } from "@/lib/create-order";
 import { notifyNewOrder } from "@/lib/payments";
+import { getRoundInfo } from "@/lib/order-rounds";
+import { getTiers, tierFor, visitsOf } from "@/lib/loyalty-tiers";
 
 const ORDER_STATUSES: OrderStatus[] = ["AWAITING_PAYMENT", "NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED", "CANCELLED"];
 
@@ -50,10 +52,15 @@ export async function GET(request: Request) {
     }
 
     // Polling: pehle sasta check — kuch badla nahi toh poori list (items, addons...) DB se mat lao
-    const stats = await db.order.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } });
+    const [stats, restaurant] = await Promise.all([
+      db.order.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } }),
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { kitchenAlertMinutes: true } }),
+    ]);
+    // Kitchen der alert — itne minute ke baad card laal
+    const alertMinutes = restaurant?.kitchenAlertMinutes ?? 15;
     const version = `${stats._count._all}:${stats._max.updatedAt?.getTime() ?? 0}`;
     if (searchParams.get("v") === version) {
-      return NextResponse.json({ success: true, unchanged: true, version, role: ctx.role });
+      return NextResponse.json({ success: true, unchanged: true, version, role: ctx.role, alertMinutes });
     }
 
     const orders = await db.order.findMany({
@@ -72,18 +79,27 @@ export async function GET(request: Request) {
       take: 200,
     });
 
+    // Sirf chalu orders ke liye — same table ka pehle ka order
+    const activeOrders = orders.filter((o) => !["COMPLETED", "CANCELLED"].includes(o.status));
+    const [rounds, tiers] = await Promise.all([getRoundInfo(activeOrders), getTiers(ctx.restaurantId)]);
+    // Customer ka loyalty level — staff ko card pe "⭐ Gold"
+    const visits = tiers.length ? await visitsOf(activeOrders.map((o) => o.session.customerId ?? "")) : new Map<string, number>();
+    const tierOf = (customerId: string | null) => (customerId && tiers.length ? tierFor(visits.get(customerId) ?? 0, tiers).current?.name ?? null : null);
+
     const formatted = orders.map((order) => ({
       id: order.id,
       orderNumber: order.orderNumber,
       kotNumber: order.kot?.kotNumber ?? null,
       status: order.status,
-      roundNumber: order.roundNumber,
+      roundNumber: rounds.get(order.id)?.round ?? order.roundNumber,
+      earlierItems: rounds.get(order.id)?.earlier ?? [],
       paymentMode: order.paymentMode,
       paidOnline: order.paidOnline,
       sessionId: order.sessionId,
       tableLabel: order.session.table.label,
       customerName: order.session.customer?.name || null,
       customerPhone: order.session.customer?.phone || null,
+      tier: tierOf(order.session.customerId),
       specialInstruction: order.specialInstruction,
       subtotal: Number(order.subtotal),
       tax: Number(order.tax),
@@ -96,10 +112,11 @@ export async function GET(request: Request) {
         price: Number(item.totalPrice),
         instruction: item.specialInstruction,
         addons: item.addons.map((a) => a.addonName),
+        parts: item.comboParts,
       })),
     }));
 
-    return NextResponse.json({ success: true, data: formatted, version, role: ctx.role });
+    return NextResponse.json({ success: true, data: formatted, version, role: ctx.role, alertMinutes });
   } catch (error) {
     console.error("Get orders error:", error);
     return jsonError("Something went wrong", 500);
@@ -237,11 +254,11 @@ export async function POST(request: Request) {
     // Table isi restaurant ka hona chahiye
     const table = await db.table.findFirst({
       where: { id: tableId, isActive: true, outlet: { restaurantId: ctx.restaurantId, isActive: true } },
-      include: { outlet: { include: { restaurant: { select: { taxPercent: true } } } } },
+      include: { outlet: { include: { restaurant: { select: { id: true, taxPercent: true } } } } },
     });
     if (!table) return jsonError("Table not found", 404);
 
-    const priced = await priceItems(table.outletId, items, Number(table.outlet.restaurant.taxPercent) || 0);
+    const priced = await priceItems(table.outletId, items, Number(table.outlet.restaurant.taxPercent) || 0, table.outlet.restaurant.id, customerPhone || undefined);
     const order = await insertOrder({
       restaurantId: ctx.restaurantId,
       outletId: table.outletId,

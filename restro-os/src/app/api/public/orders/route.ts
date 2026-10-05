@@ -138,7 +138,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const priced = await priceItems(outletId, items, Number(restaurant.taxPercent) || 0);
+    const priced = await priceItems(outletId, items, Number(restaurant.taxPercent) || 0, restaurant.id, customerPhone || undefined);
     const total = priced.total;
 
     const result = await insertOrder({

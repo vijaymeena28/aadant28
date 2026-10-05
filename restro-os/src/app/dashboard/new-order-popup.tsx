@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { BellRing, CircleCheck, CreditCard, IndianRupee, Smartphone, X, type LucideIcon } from "lucide-react";
+import { BellRing, CircleCheck, CreditCard, Droplet, Hand, IndianRupee, ReceiptText, Smartphone, X, type LucideIcon } from "lucide-react";
+import { CALL_LABEL, type CallType } from "@/lib/table-calls";
 
 // Customer ke QR order ka popup — dashboard ke har page pe, payment ka tareeka saaf.
 // Accept / ✕ dabane tak rehta hai. Staff ke apne (New Order screen) orders pe nahi.
@@ -20,7 +21,17 @@ export interface PendingOrder {
   customerName: string | null;
   items: { name: string; quantity: number }[];
   byStaff: boolean;
+  round?: number;
 }
+
+export interface TableCallAlert {
+  id: string;
+  type: CallType;
+  tableLabel: string;
+  createdAt: string;
+}
+
+const CALL_ICON: Record<CallType, LucideIcon> = { WAITER: Hand, WATER: Droplet, BILL: ReceiptText };
 
 const MAX_SHOWN = 3;
 
@@ -51,10 +62,12 @@ function ago(iso: string) {
 
 export function NewOrderPopups({
   orders,
+  calls = [],
   canConfirm,
   onChanged,
 }: {
   orders: PendingOrder[];
+  calls?: TableCallAlert[];
   canConfirm: boolean;
   onChanged: () => void;
 }) {
@@ -63,7 +76,8 @@ export function NewOrderPopups({
   const [busy, setBusy] = useState<string | null>(null);
 
   const shown = orders.filter((o) => !o.byStaff && !dismissed.has(o.id));
-  if (shown.length === 0) return null;
+  const openCalls = calls.filter((c) => !dismissed.has(c.id));
+  if (shown.length === 0 && openCalls.length === 0) return null;
   const visible = shown.slice(-MAX_SHOWN).reverse(); // naya sabse upar
 
   const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id));
@@ -101,8 +115,46 @@ export function NewOrderPopups({
     }
   };
 
+  // Table call "Done" — sab staff ki screen se hat jaati hai, customer ko "Staff aa raha hai ✓"
+  const callDone = async (c: TableCallAlert) => {
+    if (busy) return;
+    setBusy(c.id);
+    try {
+      const res = await fetch("/api/table-calls", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id }) });
+      const data = await res.json();
+      if (!data.success) toast.error(data.error || "Could not update");
+      else dismiss(c.id);
+      onChanged();
+    } catch {
+      toast.error("Network problem — please try again");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 z-[70] w-[min(26rem,calc(100%-1.5rem))] space-y-2" aria-live="polite">
+      {openCalls.slice(0, 4).map((c) => {
+        const Icon = CALL_ICON[c.type] ?? Hand;
+        return (
+          <div key={c.id} role="alertdialog" aria-label={`Table ${c.tableLabel}: ${CALL_LABEL[c.type]}`} className="rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-2xl p-3 flex items-center gap-3 animate-[pop_.2s_ease-out]">
+            <span className="w-10 h-10 rounded-xl bg-amber-400 text-white flex items-center justify-center shrink-0">
+              <Icon className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-bold text-gray-900">Table {c.tableLabel} — {CALL_LABEL[c.type] ?? "Needs attention"}</p>
+              <p className="text-xs text-gray-600">{ago(c.createdAt)}</p>
+            </div>
+            <button
+              onClick={() => callDone(c)}
+              disabled={busy === c.id}
+              className="h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold shrink-0"
+            >
+              Done
+            </button>
+          </div>
+        );
+      })}
       {visible.map((o) => {
         const pay = payInfo(o);
         const verify = pay.verify && o.status === "AWAITING_PAYMENT";
@@ -114,7 +166,7 @@ export function NewOrderPopups({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-gray-900">
-                  New order #{o.orderNumber} · Table {o.tableLabel}
+                  {(o.round ?? 1) > 1 ? `Table ${o.tableLabel} — extra order (Round ${o.round})` : `New order #${o.orderNumber} · Table ${o.tableLabel}`}
                 </p>
                 <p className="text-xs text-gray-500">
                   {o.customerName ? `${o.customerName} · ` : ""}

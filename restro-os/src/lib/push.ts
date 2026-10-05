@@ -1,6 +1,6 @@
 import webpush from "web-push";
 import { db } from "@/lib/db";
-import { rolesFor } from "@/lib/permissions";
+import { rolesFor, type Section } from "@/lib/permissions";
 
 // Web Push — browser band ho tab bhi staff ke phone pe notification
 // Keys .env mein: VAPID_SUBJECT, VAPID_PRIVATE_KEY, NEXT_PUBLIC_VAPID_PUBLIC_KEY
@@ -25,14 +25,15 @@ export interface PushPayload {
 }
 
 // Restaurant ke un sab staff ko bhejo jinko orders dekhne ki permission hai
-export async function notifyRestaurant(restaurantId: string, payload: PushPayload) {
+// (section diya ho toh sirf us section wale — jaise sales report sirf owner/manager ko)
+export async function notifyRestaurant(restaurantId: string, payload: PushPayload, section: Section = "orders") {
   if (!setup()) return;
 
   const members = await db.restaurantUser.findMany({
     where: {
       restaurantId,
       isActive: true,
-      role: { in: rolesFor("orders") },
+      role: { in: rolesFor(section) },
       user: { isActive: true },
     },
     select: { userId: true },

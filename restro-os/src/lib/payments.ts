@@ -9,6 +9,7 @@ import { todayKey } from "@/lib/time";
 import { notifyRestaurant } from "@/lib/push";
 import { onOrderToKitchen } from "@/lib/inventory";
 import { afterResponse } from "@/lib/after-response";
+import { getRoundInfo } from "@/lib/order-rounds";
 import { lockTable } from "@/lib/locks";
 
 export type PaymentSettingsRow = NonNullable<Awaited<ReturnType<typeof db.paymentSettings.findUnique>>>;
@@ -183,6 +184,7 @@ export async function activateOrderSideEffects(tx: Prisma.TransactionClient, ord
         qty: oi.quantity,
         addons: oi.addons.map((a) => a.addonName),
         instruction: oi.specialInstruction,
+        parts: oi.comboParts,
       })),
       instructions: order.specialInstruction,
     },
@@ -209,9 +211,12 @@ export async function notifyNewOrder(orderId: string) {
       include: { items: true, session: { select: { table: { select: { label: true } } } } },
     });
     if (!order) return;
+    // Same table pe pehle se chalu order ho toh "extra order" — naya customer nahi
+    const round = (await getRoundInfo([order])).get(order.id)?.round ?? 1;
+    const table = order.session.table.label;
     await notifyRestaurant(order.restaurantId, {
       // Payment ka tareeka bhi — owner ko notification se hi pata chale
-      title: `New order #${order.orderNumber} · Table ${order.session.table.label} · ${
+      title: `${round > 1 ? `Table ${table} — extra order (Round ${round})` : `New order #${order.orderNumber} · Table ${table}`} · ${
         order.paidOnline ? "Paid online ✓" : order.paymentMode === "COUNTER" ? "Pay at counter" : "Online payment"
       }`,
       body: `${order.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} • ₹${Number(order.total).toFixed(0)}`,

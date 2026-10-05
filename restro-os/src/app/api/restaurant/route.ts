@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { requireAuth } from "@/lib/api";
+import { PREP_HOURS, REPORT_HOURS } from "@/lib/prep-hours";
 import { userHasAccess } from "@/lib/subscription";
 
 // GET — Apne restaurant ki info lo
@@ -222,6 +223,44 @@ export async function PATCH(request: Request) {
       );
     }
 
+    // Kitchen der alert: 0 (band) ya 5–90 minute
+    let kitchenAlertMinutes: number | undefined;
+    if (body.kitchenAlertMinutes !== undefined) {
+      const m = Math.round(Number(body.kitchenAlertMinutes));
+      if (!Number.isFinite(m) || (m !== 0 && (m < 5 || m > 90))) {
+        return NextResponse.json({ success: false, error: "Kitchen alert must be 0 (off) or 5–90 minutes" }, { status: 400 });
+      }
+      kitchenAlertMinutes = m;
+    }
+
+    // "Kal ki tayari" notification ka samay — "" / null = band
+    let prepNotifyHour: number | null | undefined;
+    if (body.prepNotifyHour !== undefined) {
+      if (body.prepNotifyHour === null || body.prepNotifyHour === "" || body.prepNotifyHour === "off") prepNotifyHour = null;
+      else {
+        const h = Number(body.prepNotifyHour);
+        if (!PREP_HOURS.includes(h)) return NextResponse.json({ success: false, error: "Pick a valid notification time" }, { status: 400 });
+        prepNotifyHour = h;
+      }
+    }
+
+    // Din ka hisaab notification ka samay
+    let reportHour: number | null | undefined;
+    if (body.reportHour !== undefined) {
+      if (body.reportHour === null || body.reportHour === "" || body.reportHour === "off") reportHour = null;
+      else {
+        const h = Number(body.reportHour);
+        if (!REPORT_HOURS.includes(h)) return NextResponse.json({ success: false, error: "Pick a valid report time" }, { status: 400 });
+        reportHour = h;
+      }
+    }
+
+    // Jhatpat instruction buttons — max 12, har ek 30 akshar tak
+    let quickNotes: string[] | undefined;
+    if (Array.isArray(body.quickNotes)) {
+      quickNotes = Array.from(new Set(body.quickNotes.map((n: unknown) => String(n ?? "").trim().slice(0, 30)).filter(Boolean))).slice(0, 12) as string[];
+    }
+
     const updated = await db.restaurant.update({
       where: { id: ctx.restaurantId },
       data: {
@@ -239,6 +278,10 @@ export async function PATCH(request: Request) {
         logo,
         taxPercent,
         serviceChargePercent,
+        kitchenAlertMinutes,
+        prepNotifyHour,
+        reportHour,
+        quickNotes,
         collectCustomerName: body.collectCustomerName,
         collectCustomerPhone: body.collectCustomerPhone,
       },

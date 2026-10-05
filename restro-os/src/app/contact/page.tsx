@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { PublicPage } from "@/components/landing/PublicPage";
+import { SocialButtons } from "@/components/landing/SocialButtons";
+import { getSocialLinks } from "@/lib/site-settings";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = { title: `Contact Us — ${BUSINESS.brand}` };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const links = await getSocialLinks();
   const items = [
     { icon: Mail, label: "Email", value: BUSINESS.email, href: `mailto:${BUSINESS.email}` },
     { icon: Phone, label: "Phone", value: BUSINESS.phone, href: BUSINESS.phoneHref },
@@ -17,6 +20,11 @@ export default function ContactPage() {
       title="Contact Us"
       intro="For questions about your account, billing, payments or setting up your restaurant, reach us here."
     >
+      <div className="not-prose mb-6">
+        <p className="text-sm font-semibold text-[#0B2545] mb-2">Chat with us directly</p>
+        <SocialButtons links={links} />
+      </div>
+
       <div className="not-prose grid gap-4">
         {items.map(({ icon: Icon, label, value, href }) => (
           <div key={label} className="flex items-start gap-4 rounded-2xl border border-[#E3EDF7] p-5">
