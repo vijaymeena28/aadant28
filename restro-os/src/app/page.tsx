@@ -6,6 +6,19 @@ import { PlansGrid } from "@/components/landing/PlansGrid";
 import { FeatureShowcase } from "@/components/landing/FeatureShowcase";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { publicFontVars } from "@/lib/fonts";
+
+// Hero ke neeche "What's new" — id = FeatureShowcase card ka id
+const WHATS_NEW = [
+  { id: "offers", label: "🔥 Offers & Happy Hours" },
+  { id: "combos", label: "Smart combos" },
+  { id: "members", label: "Gold & Platinum members" },
+  { id: "call-staff", label: "Call waiter from table" },
+  { id: "kitchen-timer", label: "Kitchen timer & voice" },
+  { id: "hindi", label: "हिंदी menu" },
+  { id: "whatsapp-bill", label: "Bill on WhatsApp" },
+  { id: "insights", label: "Daily report & insights" },
+  { id: "win-back", label: "Win back customers" },
+];
 import { getPublicPlans, type PlanCard } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
@@ -110,6 +123,27 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
                 <KitchenTicket />
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* What's new — naye features ki patti, har chip apne card pe le jaati hai */}
+      <section aria-label="What's new" className="mx-auto max-w-6xl px-4 sm:px-6 pt-10">
+        <div className="rounded-3xl border border-orange-200 bg-gradient-to-r from-orange-50 to-amber-50 px-5 py-5 sm:px-7">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-[11px] font-bold tracking-[0.16em] bg-orange-500 text-white rounded-full px-3 py-1">NEW</span>
+            <p className="font-semibold text-[#0B2545]">Tools that bring guests back and raise every bill</p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {WHATS_NEW.map((n) => (
+              <a
+                key={n.id}
+                href={`#feature-${n.id}`}
+                className="inline-flex items-center h-9 px-3.5 rounded-full bg-white border border-orange-200 text-sm font-medium text-[#0B2545] hover:border-orange-400 hover:text-orange-700 transition"
+              >
+                {n.label}
+              </a>
+            ))}
           </div>
         </div>
       </section>

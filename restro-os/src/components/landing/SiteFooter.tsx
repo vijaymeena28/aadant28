@@ -9,6 +9,7 @@ const columns = [
     title: "Product",
     links: [
       { label: "Features", href: "/#features" },
+      { label: "Features guide", href: "/features" },
       { label: "Pricing", href: "/pricing" },
       { label: "Log in", href: "/login" },
       { label: "Register", href: "/register" },

@@ -34,22 +34,25 @@ body {
   }
 }
 
-/* About / Policy pages ka text */
-.legal-prose h2 {
-  @apply font-bold text-xl text-[#0B2545] mt-10 mb-3;
-  font-family: var(--font-display);
-}
-.legal-prose h2:first-child {
-  @apply mt-0;
-}
-.legal-prose p {
-  @apply text-[#3D4B61] leading-relaxed mb-4;
-}
-.legal-prose ul {
-  @apply list-disc pl-6 mb-4 space-y-1.5 text-[#3D4B61];
-}
-.legal-prose a {
-  @apply text-[#1E6FD9] underline underline-offset-2;
+/* About / Policy pages ka text — components layer + :where(), taaki kisi element ki apni class
+   (jaise pricing card ka safed text ya button) hamesha jeete */
+@layer components {
+  .legal-prose :where(h2) {
+    @apply font-bold text-xl text-[#0B2545] mt-10 mb-3;
+    font-family: var(--font-display);
+  }
+  .legal-prose :where(h2:first-child) {
+    @apply mt-0;
+  }
+  .legal-prose :where(p) {
+    @apply text-[#3D4B61] leading-relaxed mb-4;
+  }
+  .legal-prose :where(ul) {
+    @apply list-disc pl-6 mb-4 space-y-1.5 text-[#3D4B61];
+  }
+  .legal-prose :where(a) {
+    @apply text-[#1E6FD9] underline underline-offset-2;
+  }
 }
 
 /* Lucide icons text ke saath ek line mein baithein (emoji ki jagah inline use hote hain) */

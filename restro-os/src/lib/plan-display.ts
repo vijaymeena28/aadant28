@@ -40,18 +40,51 @@ export function withSavings<T extends PlanBasic>(plans: T[]): PlanOffer<T>[] {
 export const FEATURE_GROUPS: { title: string; items: string[] }[] = [
   {
     title: "Ordering",
-    items: ["QR menu with photos", "Online ordering", "Counter & walk-in orders", "Live order alerts", "Order tracking for guests"],
+    items: [
+      "QR menu with photos",
+      "Hindi menu, spice marks & quick notes",
+      "Online ordering",
+      "Counter & walk-in orders",
+      "Live order alerts",
+      "Call waiter / water / bill",
+      "Order tracking for guests",
+    ],
   },
   {
     title: "Kitchen & billing",
-    items: ["KOT screen & print", "GST billing", "UPI QR on bill", "Online payments", "Tables floor view"],
+    items: [
+      "KOT screen & print",
+      "Kitchen timer & voice alerts",
+      "GST billing",
+      "Bill on WhatsApp",
+      "UPI QR on bill",
+      "Online payments",
+      "Tables floor view",
+    ],
   },
   {
     title: "Owner",
-    items: ["Dashboard", "Inventory & low-stock alerts", "Attendance & salary", "Staff logins & roles", "Customer records"],
+    items: [
+      "Dashboard",
+      "Sales insights & daily report",
+      "Prep forecast for tomorrow",
+      "Inventory & low-stock alerts",
+      "Attendance & salary",
+      "Staff logins & roles",
+      "Customer records",
+    ],
   },
   {
     title: "Grow",
-    items: ["Stamp card & rewards", "Google review & social buttons", "Printed QR cards", "Phone app"],
+    items: [
+      "Offers & Happy Hours",
+      "Smart combos & upsells",
+      "Membership levels",
+      "Stamp card & rewards",
+      "Win back customers on WhatsApp",
+      "Google review & social buttons",
+      "Printed QR cards",
+      "Phone app",
+    ],
   },
 ];

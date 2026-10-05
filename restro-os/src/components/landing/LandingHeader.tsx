@@ -10,6 +10,7 @@ const menuLinks = [
   { label: "For Restaurants", href: "/#restaurant" },
   { label: "For Hotels", href: "/#hotel" },
   { label: "Features", href: "/#features" },
+  { label: "Features guide", href: "/features" },
   { label: "Pricing", href: "/pricing" },
   { label: "About Us", href: "/about" },
   { label: "Contact Us", href: "/contact" },

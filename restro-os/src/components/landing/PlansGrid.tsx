@@ -67,7 +67,7 @@ export function PlanCards<T extends PlanBasic>({
             ) : (
               <p className={`mt-2 text-sm ${dark ? "text-white/70" : "text-[#5B6B82]"}`}>Billed every month</p>
             )}
-            <p className={`mt-1 text-xs ${dark ? "text-white/60" : "text-[#5B6B82]"}`}>
+            <p className={`mt-1 text-xs ${dark ? "!text-white/60" : "!text-[#5B6B82]"}`}>
               Inclusive of all taxes · Valid for {plan.duration} days
             </p>
 
@@ -136,8 +136,9 @@ export function PlansGrid({ plans }: { plans: PlanBasic[] }) {
         cta={(plan) => (
           <Link
             href="/register"
-            className={`flex items-center justify-center gap-2 w-full px-6 py-3.5 font-semibold rounded-xl transition ${
-              plan.yearly ? "bg-white text-[#0F2E57] hover:bg-[#E8F3FE]" : "bg-[#1E6FD9] text-white hover:bg-[#1558B0]"
+            // ! — /pricing pe legal-prose ka link rang (neela + underline) button pe na chadhe
+            className={`flex items-center justify-center gap-2 w-full px-6 py-3.5 font-semibold rounded-xl transition !no-underline ${
+              plan.yearly ? "bg-white !text-[#0F2E57] hover:bg-[#E8F3FE]" : "bg-[#1E6FD9] !text-white hover:bg-[#1558B0]"
             }`}
           >
             Get started with {plan.displayName} <ArrowRight className="w-4 h-4" aria-hidden="true" />

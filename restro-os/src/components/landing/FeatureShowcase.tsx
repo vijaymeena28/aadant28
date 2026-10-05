@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import {
-  Armchair, BellRing, BookOpen, CalendarCheck, Check, ChefHat, CirclePlus, Gift, IndianRupee, LayoutDashboard,
-  Package, Printer, QrCode, ReceiptText, Smartphone, Star, UserCog, Users, type LucideIcon,
+  Armchair, BadgePercent, BarChart3, BellRing, BookOpen, CalendarCheck, Check, ChefHat, CirclePlus, Crown, Gift, Hand,
+  IndianRupee, Languages, Layers, LayoutDashboard, MessageCircle, Package, Printer, QrCode, ReceiptText, Smartphone, Star,
+  Timer, UserCog, UserRoundCheck, Users, type LucideIcon,
 } from "lucide-react";
 
 // Landing ka Features section — bento grid, har card mein us feature ka chhota "live" preview (HTML, photo nahi)
@@ -22,6 +23,8 @@ interface Feature {
   text: string;
   points: string[];
   Preview: () => React.ReactElement;
+  // Naya feature — card pe "NEW" badge, hero ki "What's new" patti se link
+  isNew?: boolean;
 }
 
 const LABEL: Record<Audience, string> = {
@@ -512,6 +515,212 @@ function QrCardPreview() {
   );
 }
 
+// ---------- naye features ke previews ----------
+
+function OffersPreview() {
+  return (
+    <Stage className="h-full min-h-[260px]">
+      <div className="w-full max-w-[300px] space-y-2">
+        <div className="rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white px-3 py-2.5 shadow-sm">
+          <p className="text-[12px] font-bold">Happy Hour · 10% off</p>
+          <p className="text-[9.5px] text-white/90">Mon–Fri · 3 PM – 5 PM · applied automatically</p>
+        </div>
+        <div className="rounded-xl bg-white shadow-sm p-3 text-[10.5px] space-y-1">
+          <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>₹840.00</span></div>
+          <div className="flex justify-between text-emerald-700 font-semibold"><span>Happy Hour offer</span><span>− ₹84.00</span></div>
+          <div className="flex justify-between font-bold border-t pt-1"><span>Total</span><span>₹756.00</span></div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Pill tone="green">● Live now</Pill>
+          <Pill tone="blue">Weekend 15%</Pill>
+          <Pill tone="gray">₹50 off on ₹500+</Pill>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+function CombosPreview() {
+  return (
+    <Stage>
+      <div className="w-full max-w-[250px] space-y-2">
+        <div className="rounded-xl bg-white shadow-sm p-3 border border-orange-200">
+          <p className="text-[10px] text-gray-500">29% of tables order these together</p>
+          <p className="text-[11.5px] font-bold mt-0.5">Paneer Tikka + Lassi + 2 Roti</p>
+          <p className="text-[11px] mt-1"><span className="text-gray-400 line-through mr-1">₹329</span><b>₹299</b> <Pill tone="blue">Combo</Pill></p>
+        </div>
+        <div className="rounded-xl bg-white shadow-sm px-3 py-2 flex items-center gap-2 border border-amber-200">
+          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-700 to-amber-900 shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[8.5px] font-semibold text-amber-700 tracking-wide">GOES WELL WITH</p>
+            <p className="text-[10.5px] font-semibold truncate">Brownie · ₹79</p>
+          </div>
+          <span className="text-[9.5px] font-bold bg-amber-500 text-white rounded-md px-2 py-1">+ Add</span>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+function MemberPreview() {
+  return (
+    <Stage>
+      <div className="w-full max-w-[240px] space-y-2">
+        <div className="rounded-xl bg-white shadow-sm p-3">
+          <p className="text-[11.5px] font-bold">👋 Welcome back, Rahul!</p>
+          <p className="text-[10px] text-gray-600 mt-0.5">Your usual: <b>Cold Coffee + Sandwich</b></p>
+          <div className="mt-2 rounded-lg bg-amber-500 text-white text-[10px] font-semibold text-center py-1.5">Order again</div>
+        </div>
+        <div className="rounded-xl bg-gradient-to-r from-amber-100 to-yellow-50 border border-amber-200 px-3 py-2">
+          <p className="text-[11px] font-bold text-amber-900">⭐ Gold member · 10% off</p>
+          <p className="text-[9px] text-amber-800">13 more visits to Platinum</p>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+function CallStaffPreview() {
+  const buttons: [string, string][] = [["✋", "Call waiter"], ["💧", "Water"], ["🧾", "Bring bill"]];
+  return (
+    <Stage>
+      <div className="w-full max-w-[250px] space-y-2.5">
+        <div className="grid grid-cols-3 gap-1.5">
+          {buttons.map(([i, l], k) => (
+            <div key={l} className={`rounded-xl border text-center py-2 ${k === 2 ? "bg-amber-50 border-amber-300" : "bg-white border-gray-200"}`}>
+              <p className="text-[13px] leading-none">{i}</p>
+              <p className="text-[9px] font-semibold mt-1">{l}</p>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-xl bg-amber-50 border-2 border-amber-300 px-2.5 py-2 flex items-center gap-2 shadow-sm">
+          <span className="w-7 h-7 rounded-lg bg-amber-400 text-white text-[12px] flex items-center justify-center">🧾</span>
+          <p className="flex-1 text-[10.5px] font-bold">Table 4 — Bill requested</p>
+          <span className="text-[9px] font-bold bg-emerald-600 text-white rounded-md px-2 py-1">Done</span>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+function KitchenVoicePreview() {
+  return (
+    <div aria-hidden className="space-y-2 select-none">
+      <div className="rounded-xl bg-white text-[#0B2545] p-3 ring-2 ring-red-400">
+        <div className="flex justify-between items-center">
+          <span className="text-[12px] font-bold">KOT #21 · T2</span>
+          <span className="text-[9px] font-bold bg-red-600 text-white rounded-full px-2 py-0.5">Late · 17 min</span>
+        </div>
+        <p className="text-[9px] font-bold text-orange-700 mt-1.5">EXTRA ORDER · ROUND 2</p>
+        <p className="text-[11px] font-semibold">3 × Roti</p>
+        <p className="text-[9px] text-gray-500">Already at this table: Paneer Sabzi, 2 Roti</p>
+      </div>
+      <div className="rounded-xl bg-white/10 text-white px-3 py-2 text-[10.5px] flex items-center gap-2">
+        <span className="text-[14px]">🔊</span> &ldquo;नया ऑर्डर, टेबल चार…&rdquo;
+      </div>
+    </div>
+  );
+}
+
+function HindiPreview() {
+  return (
+    <Stage>
+      <PhoneFrame>
+        <div className="px-3 pt-3 flex justify-end">
+          <span className="flex rounded-full border text-[8.5px] font-semibold overflow-hidden">
+            <span className="px-2 py-0.5">English</span>
+            <span className="px-2 py-0.5 bg-[#1E6FD9] text-white">हिंदी</span>
+          </span>
+        </div>
+        <div className="px-3 py-2 space-y-2">
+          <div>
+            <p className="text-[11px] font-semibold flex items-center gap-1"><FoodMark /> पनीर टिक्का <span className="text-[9px]">🌶️🌶️</span></p>
+            <p className="text-[8.5px] text-gray-500">तंदूर में सिका, मसालेदार</p>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {["Less spicy", "No onion", "Jain"].map((n, i) => (
+              <span key={n} className={`text-[8.5px] rounded-full px-2 py-0.5 border ${i === 1 ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "border-gray-300"}`}>{n}</span>
+            ))}
+          </div>
+          <span className="inline-block text-[8.5px] font-bold uppercase bg-purple-100 text-purple-700 rounded px-1.5 py-0.5">Chef&apos;s special</span>
+        </div>
+        <div className="mx-3 mb-3 rounded-lg bg-[#1E6FD9] text-white text-[10px] font-semibold text-center py-1.5">Add to cart</div>
+      </PhoneFrame>
+    </Stage>
+  );
+}
+
+function WhatsAppBillPreview() {
+  return (
+    <Stage>
+      <div className="w-full max-w-[250px] rounded-2xl bg-[#E5DDD5] p-2.5">
+        <div className="ml-auto max-w-[210px] rounded-lg rounded-tr-none bg-[#DCF8C6] px-2.5 py-2 shadow-sm">
+          <p className="text-[10px]">Hi Rahul! Thank you for dining at Spice Garden. Your bill INV-0123 (₹1,172):</p>
+          <p className="text-[10px] text-[#1E6FD9] underline mt-0.5">aadant28.in/bill/…</p>
+          <p className="text-right text-[8px] text-gray-500 mt-0.5">9:41 PM ✓✓</p>
+        </div>
+        <div className="mt-2 rounded-lg bg-white px-2.5 py-2 text-[9.5px] font-[family-name:var(--font-mono)]">
+          <div className="flex justify-between"><span>Subtotal</span><span>₹1,240</span></div>
+          <div className="flex justify-between text-emerald-700"><span>Offer</span><span>− ₹124</span></div>
+          <div className="flex justify-between font-bold border-t border-dashed mt-1 pt-1"><span>Total</span><span>₹1,171.80</span></div>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+function InsightsPreview() {
+  const bars = [22, 30, 26, 34, 40, 92, 60];
+  const days = ["S", "M", "T", "W", "T", "F", "S"];
+  return (
+    <Stage className="h-full">
+      <div className="w-full max-w-[360px] grid grid-cols-2 gap-2">
+        <div className="col-span-2 rounded-xl bg-white shadow-sm p-2.5">
+          <p className="text-[10px] font-semibold text-emerald-700">↑ Cold Coffee sells 34% more on Fridays</p>
+          <div className="mt-2 flex items-end gap-1.5 h-12">
+            {bars.map((h, i) => <span key={i} className={`flex-1 rounded-t ${i === 5 ? "bg-[#1E6FD9]" : "bg-[#BFD9F7]"}`} style={{ height: `${h}%` }} />)}
+          </div>
+          <div className="flex justify-between text-[8px] text-gray-400 mt-0.5">{days.map((d, i) => <span key={i}>{d}</span>)}</div>
+        </div>
+        <div className="rounded-xl bg-white shadow-sm p-2.5">
+          <p className="text-[9px] text-gray-500">Today&apos;s sales</p>
+          <p className="text-[14px] font-bold">₹18,450</p>
+          <p className="text-[8.5px] text-emerald-700 font-semibold">+12% vs last Monday</p>
+        </div>
+        <div className="rounded-xl bg-teal-50 p-2.5">
+          <p className="text-[9px] text-teal-800">Prep for tomorrow</p>
+          <p className="text-[14px] font-bold">~52 orders</p>
+          <p className="text-[8.5px] text-teal-800">Paneer ~14 · Roti ~60</p>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+function WinBackPreview() {
+  const rows: [string, string, boolean][] = [["Rahul S.", "41 days ago", false], ["Priya K.", "55 days ago", true]];
+  return (
+    <Stage>
+      <div className="w-full max-w-[250px] rounded-2xl bg-white shadow-sm divide-y">
+        {rows.map(([n, d, sent]) => (
+          <div key={n} className="flex items-center gap-2 px-3 py-2">
+            <div className="flex-1 min-w-0">
+              <p className="text-[10.5px] font-semibold">{n}</p>
+              <p className="text-[9px] text-gray-500">Last visit {d}</p>
+            </div>
+            {sent ? (
+              <span className="text-[9px] font-semibold text-emerald-700">✓ Sent</span>
+            ) : (
+              <span className="text-[9px] font-bold bg-[#25D366] text-white rounded-md px-2 py-1">Send</span>
+            )}
+          </div>
+        ))}
+        <p className="px-3 py-2 text-[9px] text-gray-600">&ldquo;Hi Rahul! We miss you — 10% off this week.&rdquo;</p>
+      </div>
+    </Stage>
+  );
+}
+
 // ---------- features ----------
 
 const FEATURES: Feature[] = [
@@ -526,6 +735,60 @@ const FEATURES: Feature[] = [
     title: "Live orders you can't miss",
     text: "New orders ring loudly on every page of your dashboard until someone accepts them — no order sits unnoticed during a rush.",
     points: ["Accept, prepare, ready and serve in clear steps", "Alerts on your phone, even when the browser is closed"],
+  },
+  {
+    id: "offers", audience: "owner", size: "wide", icon: BadgePercent, Preview: OffersPreview, isNew: true,
+    title: "Offers and Happy Hours",
+    text: "Create offers like \"10% off, 3–5 PM on weekdays\" or \"₹50 off on ₹500+\". They switch on and off by themselves and are applied to the bill automatically.",
+    points: ["By day, time, date range, category or dish", "Guests see a banner and % OFF tags on the menu", "See how many orders each offer brought"],
+  },
+  {
+    id: "combos", audience: "owner", size: "third", icon: Layers, Preview: CombosPreview, isNew: true,
+    title: "Smart combos and upsells",
+    text: "AADANT28 spots dishes your tables order together and suggests a combo price. Guests also see \"Goes well with\" as they add dishes.",
+    points: ["Create a combo in one tap", "Raises your average bill"],
+  },
+  {
+    id: "members", audience: "guests", size: "third", icon: Crown, Preview: MemberPreview, isNew: true,
+    title: "Regulars feel remembered",
+    text: "Returning guests are greeted by name with their usual order, and Silver / Gold / Platinum levels give them an automatic discount.",
+    points: ["\"Order again\" in one tap", "Levels and discounts set by you"],
+  },
+  {
+    id: "call-staff", audience: "guests", size: "third", icon: Hand, Preview: CallStaffPreview, isNew: true,
+    title: "Call staff from the table",
+    text: "Guests tap Call waiter, Water or Bring bill. Your staff get an alert on every screen and phone — no more waving across the room.",
+    points: ["Guest sees \"Staff is coming ✓\"", "Rings with your order alerts"],
+  },
+  {
+    id: "kitchen-timer", audience: "kitchen", size: "third", dark: true, icon: Timer, Preview: KitchenVoicePreview, isNew: true,
+    title: "Kitchen timer and voice alerts",
+    text: "Every ticket shows how long it has waited and turns red when it is late. New orders can be read out aloud in Hindi or English.",
+    points: ["Extra orders marked \"Round 2\" with what the table already has", "Owner gets one alert for late orders"],
+  },
+  {
+    id: "hindi", audience: "guests", size: "half", icon: Languages, Preview: HindiPreview, isNew: true,
+    title: "Hindi menu, spice marks and quick notes",
+    text: "Guests switch the menu to हिंदी, see 🌶️ spice levels and Chef's specials, and add notes like \"No onion\" or \"Jain\" with one tap.",
+    points: ["You add Hindi names once", "Notes print clearly on the KOT"],
+  },
+  {
+    id: "whatsapp-bill", audience: "counter", size: "half", icon: MessageCircle, Preview: WhatsAppBillPreview, isNew: true,
+    title: "Bill on WhatsApp",
+    text: "After settling, send the guest a link to their bill on WhatsApp. They can open it, save it as a PDF or print it — less paper at the counter.",
+    points: ["CGST / SGST shown separately", "Every bill link is private"],
+  },
+  {
+    id: "insights", audience: "owner", size: "wide", icon: BarChart3, Preview: InsightsPreview, isNew: true,
+    title: "Sales insights, daily report and prep for tomorrow",
+    text: "See your busiest hours and best sellers in plain words, get tonight's sales on your phone, and a forecast of tomorrow's orders so you prepare the right amount.",
+    points: ["\"Cold Coffee sells 34% more on Fridays\" style tips", "Cash / UPI / card split and top dishes every night", "Know which stock may run short tomorrow"],
+  },
+  {
+    id: "win-back", audience: "owner", size: "third", icon: UserRoundCheck, Preview: WinBackPreview, isNew: true,
+    title: "Win back customers on WhatsApp",
+    text: "See regulars who haven't visited in 30, 60 or 90 days and send each a friendly message with an offer from your own WhatsApp.",
+    points: ["Send any offer to your customers", "No extra messaging cost"],
   },
   {
     id: "welcome", audience: "guests", size: "third", icon: Star, Preview: WelcomeSocial,
@@ -623,7 +886,8 @@ function FeatureCard({ f }: { f: Feature }) {
   const sideBySide = f.size === "wide";
   return (
     <article
-      className={`${SPAN[f.size]} rounded-3xl border p-5 sm:p-6 flex flex-col gap-5 ${
+      id={`feature-${f.id}`}
+      className={`${SPAN[f.size]} scroll-mt-28 rounded-3xl border p-5 sm:p-6 flex flex-col gap-5 ${
         f.dark ? "bg-[#0F2E57] border-[#0F2E57] text-white" : "bg-white border-[#DCE9F7]"
       } ${sideBySide ? "lg:flex-row lg:items-stretch" : ""}`}
     >
@@ -635,6 +899,7 @@ function FeatureCard({ f }: { f: Feature }) {
           <span className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${f.dark ? "text-[#9CC4F0]" : "text-[#5B6B82]"}`}>
             {LABEL[f.audience]}
           </span>
+          {f.isNew && <span className="ml-auto text-[10px] font-bold tracking-wider bg-orange-500 text-white rounded-full px-2 py-0.5">NEW</span>}
         </div>
         <h3 className="mt-4 font-[family-name:var(--font-display)] font-bold text-xl sm:text-[22px] tracking-tight">{f.title}</h3>
         <p className={`mt-2 text-[15px] leading-relaxed ${f.dark ? "text-white/75" : "text-[#5B6B82]"}`}>{f.text}</p>
