@@ -5,11 +5,14 @@ import { getSession } from "@/lib/auth";
 import { platformClient, platformReady, verifyPlatformCheckout } from "@/lib/payments";
 import { activateSubscription } from "@/lib/subscription-payments";
 import {
+  activeSubscriptionForOutlet,
   activeSubscriptionForRestaurant,
   activeSubscriptionForUser,
   isFreeUser,
   subscriptionRequired,
 } from "@/lib/subscription";
+import { getMembership } from "@/lib/api";
+import { resolveOutlet } from "@/lib/outlets";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -22,7 +25,14 @@ async function currentUser() {
     where: { id: session.userId },
     select: { id: true, email: true, name: true, phone: true, isSaasAdmin: true },
   });
-  return user ? { ...user, restaurantId: session.restaurantId } : null;
+  if (!user) return null;
+  // Kaunsi branch ka plan — main branch ya doosri branch (har branch ka plan alag)
+  let outlet: { id: string; name: string; isMain: boolean } | null = null;
+  if (session.restaurantId) {
+    const m = await getMembership(session.userId, session.restaurantId);
+    outlet = (await resolveOutlet(session.restaurantId, { assigned: m?.outletId, chosen: session.outletId })).outlet;
+  }
+  return { ...user, restaurantId: session.restaurantId, outlet };
 }
 
 // GET — Plans + is user/restaurant ka current plan
@@ -32,9 +42,12 @@ export async function GET() {
     if (!user) return jsonError("Not logged in", 401);
 
     const plans = await db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } });
-    const active = user.restaurantId
-      ? await activeSubscriptionForRestaurant(user.restaurantId)
-      : await activeSubscriptionForUser(user.id);
+    const active =
+      user.restaurantId && user.outlet && !user.outlet.isMain
+        ? await activeSubscriptionForOutlet(user.outlet.id)
+        : user.restaurantId
+          ? await activeSubscriptionForRestaurant(user.restaurantId)
+          : await activeSubscriptionForUser(user.id);
 
     return NextResponse.json({
       success: true,
@@ -51,6 +64,8 @@ export async function GET() {
             }
           : null,
         freeAccess: subscriptionRequired() ? isFreeUser(user) : true,
+        // Doosri branch ho toh plan uske naam pe — page pe dikhane ke liye
+        branch: user.outlet && !user.outlet.isMain ? { name: user.outlet.name } : null,
         paymentsAvailable: platformReady(),
       },
     });
@@ -85,6 +100,8 @@ export async function POST(request: Request) {
       data: {
         userId: user.id,
         restaurantId: user.restaurantId || null,
+        // Main branch = null (purana tareeka), doosri branch = uska id
+        outletId: user.outlet && !user.outlet.isMain ? user.outlet.id : null,
         planId: plan.id,
         status: "PENDING",
         razorpayOrderId: rzpOrder.id,

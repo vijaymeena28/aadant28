@@ -35,6 +35,8 @@ const formatDate = (d: string) =>
 export default function SubscribePage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [active, setActive] = useState<ActiveSub | null>(null);
+  // Doosri branch ka plan ho toh uska naam
+  const [branch, setBranch] = useState<{ name: string } | null>(null);
   const [freeAccess, setFreeAccess] = useState(false);
   const [paymentsAvailable, setPaymentsAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -63,6 +65,7 @@ export default function SubscribePage() {
       if (data.success) {
         setPlans(data.data.plans);
         setActive(data.data.activeSubscription);
+        setBranch(data.data.branch ?? null);
         setFreeAccess(data.data.freeAccess);
         setPaymentsAvailable(data.data.paymentsAvailable);
       }
@@ -174,6 +177,11 @@ export default function SubscribePage() {
 
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Subscription</h1>
       <p className="text-gray-500 mb-6">Your AADANT28 plan and payments</p>
+      {branch && (
+        <p className="mb-6 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+          This plan is for the branch <b>{branch.name}</b>. Each branch has its own plan. To manage another branch, switch it from the branch box in the sidebar.
+        </p>
+      )}
 
       {success && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  BadgePercent, ClipboardList,
+  BadgePercent, ClipboardList, FileSpreadsheet, Store,
   BellRing, BookOpen, CalendarCheck, ChefHat, ChevronRight, CreditCard, Gift, KeyRound, LayoutDashboard, LogOut,
   Menu as MenuIcon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, QrCode, ReceiptText, Settings,
   Smartphone, Sparkles, UserCog, Users, Wallet, X, type LucideIcon,
@@ -12,6 +12,8 @@ import {
 import { canAccess, homeFor, type Section } from "@/lib/permissions";
 import { clearPageCache } from "@/lib/page-cache";
 import { InstallAppButton } from "@/components/install-app-button";
+import { DashLanguageSwitch } from "./dash-language";
+import { BranchSwitcher } from "./branch-switcher";
 
 // Sidebar — safed, groups mein, har link ka rangeen icon dabba. Computer pe chhota (sirf icons) bhi ho sakta hai.
 
@@ -41,6 +43,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     title: "Sales",
     items: [
       { name: "Billing", href: "/dashboard/billing", icon: ReceiptText, section: "billing", tone: "bg-sky-50 text-sky-600" },
+      { name: "GST report", href: "/dashboard/gst-report", icon: FileSpreadsheet, section: "insights", tone: "bg-emerald-50 text-emerald-700" },
       { name: "Customers", href: "/dashboard/customers", icon: Users, section: "customers", tone: "bg-pink-50 text-pink-600" },
       { name: "Rewards", href: "/dashboard/rewards", icon: Gift, section: "rewards", tone: "bg-rose-50 text-rose-600" },
       { name: "Offers", href: "/dashboard/offers", icon: BadgePercent, section: "offers", tone: "bg-orange-50 text-orange-600" },
@@ -58,6 +61,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { name: "Payments", href: "/dashboard/payments", icon: Wallet, section: "payments", tone: "bg-emerald-50 text-emerald-700" },
       { name: "Order QR Prints", href: "/dashboard/qr-orders", icon: Printer, section: "qrorders", tone: "bg-slate-100 text-slate-600" },
+      { name: "Branches", href: "/dashboard/branches", icon: Store, section: "settings", tone: "bg-amber-50 text-amber-700" },
       { name: "Settings", href: "/dashboard/settings", icon: Settings, section: "settings", tone: "bg-gray-100 text-gray-600" },
       { name: "Subscription", href: "/dashboard/subscribe", icon: CreditCard, section: "subscription", tone: "bg-blue-50 text-blue-700" },
     ],
@@ -72,13 +76,16 @@ interface SidebarProps {
   restaurantName: string | null;
   role: string;
   locked?: boolean;
+  // Multi-branch — khaali = badal nahi sakte
+  outlets?: { id: string; name: string }[];
+  currentOutlet?: { id: string; name: string } | null;
 }
 
 function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 }
 
-export function DashboardSidebar({ userName, restaurantName, role, locked }: SidebarProps) {
+export function DashboardSidebar({ userName, restaurantName, role, locked, outlets = [], currentOutlet = null }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -247,6 +254,8 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
           )}
         </div>
 
+        <BranchSwitcher outlets={outlets} current={currentOutlet} mini={mini} />
+
         {/* New Order */}
         {canOrder && (
           <div className="px-3 mt-3">
@@ -319,6 +328,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked }: Sid
 
         {/* App card + user */}
         <div className="border-t border-gray-200 p-3 space-y-3">
+          <DashLanguageSwitch compact={mini} />
           {!mini && (
             <AppCard />
           )}

@@ -16,7 +16,7 @@ export async function GET() {
       where: {
         restaurantId: ctx.restaurantId,
         status: "CLAIMED",
-        order: { status: "AWAITING_PAYMENT" },
+        order: { status: "AWAITING_PAYMENT", outletId: ctx.outletId },
       },
       include: {
         order: {

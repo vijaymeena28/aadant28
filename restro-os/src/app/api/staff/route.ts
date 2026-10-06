@@ -3,6 +3,7 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@prisma/client";
 import { db } from "@/lib/db";
+import { listOutlets } from "@/lib/outlets";
 import { requireAuth, jsonError, type AuthContext, forgetMembership } from "@/lib/api";
 
 // Owner sab add kar sakta hai (owner chhod ke), Manager sirf neeche wale roles
@@ -38,11 +39,14 @@ export async function GET() {
       orderBy: { createdAt: "asc" },
     });
 
+    const outlets = await listOutlets(ctx.restaurantId);
     return NextResponse.json({
       success: true,
       data: {
         myRole: ctx.role,
         assignableRoles: assignableRoles(ctx.role),
+        // Ek se zyada branch ho toh staff ko branch de sakte hain
+        outlets: outlets.map((o) => ({ id: o.id, name: o.name })),
         staff: members.map((m) => ({
           id: m.id,
           userId: m.userId,
@@ -50,6 +54,7 @@ export async function GET() {
           email: m.user.email,
           phone: m.user.phone,
           role: m.role,
+          outletId: m.outletId,
           isActive: m.isActive && m.user.isActive,
           isMe: m.userId === ctx.userId,
           createdAt: m.createdAt,
@@ -130,7 +135,13 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const { restaurantUserId, role, isActive, password } = await request.json();
+    const { restaurantUserId, role, isActive, password, outletId } = await request.json();
+
+    // Branch dena — null = sab branches
+    if (outletId !== undefined && outletId !== null) {
+      const ok = (await listOutlets(ctx.restaurantId)).some((o) => o.id === outletId);
+      if (!ok) return jsonError("Branch not found", 400);
+    }
 
     const found = await findManageable(ctx, restaurantUserId);
     if (found.error) return found.error;
@@ -150,6 +161,7 @@ export async function PATCH(request: Request) {
         data: {
           role: role ?? undefined,
           isActive: typeof isActive === "boolean" ? isActive : undefined,
+          outletId: outletId === undefined ? undefined : outletId,
         },
       });
       if (password) {

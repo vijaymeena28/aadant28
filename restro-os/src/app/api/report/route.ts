@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const today = istNow().date;
     const date = /^\d{4}-\d{2}-\d{2}$/.test(q) && q <= today ? q : today;
     const [report, restaurant] = await Promise.all([
-      getDailyReport(auth.ctx.restaurantId, date),
+      getDailyReport(auth.ctx.restaurantId, date, auth.ctx.outletId),
       db.restaurant.findUnique({ where: { id: auth.ctx.restaurantId }, select: { name: true } }),
     ]);
     return NextResponse.json({ success: true, data: { report, today, shareText: reportText(report, restaurant?.name ?? "") } });

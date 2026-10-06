@@ -11,7 +11,7 @@ export async function GET() {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const outlet = await getOutlet(ctx.restaurantId);
+    const outlet = await getOutlet(ctx.restaurantId, ctx.outletId);
     if (!outlet) return NextResponse.json({ success: true, data: [] });
 
     const items = await db.menuItem.findMany({

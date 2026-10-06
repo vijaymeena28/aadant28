@@ -10,8 +10,9 @@ export async function GET() {
     const { ctx } = auth;
 
     // Restaurant ka outlet dhundho
+    // Chuni hui branch
     const outlet = await db.outlet.findFirst({
-      where: { restaurantId: ctx.restaurantId, isActive: true },
+      where: { id: ctx.outletId, restaurantId: ctx.restaurantId, isActive: true },
     });
 
     if (!outlet) {

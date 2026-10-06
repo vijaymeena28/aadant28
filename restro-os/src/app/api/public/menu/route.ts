@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getPublicMenu, getUpsellSuggestions, getActiveOffers } from "@/lib/menu-cache";
+import { getPublicMenu, getUpsellSuggestions, getActiveOffers, getPopularItemIds } from "@/lib/menu-cache";
 import { availableModes, getPaymentSettings } from "@/lib/payments";
-import { restaurantHasAccess } from "@/lib/subscription";
+import { outletHasAccess } from "@/lib/subscription";
+import { outletRef } from "@/lib/outlets";
 import { getActiveRewards, getProgram } from "@/lib/loyalty";
 
 // GET — Public menu data (no login needed)
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
           collectCustomerPhone: true,
           requireConsent: true,
           quickNotes: true,
+          showPopular: true,
         },
       }),
       db.table.findUnique({
@@ -70,8 +72,9 @@ export async function GET(request: Request) {
     }
 
     // Plan check, menu (cached), payment options, stamp card — sab ek saath (pehle ek ke baad ek the)
-    const [hasAccess, filteredCategories, paymentSettings, program, rewards, suggestions, offers] = await Promise.all([
-      restaurantHasAccess(restaurant.id),
+    const [hasAccess, filteredCategories, paymentSettings, program, rewards, suggestions, offers, popular] = await Promise.all([
+      // Is branch ka plan (main = restaurant ka, baaki = branch ka apna)
+      outletRef(restaurant.id, table.outletId).then((o) => outletHasAccess(restaurant.id, o)),
       getPublicMenu(restaurant.id, table.outletId),
       getPaymentSettings(restaurant.id),
       getProgram(restaurant.id),
@@ -79,6 +82,8 @@ export async function GET(request: Request) {
       // Sujhav na bane toh bhi menu khule
       getUpsellSuggestions(restaurant.id, table.outletId).catch(() => ({} as Record<string, string[]>)),
       getActiveOffers(restaurant.id).catch(() => []),
+      // Owner ne band kiya ho toh nahi
+      restaurant.showPopular ? getPopularItemIds(restaurant.id, table.outletId).catch(() => [] as string[]) : Promise.resolve([] as string[]),
     ]);
 
     // Restaurant ka plan expire — online ordering band
@@ -120,6 +125,7 @@ export async function GET(request: Request) {
         loyalty,
         suggestions,
         offers,
+        popular,
       },
     });
   } catch (error) {

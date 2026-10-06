@@ -36,6 +36,7 @@ export default function SettingsPage() {
     prepNotifyHour: "22",
     reportHour: "23",
     quickNotes: [] as string[],
+    showPopular: true,
     collectCustomerName: true,
     collectCustomerPhone: true,
   });
@@ -65,6 +66,7 @@ export default function SettingsPage() {
             prepNotifyHour: r.prepNotifyHour == null ? "off" : String(r.prepNotifyHour),
             reportHour: r.reportHour == null ? "off" : String(r.reportHour),
             quickNotes: Array.isArray(r.quickNotes) ? r.quickNotes : [],
+            showPopular: r.showPopular ?? true,
             collectCustomerName: r.collectCustomerName ?? true,
             collectCustomerPhone: r.collectCustomerPhone ?? true,
           };
@@ -302,6 +304,13 @@ export default function SettingsPage() {
       </div>
 
       <div className="bg-white rounded-xl border p-6 space-y-3 mb-6">
+        <label className="flex items-start gap-3 pb-3 mb-1 border-b">
+          <input type="checkbox" name="showPopular" checked={form.showPopular} onChange={handleChange} className="w-5 h-5 mt-0.5" />
+          <span>
+            <span className="font-semibold text-gray-900">Show &quot;Popular&quot; dishes on the QR menu</span>
+            <span className="block text-xs text-gray-500">Your 6 best-selling dishes of the last 30 days, shown at the top of the menu.</span>
+          </span>
+        </label>
         <h2 className="font-semibold text-gray-900">Quick instruction buttons</h2>
         <p className="text-xs text-gray-500 -mt-1">Guests tap these when adding a dish (e.g. &quot;No onion&quot;). They show on the KOT. Up to 12.</p>
         <div className="flex flex-wrap gap-2">

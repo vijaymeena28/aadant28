@@ -246,12 +246,12 @@ export async function GET(request: Request) {
     const [restaurant, sessions, invoices, program, rewards] = await Promise.all([
       db.restaurant.findUnique({ where: { id: ctx.restaurantId } }),
       db.diningSession.findMany({
-        where: { restaurantId: ctx.restaurantId, status: "ACTIVE" },
+        where: { restaurantId: ctx.restaurantId, outletId: ctx.outletId, status: "ACTIVE" },
         include: sessionInclude,
         orderBy: { startedAt: "asc" },
       }),
       db.invoice.findMany({
-        where: { restaurantId: ctx.restaurantId, createdAt: { gte: startOfToday() } },
+        where: { restaurantId: ctx.restaurantId, outletId: ctx.outletId, createdAt: { gte: startOfToday() } },
         orderBy: { createdAt: "desc" },
       }),
       getProgram(ctx.restaurantId),

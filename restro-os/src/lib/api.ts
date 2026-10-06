@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSession, sessionIsCurrent } from "@/lib/auth";
 import { canAccess, type Section } from "@/lib/permissions";
 import { userHasAccess } from "@/lib/subscription";
+import { resolveOutlet } from "@/lib/outlets";
 
 export function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -12,6 +13,11 @@ export interface AuthContext {
   userId: string;
   restaurantId: string;
   role: string;
+  // Abhi chal rahi branch — saara kaam (menu, orders, billing) isi ka
+  outletId: string;
+  outletIsMain: boolean;
+  // Staff ko ek hi branch di gayi ho toh true — branch badal nahi sakta
+  outletLocked: boolean;
 }
 
 // Membership lookup ka chhota cache — dashboard har 5 sec poll karta hai, har baar DB query zaroori nahi.
@@ -19,6 +25,7 @@ export interface AuthContext {
 type Membership = {
   role: string;
   isActive: boolean;
+  outletId: string | null;
   user: { isActive: boolean; email: string; isSaasAdmin: boolean; sessionVersion: number };
 };
 const MEMBERSHIP_TTL_MS = 30_000;
@@ -34,6 +41,7 @@ export async function getMembership(userId: string, restaurantId: string) {
     select: {
       role: true,
       isActive: true,
+      outletId: true,
       user: { select: { isActive: true, email: true, isSaasAdmin: true, sessionVersion: true } },
     },
   });
@@ -73,20 +81,30 @@ export async function requireAuth(
     return { error: jsonError("You do not have permission to do this", 403) };
   }
 
-  // Plan expire — dashboard APIs band (subscription API iske bahar hai)
-  if (!(await userHasAccess(session.userId, session.restaurantId, membership.user))) {
+  const { outlet } = await resolveOutlet(session.restaurantId, { assigned: membership.outletId, chosen: session.outletId });
+  if (!outlet) return { error: jsonError("No branch found for this restaurant", 404) };
+
+  // Plan expire — dashboard APIs band (subscription API iske bahar hai). Har branch ka plan alag.
+  if (!(await userHasAccess(session.userId, session.restaurantId, membership.user, outlet))) {
     return { error: jsonError("Your subscription is not active. Please renew your plan.", 402) };
   }
 
   return {
-    ctx: { userId: session.userId, restaurantId: session.restaurantId, role: membership.role },
+    ctx: {
+      userId: session.userId,
+      restaurantId: session.restaurantId,
+      role: membership.role,
+      outletId: outlet.id,
+      outletIsMain: outlet.isMain,
+      outletLocked: !!membership.outletId,
+    },
   };
 }
 
-// Restaurant ka default outlet
-export async function getOutlet(restaurantId: string) {
+// Branch ka record — outletId diya ho toh wahi (usi restaurant ka), warna main branch
+export async function getOutlet(restaurantId: string, outletId?: string) {
   return db.outlet.findFirst({
-    where: { restaurantId, isActive: true },
+    where: { restaurantId, isActive: true, ...(outletId ? { id: outletId } : {}) },
     orderBy: { createdAt: "asc" },
   });
 }

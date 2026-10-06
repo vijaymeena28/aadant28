@@ -222,7 +222,7 @@ export async function notifyNewOrder(orderId: string) {
       body: `${order.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} • ₹${Number(order.total).toFixed(0)}`,
       url: "/dashboard/orders",
       tag: `order-${order.id}`,
-    }).catch((err) => console.error("Order push error:", err));
+    }, "orders", order.outletId).catch((err) => console.error("Order push error:", err));
   });
 }
 

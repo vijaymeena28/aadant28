@@ -19,10 +19,10 @@ export function isFreeUser(user: { email: string; isSaasAdmin: boolean }) {
   return user.isSaasAdmin || freeEmails().includes(user.email.toLowerCase());
 }
 
-// User ka current active plan (latest end date wala)
+// User ka current active plan (latest end date wala) — sirf main branch wale (branch plan alag gine jaate hain)
 export async function activeSubscriptionForUser(userId: string) {
   return db.subscription.findFirst({
-    where: { userId, status: "ACTIVE", endDate: { gte: new Date() } },
+    where: { userId, status: "ACTIVE", endDate: { gte: new Date() }, outletId: null },
     include: { plan: true },
     orderBy: { endDate: "desc" },
   });
@@ -54,13 +54,15 @@ function restaurantOwners(restaurantId: string): Promise<Owner[]> {
   });
 }
 
-// Restaurant ka plan — restaurant se linked ho ya kisi OWNER ne liya ho
+// Restaurant (main branch) ka plan — restaurant se linked ho ya kisi OWNER ne liya ho.
+// outletId wale plan doosri branches ke hain — yahan nahi gine jaate.
 export async function activeSubscriptionForRestaurant(restaurantId: string, owners?: Owner[]) {
   const list = owners ?? (await restaurantOwners(restaurantId));
   return db.subscription.findFirst({
     where: {
       status: "ACTIVE",
       endDate: { gte: new Date() },
+      outletId: null,
       OR: [{ restaurantId }, { userId: { in: list.map((o) => o.userId) } }],
     },
     include: { plan: true },
@@ -80,22 +82,44 @@ export async function restaurantHasAccess(restaurantId: string) {
   return ok;
 }
 
+// Doosri branch ka apna plan
+export async function activeSubscriptionForOutlet(outletId: string) {
+  return db.subscription.findFirst({
+    where: { outletId, status: "ACTIVE", endDate: { gte: new Date() } },
+    include: { plan: true },
+    orderBy: { endDate: "desc" },
+  });
+}
+
+// Branch ke paas access? Main branch = restaurant ka plan; baaki = us branch ka apna plan
+export async function outletHasAccess(restaurantId: string, outlet: { id: string; isMain: boolean } | null) {
+  if (!outlet || outlet.isMain) return restaurantHasAccess(restaurantId);
+  if (!subscriptionRequired()) return true;
+  const key = `o:${outlet.id}`;
+  if (hasCachedAccess(key)) return true;
+  const owners = await restaurantOwners(restaurantId);
+  const ok = owners.some((o) => isFreeUser(o.user)) || !!(await activeSubscriptionForOutlet(outlet.id));
+  if (ok) rememberAccess(key);
+  return ok;
+}
+
 // Logged-in user ke liye — dashboard layout yahi use karta hai
 // user pehle se loaded ho (requireAuth) toh pass karo — ek query bachti hai
 export async function userHasAccess(
   userId: string,
   restaurantId?: string,
-  loadedUser?: { email: string; isSaasAdmin: boolean }
+  loadedUser?: { email: string; isSaasAdmin: boolean },
+  outlet?: { id: string; isMain: boolean } | null
 ) {
   if (!subscriptionRequired()) return true;
-  const key = `u:${userId}:${restaurantId ?? ""}`;
+  const key = `u:${userId}:${restaurantId ?? ""}:${outlet && !outlet.isMain ? outlet.id : ""}`;
   if (hasCachedAccess(key)) return true;
   const user =
     loadedUser ?? (await db.user.findUnique({ where: { id: userId }, select: { email: true, isSaasAdmin: true } }));
   if (!user) return false;
   let ok: boolean;
   if (isFreeUser(user)) ok = true;
-  else if (restaurantId) ok = await restaurantHasAccess(restaurantId);
+  else if (restaurantId) ok = await outletHasAccess(restaurantId, outlet ?? null);
   // Abhi restaurant nahi bana — owner ne khud plan liya ho
   else ok = !!(await activeSubscriptionForUser(userId));
   if (ok) rememberAccess(key);

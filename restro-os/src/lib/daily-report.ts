@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { istNow } from "@/lib/offers";
 
@@ -32,36 +33,39 @@ function dayRange(date: string) {
   return { start, end: new Date(start.getTime() + DAY_MS) };
 }
 
-async function salesOn(restaurantId: string, date: string) {
+async function salesOn(restaurantId: string, date: string, outletId?: string) {
   const { start, end } = dayRange(date);
   const agg = await db.invoice.aggregate({
-    where: { restaurantId, paymentStatus: "PAID", paidAt: { gte: start, lt: end } },
+    where: { restaurantId, ...(outletId ? { outletId } : {}), paymentStatus: "PAID", paidAt: { gte: start, lt: end } },
     _sum: { total: true },
   });
   return Number(agg._sum.total ?? 0);
 }
 
-export async function getDailyReport(restaurantId: string, date: string = istNow().date): Promise<DailyReport> {
+// outletId diya ho toh sirf us branch ka; warna poore restaurant ka (raat ka notification)
+export async function getDailyReport(restaurantId: string, date: string = istNow().date, outletId?: string): Promise<DailyReport> {
+  const branch = outletId ? { outletId } : {};
+  const branchSql = outletId ? Prisma.sql`AND o."outletId" = ${outletId}` : Prisma.empty;
   const { start, end } = dayRange(date);
   const lastWeek = new Date(Date.parse(date + "T00:00:00Z") - 7 * DAY_MS).toISOString().slice(0, 10);
 
   const [invoices, orders, topRows, lastWeekSales, openTables] = await Promise.all([
     db.invoice.findMany({
-      where: { restaurantId, paymentStatus: "PAID", paidAt: { gte: start, lt: end } },
+      where: { restaurantId, ...branch, paymentStatus: "PAID", paidAt: { gte: start, lt: end } },
       select: { total: true, paidOnline: true, paymentMethod: true, discount: true },
     }),
     db.order.findMany({
-      where: { restaurantId, createdAt: { gte: start, lt: end }, status: { not: "AWAITING_PAYMENT" } },
+      where: { restaurantId, ...branch, createdAt: { gte: start, lt: end }, status: { not: "AWAITING_PAYMENT" } },
       select: { status: true, discount: true },
     }),
     db.$queryRaw<{ name: string; qty: number; revenue: unknown }[]>`
       SELECT i."itemName" AS name, SUM(i.quantity)::int AS qty, SUM(i."totalPrice") AS revenue
       FROM order_items i JOIN orders o ON o.id = i."orderId"
       WHERE o."restaurantId" = ${restaurantId} AND o."createdAt" >= ${start} AND o."createdAt" < ${end}
-        AND o.status NOT IN ('CANCELLED', 'AWAITING_PAYMENT')
+        AND o.status NOT IN ('CANCELLED', 'AWAITING_PAYMENT') ${branchSql}
       GROUP BY 1 ORDER BY qty DESC, revenue DESC LIMIT 5`,
-    salesOn(restaurantId, lastWeek),
-    db.diningSession.count({ where: { restaurantId, status: "ACTIVE" } }),
+    salesOn(restaurantId, lastWeek, outletId),
+    db.diningSession.count({ where: { restaurantId, ...branch, status: "ACTIVE" } }),
   ]);
 
   const payments = { cash: 0, upi: 0, card: 0, other: 0, online: 0 };

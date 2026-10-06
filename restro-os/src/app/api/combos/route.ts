@@ -10,7 +10,7 @@ export async function GET() {
   try {
     const auth = await requireAuth("insights");
     if (auth.error) return auth.error;
-    const outlet = await getOutlet(auth.ctx.restaurantId);
+    const outlet = await getOutlet(auth.ctx.restaurantId, auth.ctx.outletId);
     if (!outlet) return jsonError("Outlet not found", 404);
     return NextResponse.json({ success: true, data: await getComboIdeas(auth.ctx.restaurantId, outlet.id) });
   } catch (error) {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     const { restaurantId } = auth.ctx;
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid combo", 400);
-    const outlet = await getOutlet(restaurantId);
+    const outlet = await getOutlet(restaurantId, auth.ctx.outletId);
     if (!outlet) return jsonError("Outlet not found", 404);
 
     const ids = parsed.data.parts.map((p) => p.menuItemId);

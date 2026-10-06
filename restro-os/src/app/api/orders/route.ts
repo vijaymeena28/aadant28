@@ -38,7 +38,8 @@ export async function GET(request: Request) {
     const status = searchParams.get("status");
     const today = searchParams.get("today");
 
-    const where: Prisma.OrderWhereInput = { restaurantId: ctx.restaurantId };
+    // Sirf chuni hui branch ke orders
+    const where: Prisma.OrderWhereInput = { restaurantId: ctx.restaurantId, outletId: ctx.outletId };
 
     if (status && ORDER_STATUSES.includes(status as OrderStatus)) {
       where.status = status as OrderStatus;
@@ -253,7 +254,7 @@ export async function POST(request: Request) {
 
     // Table isi restaurant ka hona chahiye
     const table = await db.table.findFirst({
-      where: { id: tableId, isActive: true, outlet: { restaurantId: ctx.restaurantId, isActive: true } },
+      where: { id: tableId, isActive: true, outletId: ctx.outletId, outlet: { restaurantId: ctx.restaurantId, isActive: true } },
       include: { outlet: { include: { restaurant: { select: { id: true, taxPercent: true } } } } },
     });
     if (!table) return jsonError("Table not found", 404);

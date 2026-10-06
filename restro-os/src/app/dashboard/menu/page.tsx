@@ -8,6 +8,7 @@ import { MAX_SOURCE_BYTES, isAllowedImage, resizeToBlob } from "@/lib/image-resi
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
 import { Camera, ClipboardList, Pencil, Star, Trash2, X } from "lucide-react";
+import { PriceChangeDialog, UndoPriceChange } from "./price-change";
 import { FoodMark } from "@/components/food-mark";
 
 interface Variant {
@@ -50,6 +51,9 @@ interface Category {
 export default function MenuPage() {
   // Pichhli baar ka menu turant dikhao — naya peeche se aata hai
   const [categories, setCategories] = useState<Category[]>(() => peekCache<Category[]>("menu") ?? []);
+  // Sab daam ek saath badlo
+  const [showPrices, setShowPrices] = useState(false);
+  const [priceKey, setPriceKey] = useState(0);
   const [loading, setLoading] = useState(() => !peekCache("menu"));
   const [newCatName, setNewCatName] = useState("");
   const [showAddItem, setShowAddItem] = useState<string | null>(null);
@@ -573,8 +577,25 @@ export default function MenuPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-1">Menu Management</h1>
-      <p className="text-gray-500 mb-8">Create categories and add food items</p>
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-1">Menu Management</h1>
+          <p className="text-gray-500">Create categories and add food items</p>
+        </div>
+        {categories.length > 0 && (
+          <button onClick={() => setShowPrices(true)} className="h-10 px-4 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-gray-800 hover:bg-gray-50">
+            ₹ Change prices
+          </button>
+        )}
+      </div>
+      <UndoPriceChange refreshKey={priceKey} onDone={fetchMenu} />
+      {showPrices && (
+        <PriceChangeDialog
+          categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+          onClose={() => setShowPrices(false)}
+          onDone={() => { setShowPrices(false); setPriceKey((k) => k + 1); fetchMenu(); }}
+        />
+      )}
 
       {/* Add Category */}
       <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">

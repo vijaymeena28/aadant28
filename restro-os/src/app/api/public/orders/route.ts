@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
-import { restaurantHasAccess } from "@/lib/subscription";
+import { outletHasAccess } from "@/lib/subscription";
+import { outletRef } from "@/lib/outlets";
 import { OrderError, insertOrder, orderItemsSchema, priceItems } from "@/lib/create-order";
 import {
   availableModes,
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
     const outletId = table.outletId;
     const restaurantId = restaurant.id;
 
-    if (!(await restaurantHasAccess(restaurantId))) {
+    if (!(await outletHasAccess(restaurantId, await outletRef(restaurantId, outletId)))) {
       return NextResponse.json(
         { success: false, error: "Online ordering is not available right now. Please order with the staff." },
         { status: 403 }

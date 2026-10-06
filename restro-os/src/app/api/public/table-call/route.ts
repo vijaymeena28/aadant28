@@ -12,7 +12,7 @@ const RECENT_MS = 15 * 60_000;
 async function findTable(tableQrId: string) {
   return db.table.findFirst({
     where: { qrCodeId: tableQrId, isActive: true, qrActive: true },
-    select: { id: true, label: true, outlet: { select: { restaurantId: true } } },
+    select: { id: true, label: true, outletId: true, outlet: { select: { restaurantId: true } } },
   });
 }
 
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     if (existing) return NextResponse.json({ success: true, data: { id: existing.id, repeated: true } });
 
     const call = await db.tableCall.create({
-      data: { restaurantId: table.outlet.restaurantId, tableId: table.id, type: parsed.data.type },
+      data: { restaurantId: table.outlet.restaurantId, outletId: table.outletId, tableId: table.id, type: parsed.data.type },
     });
 
     afterResponse(() =>
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
         body: "Tap to open AADANT28",
         url: "/dashboard/orders",
         tag: `call-${call.id}`,
-      }).catch((err) => console.error("Table call push error:", err))
+      }, "orders", table.outletId).catch((err) => console.error("Table call push error:", err))
     );
 
     return NextResponse.json({ success: true, data: { id: call.id } });

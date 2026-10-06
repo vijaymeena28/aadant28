@@ -18,7 +18,7 @@ export async function GET() {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const outlet = await getOutlet(ctx.restaurantId);
+    const outlet = await getOutlet(ctx.restaurantId, ctx.outletId);
     const [products, tables, orders, restaurant] = await Promise.all([
       db.qrProduct.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
       outlet
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     if (!product) return jsonError("This item is not available", 400);
 
     const restaurant = await db.restaurant.findUnique({ where: { id: ctx.restaurantId } });
-    const outlet = await getOutlet(ctx.restaurantId);
+    const outlet = await getOutlet(ctx.restaurantId, ctx.outletId);
     if (!restaurant || !outlet) return jsonError("Restaurant not found", 404);
 
     const tables = await db.table.findMany({

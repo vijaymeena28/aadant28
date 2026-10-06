@@ -9,8 +9,9 @@ export async function GET() {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
+    // Chuni hui branch
     const outlet = await db.outlet.findFirst({
-      where: { restaurantId: ctx.restaurantId, isActive: true },
+      where: { id: ctx.outletId, restaurantId: ctx.restaurantId, isActive: true },
     });
 
     if (!outlet) {
@@ -49,8 +50,9 @@ export async function POST(request: Request) {
       );
     }
 
+    // Chuni hui branch
     const outlet = await db.outlet.findFirst({
-      where: { restaurantId: ctx.restaurantId, isActive: true },
+      where: { id: ctx.outletId, restaurantId: ctx.restaurantId, isActive: true },
     });
 
     if (!outlet) {

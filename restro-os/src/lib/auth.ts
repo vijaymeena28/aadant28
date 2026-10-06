@@ -10,6 +10,8 @@ export interface SessionData {
   restaurantId?: string;
   restaurantName?: string;
   role?: string;
+  // Owner/manager ne kaunsi branch chuni hai (multi-branch)
+  outletId?: string;
   sessionVersion?: number;
 }
 

@@ -26,7 +26,8 @@ export interface PushPayload {
 
 // Restaurant ke un sab staff ko bhejo jinko orders dekhne ki permission hai
 // (section diya ho toh sirf us section wale — jaise sales report sirf owner/manager ko)
-export async function notifyRestaurant(restaurantId: string, payload: PushPayload, section: Section = "orders") {
+// outletId diya ho toh sirf us branch ka staff + sab-branch wale (owner/manager)
+export async function notifyRestaurant(restaurantId: string, payload: PushPayload, section: Section = "orders", outletId?: string) {
   if (!setup()) return;
 
   const members = await db.restaurantUser.findMany({
@@ -35,6 +36,7 @@ export async function notifyRestaurant(restaurantId: string, payload: PushPayloa
       isActive: true,
       role: { in: rolesFor(section) },
       user: { isActive: true },
+      ...(outletId ? { OR: [{ outletId: null }, { outletId }] } : {}),
     },
     select: { userId: true },
   });

@@ -64,7 +64,7 @@ export async function GET() {
     const auth = await requireAuth("offers");
     if (auth.error) return auth.error;
     const { restaurantId } = auth.ctx;
-    const outlet = await getOutlet(restaurantId);
+    const outlet = await getOutlet(restaurantId, auth.ctx.outletId);
     if (!outlet) return jsonError("Outlet not found", 404);
 
     const [offers, categories, usage] = await Promise.all([
@@ -106,7 +106,7 @@ export async function POST(request: Request) {
     const { restaurantId } = auth.ctx;
     const parsed = offerSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid offer", 400);
-    const outlet = await getOutlet(restaurantId);
+    const outlet = await getOutlet(restaurantId, auth.ctx.outletId);
     if (!outlet) return jsonError("Outlet not found", 404);
     if ((await db.offer.count({ where: { restaurantId } })) >= 30) return jsonError("You can have up to 30 offers. Delete old ones first.", 400);
 
@@ -135,7 +135,7 @@ export async function PATCH(request: Request) {
     } else {
       const parsed = offerSchema.safeParse(body);
       if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid offer", 400);
-      const outlet = await getOutlet(restaurantId);
+      const outlet = await getOutlet(restaurantId, auth.ctx.outletId);
       if (!outlet) return jsonError("Outlet not found", 404);
       await db.offer.update({ where: { id }, data: await cleanTargets(parsed.data, outlet.id) });
     }

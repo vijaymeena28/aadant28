@@ -6,8 +6,10 @@ import { db } from "@/lib/db";
 import { DashboardSidebar } from "./sidebar";
 import { LogoutButton } from "./logout-button";
 import { OrderAlerts } from "./order-alerts";
+import { DashTranslator } from "./dash-language";
 import { userHasAccess } from "@/lib/subscription";
 import { getMembership } from "@/lib/api";
+import { resolveOutlet, type OutletInfo } from "@/lib/outlets";
 import { Hourglass, Lock } from "lucide-react";
 
 // AADANT28 app (PWA) — sirf owner/staff wale pages pe install ho sake
@@ -32,6 +34,10 @@ export default async function DashboardLayout({
   // Owner ne role badla / access band kiya / password badla toh max 30 sec mein lagu.
   let role = session.role || "OWNER";
   let accessUser: { email: string; isSaasAdmin: boolean } | undefined;
+  // Multi-branch — abhi chal rahi branch aur (owner/manager ke liye) badalne ki list
+  let outlet: OutletInfo | null = null;
+  let outlets: OutletInfo[] = [];
+  let outletLocked = false;
   if (session.restaurantId) {
     const membership = await getMembership(session.userId, session.restaurantId);
 
@@ -56,6 +62,10 @@ export default async function DashboardLayout({
     }
     role = membership.role;
     accessUser = membership.user;
+    const r = await resolveOutlet(session.restaurantId, { assigned: membership.outletId, chosen: session.outletId });
+    outlet = r.outlet;
+    outlets = r.all;
+    outletLocked = !!membership.outletId;
   } else {
     // Abhi restaurant nahi bana (setup) — sirf password version check
     const me = await db.user.findUnique({ where: { id: session.userId }, select: { sessionVersion: true } });
@@ -65,7 +75,8 @@ export default async function DashboardLayout({
   }
 
   // Subscription — bina active plan ke sirf Subscription page khulta hai
-  const hasAccess = await userHasAccess(session.userId, session.restaurantId, accessUser);
+  // Har branch ka plan alag — chuni hui branch ka dekho
+  const hasAccess = await userHasAccess(session.userId, session.restaurantId, accessUser, outlet);
   if (!hasAccess) {
     if (role !== "OWNER") {
       return (
@@ -94,11 +105,14 @@ export default async function DashboardLayout({
         restaurantName={session.restaurantName || null}
         role={role}
         locked={!hasAccess}
+        outlets={outletLocked ? [] : outlets.map((o) => ({ id: o.id, name: o.name }))}
+        currentOutlet={outlet ? { id: outlet.id, name: outlet.name } : null}
       />
       <main className="md:ml-[var(--sidebar-w,17rem)] md:transition-[margin] md:duration-200 p-4 pt-20 md:p-6 pb-24 min-w-0">
         {children}
       </main>
       {session.restaurantId && hasAccess && <OrderAlerts />}
+      <DashTranslator />
     </div>
   );
 }

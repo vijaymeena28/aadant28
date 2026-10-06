@@ -489,7 +489,14 @@ export default function CustomerMenuPage() {
     setLang(l);
     try { localStorage.setItem("restroos-lang", l); } catch {}
   };
+  const findItemById = (id: string) => (data?.categories as Category[] | undefined)?.flatMap((c) => c.items).find((i) => i.id === id);
   const hasHindi = !!(data?.categories as Category[] | undefined)?.some((c) => c.nameHi || c.items.some((i) => i.nameHi));
+  // "Popular" — sabse zyada bikne wali dishes (server data se)
+  const popularIds: string[] = data?.popular ?? [];
+  const popularItems = popularIds.map((id) => findItemById(id)).filter((x): x is MenuItem => !!x);
+  const openItem = (item: MenuItem) => {
+    setSelectedItem(item); setSelectedVariant(item.variants[0]?.id ?? null); setSelectedAddons([]); setItemQty(1); setItemInstruction("");
+  };
   const tName = (x: { name: string; nameHi?: string | null }) => (lang === "hi" && x.nameHi ? x.nameHi : x.name);
   const tDesc = (x: { description: string | null; descriptionHi?: string | null }) => (lang === "hi" && x.descriptionHi ? x.descriptionHi : x.description);
 
@@ -874,6 +881,27 @@ export default function CustomerMenuPage() {
 
       <div className="max-w-lg mx-auto px-4 py-4 pb-28">
         <OfferBanner offers={liveOffers} />
+        {!search && popularItems.length > 0 && (
+          <div className="mb-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-3">🔥 {lang === "hi" ? "सबसे ज़्यादा पसंद" : "Popular"}</h2>
+            <div className="flex gap-3 overflow-x-auto pb-1 -mx-4 px-4" style={{ scrollbarWidth: "none" }}>
+              {popularItems.map((item) => (
+                <button key={item.id} type="button" onClick={() => openItem(item)} className="w-36 shrink-0 text-left bg-white rounded-xl border border-gray-200 overflow-hidden active:scale-[0.98] transition">
+                  {item.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.image} alt="" loading="lazy" className="w-full h-24 object-cover bg-gray-100" />
+                  ) : (
+                    <div className="w-full h-24 bg-gradient-to-br from-orange-100 to-amber-50 flex items-center justify-center text-3xl">🍽️</div>
+                  )}
+                  <div className="p-2.5">
+                    <p className="text-sm font-semibold text-gray-900 line-clamp-2 leading-tight">{tName(item)}</p>
+                    <p className="text-sm font-bold text-gray-900 mt-1">₹{Number(item.basePrice)}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {data.categories.map((cat: Category) => {
           const q = search.toLowerCase();
           const items = search ? cat.items.filter(i => i.name.toLowerCase().includes(q) || (i.nameHi ?? "").includes(search)) : cat.items;
@@ -890,6 +918,7 @@ export default function CustomerMenuPage() {
                         <FoodMark type={item.foodType} />
                         {item.isBestseller && <span className="text-[10px] bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded font-medium"><Star className="w-4 h-4" aria-hidden="true" /> Bestseller</span>}
                         {(item.spiceLevel ?? 0) > 0 && <span className="text-xs leading-none" title={["", "Mild", "Medium", "Hot"][item.spiceLevel ?? 0] + " spicy"} aria-label={`${["", "Mild", "Medium", "Hot"][item.spiceLevel ?? 0]} spicy`}>{"🌶️".repeat(item.spiceLevel ?? 0)}</span>}
+                        {popularIds.includes(item.id) && <span className="text-[10px] bg-red-50 text-red-700 px-1.5 py-0.5 rounded font-bold uppercase">🔥 Popular</span>}
                         {item.isChefSpecial && <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-bold uppercase">Chef&apos;s special</span>}
                         {item.comboOf && <span className="text-[10px] bg-[#E8F3FE] text-[#1558B0] px-1.5 py-0.5 rounded font-bold uppercase">Combo</span>}
                         {(() => { const o = itemOffer(item, cat.id); return o ? <span className="text-[10px] bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded font-bold uppercase">{offerValueLabel(o)}</span> : null; })()}

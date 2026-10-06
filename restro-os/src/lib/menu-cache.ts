@@ -92,3 +92,29 @@ export function getActiveOffers(restaurantId: string): Promise<OfferRule[]> {
     { tags: [menuTag(restaurantId)], revalidate: 300 }
   )();
 }
+
+// "Popular" — pichhle 30 din mein sabse zyada biki 6 dishes (abhi available wali). Data kam ho toh khaali.
+export function getPopularItemIds(restaurantId: string, outletId: string): Promise<string[]> {
+  return unstable_cache(
+    async () => {
+      const since = new Date(Date.now() - 30 * 86_400_000);
+      const rows = await db.$queryRaw<{ id: string; qty: number }[]>`
+        SELECT i."menuItemId" AS id, SUM(i.quantity)::int AS qty
+        FROM order_items i
+        JOIN orders o ON o.id = i."orderId"
+        JOIN menu_items m ON m.id = i."menuItemId"
+        JOIN menu_categories c ON c.id = m."categoryId"
+        WHERE o."restaurantId" = ${restaurantId} AND o."createdAt" >= ${since}
+          AND o.status NOT IN ('CANCELLED', 'AWAITING_PAYMENT')
+          AND m."outletId" = ${outletId} AND m."isAvailable" = true AND c."isActive" = true
+        GROUP BY 1
+        HAVING SUM(i.quantity) >= 3
+        ORDER BY qty DESC
+        LIMIT 6`;
+      // 3 se kam dishes mein dum nahi — section mat dikhao
+      return rows.length >= 3 ? rows.map((r) => r.id) : [];
+    },
+    ["popular", outletId],
+    { tags: [menuTag(restaurantId)], revalidate: 3600 }
+  )();
+}

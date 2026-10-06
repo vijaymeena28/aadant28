@@ -10,11 +10,13 @@ export async function activateSubscription(subscriptionId: string, razorpayPayme
 
     const now = new Date();
     const current = await tx.subscription.findFirst({
+      // Usi branch ke chalte plan ke baad se shuru (doosri branch ka plan isme nahi judta)
       where: {
         userId: sub.userId,
         status: "ACTIVE",
         endDate: { gt: now },
         id: { not: sub.id },
+        outletId: sub.outletId,
       },
       orderBy: { endDate: "desc" },
     });

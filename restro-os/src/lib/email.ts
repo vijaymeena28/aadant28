@@ -4,25 +4,41 @@ import { BUSINESS } from "@/lib/business";
 // .env: RESEND_API_KEY, EMAIL_FROM (jaise "AADANT28 <no-reply@aapka-domain.com>")
 // Key set nahi hai (local dev) toh email console mein print hota hai
 
+// Vercel mein galti se space ya "quotes" chale jaayein toh bhi chale
+const clean = (v: string | undefined) => (v ?? "").trim().replace(/^["']+|["']+$/g, "").trim();
+const apiKey = () => clean(process.env.RESEND_API_KEY);
+export const emailFrom = () => clean(process.env.EMAIL_FROM);
+
 export function emailConfigured() {
-  return !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+  return !!(apiKey() && emailFrom());
 }
 
-export async function sendEmail(to: string, subject: string, html: string, text: string) {
+// Jawab (Reply) seedha business Gmail pe aaye — no-reply pe nahi
+export async function sendEmail(to: string, subject: string, html: string, text: string): Promise<{ sent: boolean; error?: string }> {
   if (!emailConfigured()) {
     console.log(`\n[EMAIL NOT CONFIGURED] To: ${to}\nSubject: ${subject}\n${text}\n`);
-    return { sent: false };
+    return { sent: false, error: "Email is not set up: RESEND_API_KEY or EMAIL_FROM is missing on the server." };
   }
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, html, text }),
-  });
-  if (!res.ok) {
-    console.error("Email send failed:", res.status, await res.text().catch(() => ""));
-    return { sent: false };
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: emailFrom(), to: [to], reply_to: BUSINESS.email, subject, html, text }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error("Email send failed:", res.status, body);
+      let msg = body;
+      try {
+        msg = JSON.parse(body).message || body;
+      } catch {}
+      return { sent: false, error: `Resend error ${res.status}: ${msg || "unknown"}` };
+    }
+    return { sent: true };
+  } catch (err) {
+    console.error("Email send error:", err);
+    return { sent: false, error: "Could not reach Resend (network error)." };
   }
-  return { sent: true };
 }
 
 // Saare emails ka ek jaisa saada layout

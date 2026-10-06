@@ -282,6 +282,7 @@ export async function PATCH(request: Request) {
         prepNotifyHour,
         reportHour,
         quickNotes,
+        showPopular: typeof body.showPopular === "boolean" ? body.showPopular : undefined,
         collectCustomerName: body.collectCustomerName,
         collectCustomerPhone: body.collectCustomerPhone,
       },

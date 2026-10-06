@@ -18,6 +18,7 @@ export async function GET() {
     const orders = await db.order.findMany({
       where: {
         restaurantId: ctx.restaurantId,
+        outletId: ctx.outletId,
         createdAt: { gte: since },
         OR: [
           { status: "NEW" },
@@ -47,7 +48,7 @@ export async function GET() {
       getRoundInfo(orders),
       // Customer ne QR se Waiter / Paani / Bill maanga — staff ke "Done" tak
       db.tableCall.findMany({
-        where: { restaurantId: ctx.restaurantId, status: "OPEN", createdAt: { gte: new Date(Date.now() - 2 * 3600_000) } },
+        where: { restaurantId: ctx.restaurantId, outletId: ctx.outletId, status: "OPEN", createdAt: { gte: new Date(Date.now() - 2 * 3600_000) } },
         orderBy: { createdAt: "asc" },
         take: 30,
       }),

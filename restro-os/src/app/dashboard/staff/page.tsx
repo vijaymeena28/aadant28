@@ -14,6 +14,7 @@ interface StaffMember {
   role: string;
   isActive: boolean;
   isMe: boolean;
+  outletId?: string | null;
 }
 
 const ROLE_INFO: Record<string, { label: string; desc: string; color: string }> = {
@@ -34,6 +35,16 @@ export default function StaffPage() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
 
+  // Branches — 2+ hon tabhi staff ko branch dene ka option
+  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
+  const branchSelect = (m: StaffMember) =>
+    outlets.length > 1 && canManage(m) && m.role !== "OWNER" ? (
+      <select value={m.outletId ?? ""} onChange={(e) => update(m.id, { outletId: e.target.value || null })} aria-label={`Branch for ${m.name}`} className="text-sm border rounded-lg px-2 h-10">
+        <option value="">All branches</option>
+        {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </select>
+    ) : null;
+
   const fetchStaff = useCallback(async () => {
     try {
       const res = await fetch("/api/staff");
@@ -41,6 +52,7 @@ export default function StaffPage() {
       if (data.success) {
         setStaff(data.data.staff);
         setAssignable(data.data.assignableRoles);
+        setOutlets(data.data.outlets ?? []);
       }
     } finally {
       setLoading(false);
@@ -164,11 +176,14 @@ export default function StaffPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {canManage(m) ? (
+                <>
                 <select value={m.role} onChange={(e) => update(m.id, { role: e.target.value })}
                   aria-label={`Role for ${m.name}`}
                   className="text-sm border rounded-lg px-2 h-10">
                   {assignable.map((r) => <option key={r} value={r}>{ROLE_INFO[r].label}</option>)}
                 </select>
+                {branchSelect(m)}
+                </>
               ) : (
                 <span className={`text-xs px-2 py-1 rounded-full font-medium ${ROLE_INFO[m.role]?.color}`}>{ROLE_INFO[m.role]?.label || m.role}</span>
               )}
@@ -199,10 +214,13 @@ export default function StaffPage() {
                 <td className="px-5 py-3 text-sm text-gray-600">{m.email}</td>
                 <td className="px-5 py-3">
                   {canManage(m) ? (
+                    <div className="flex flex-wrap gap-2">
                     <select value={m.role} onChange={(e) => update(m.id, { role: e.target.value })}
                       className="text-sm border rounded-lg px-2 py-1">
                       {assignable.map((r) => <option key={r} value={r}>{ROLE_INFO[r].label}</option>)}
                     </select>
+                    {branchSelect(m)}
+                    </div>
                   ) : (
                     <span className={`text-xs px-2 py-1 rounded-full font-medium ${ROLE_INFO[m.role]?.color}`}>{ROLE_INFO[m.role]?.label || m.role}</span>
                   )}

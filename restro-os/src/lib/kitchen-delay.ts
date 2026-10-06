@@ -22,7 +22,7 @@ export async function checkKitchenDelays(restaurantId: string) {
       delayAlertedAt: null,
       createdAt: { lt: new Date(Date.now() - minutes * 60_000), gte: new Date(Date.now() - 12 * 3600_000) },
     },
-    select: { id: true, orderNumber: true, session: { select: { table: { select: { label: true } } } } },
+    select: { id: true, orderNumber: true, outletId: true, session: { select: { table: { select: { label: true } } } } },
     take: 10,
   });
 
@@ -35,6 +35,6 @@ export async function checkKitchenDelays(restaurantId: string) {
       body: "This order is still not ready. Please check the kitchen.",
       url: "/dashboard/kot",
       tag: `late-${o.id}`,
-    }).catch((err) => console.error("Delay push error:", err));
+    }, "orders", o.outletId).catch((err) => console.error("Delay push error:", err));
   }
 }

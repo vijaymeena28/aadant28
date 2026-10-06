@@ -10,6 +10,7 @@ import { RoiCard } from "@/components/roi-card";
 import { PrepCard } from "@/components/prep-card";
 import { getPrepForecast } from "@/lib/forecast";
 import { getRoiStats } from "@/lib/insights";
+import { resolveOutlet } from "@/lib/outlets";
 import { ArrowRight, BellRing, BookOpen, QrCode, ReceiptText, Settings, TriangleAlert } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +46,9 @@ export default async function DashboardPage() {
     redirect(homeFor(restaurantUser.role));
   }
 
+  // Chuni hui branch — dashboard ke numbers isi ke
+  const branch = await resolveOutlet(restaurant.id, { assigned: restaurantUser.outletId, chosen: session.outletId });
+  const outletId = branch.outlet?.id ?? "";
   const since = startOfToday();
   // Sab ek saath — kam stock wali query bhi isi batch mein (pehle alag se baad mein chalti thi)
   const showStock = canAccess(restaurantUser.role, "inventory");
@@ -55,19 +59,19 @@ export default async function DashboardPage() {
   const [statusCounts, orderTotals, invoiceTotals, openTables, stockItems] = await Promise.all([
     db.order.groupBy({
       by: ["status"],
-      where: { restaurantId: restaurant.id, createdAt: { gte: since } },
+      where: { restaurantId: restaurant.id, outletId, createdAt: { gte: since } },
       _count: true,
     }),
     db.order.aggregate({
-      where: { restaurantId: restaurant.id, createdAt: { gte: since }, status: { notIn: ["CANCELLED", "AWAITING_PAYMENT"] } },
+      where: { restaurantId: restaurant.id, outletId, createdAt: { gte: since }, status: { notIn: ["CANCELLED", "AWAITING_PAYMENT"] } },
       _sum: { total: true },
     }),
     db.invoice.aggregate({
-      where: { restaurantId: restaurant.id, createdAt: { gte: since } },
+      where: { restaurantId: restaurant.id, outletId, createdAt: { gte: since } },
       _sum: { total: true },
       _count: true,
     }),
-    db.diningSession.count({ where: { restaurantId: restaurant.id, status: "ACTIVE" } }),
+    db.diningSession.count({ where: { restaurantId: restaurant.id, outletId, status: "ACTIVE" } }),
     showStock
       ? db.stockItem.findMany({
           where: { restaurantId: restaurant.id, isActive: true, lowStockLevel: { gt: 0 } },
@@ -99,7 +103,10 @@ export default async function DashboardPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Dashboard</h1>
-      <p className="text-gray-500 mb-8">Welcome back to {restaurant.name}</p>
+      <p className="text-gray-500 mb-8">
+        Welcome back to {restaurant.name}
+        {branch.all.length > 1 && branch.outlet && <span className="font-semibold text-amber-700"> · {branch.outlet.name}</span>}
+      </p>
 
       {/* Card dabao toh side panel mein poori list */}
       <StatCards stats={stats} />
