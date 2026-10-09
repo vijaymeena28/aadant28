@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PRODUCT } from "@/lib/product";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   if (!session.userId) return NextResponse.redirect(new URL("/login", url));
 
   const membership = await db.restaurantUser.findFirst({
-    where: { userId: session.userId, isActive: true },
+    where: { userId: session.userId, isActive: true, restaurant: { businessType: PRODUCT } },
     include: { restaurant: { select: { id: true, name: true } } },
   });
 

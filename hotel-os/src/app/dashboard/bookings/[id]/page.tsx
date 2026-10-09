@@ -1,0 +1,733 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { toast } from "sonner";
+import { MessageCircle, ArrowLeft, BedDouble, CalendarDays, Contact, Phone, Printer, Trash2, Users, X } from "lucide-react";
+import { confirmDialog, promptDialog } from "@/components/dialogs";
+import { PageSkeleton } from "@/app/dashboard/page-skeleton";
+import { ForeignFields, type ForeignInfo } from "../foreign-fields";
+import { sendWhatsApp, type ShareKind } from "@/lib/hotel/wa-share";
+import {
+  BOOKING_STATUS, ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, btnPrimary, btnSoft, inr, input, nightsKey, shortDate,
+  type BookingStatus,
+} from "@/lib/hotel/ui";
+
+interface Bill {
+  nights: number;
+  perNight: number;
+  roomCharges: number;
+  discount: number;
+  taxable: number;
+  taxPercent: number;
+  taxAmount: number;
+  extraCharges: number;
+  total: number;
+  paid: number;
+  due: number;
+}
+
+interface Booking {
+  id: string;
+  bookingNumber: string;
+  billNumber: string | null;
+  status: BookingStatus;
+  source: string;
+  checkIn: string;
+  checkOut: string;
+  checkedInAt: string | null;
+  checkedOutAt: string | null;
+  adults: number;
+  children: number;
+  extraBeds: number;
+  ratePerNight: number;
+  extraBedRate: number;
+  discount: number;
+  notes: string | null;
+  cancelReason: string | null;
+  guest: { id: string; name: string; phone: string; email: string | null; address: string | null; idType: string | null; idNumber: string | null; foreignInfo: ForeignInfo | null };
+  room: { id: string; number: string; floor: string | null; status: string };
+  roomType: { id: string; name: string; maxAdults: number; maxChildren: number };
+  charges: { id: string; description: string; amount: number; createdAt: string }[];
+  payments: { id: string; amount: number; method: string; note: string | null; createdAt: string }[];
+  bill: Bill;
+  gstEnabled: boolean;
+  today: string;
+  canDeletePayments: boolean;
+  qrRequest: { id: string; hasIdPhoto: boolean } | null;
+  upi: { upiId: string; payeeName: string } | null;
+}
+
+const QUICK_CHARGES = ["Food / room service", "Laundry", "Minibar", "Extra bed", "Late check-out", "Pickup / drop"];
+
+// Server ke computeBill jaisa — check-out popup mein turant hisaab dikhane ke liye
+function estimate(b: Booking, checkOut: string, discount: number, payNow: number) {
+  const nights = nightsKey(b.checkIn, checkOut);
+  const perNight = b.ratePerNight + b.extraBeds * b.extraBedRate;
+  const roomCharges = perNight * nights;
+  const disc = Math.min(discount, roomCharges);
+  const taxable = roomCharges - disc;
+  const taxPercent = b.gstEnabled ? (taxable / nights > 7500 ? 18 : 5) : 0;
+  const taxAmount = Math.round(taxable * taxPercent) / 100;
+  const total = Math.round((taxable + taxAmount + b.bill.extraCharges) * 100) / 100;
+  const due = Math.round((total - b.bill.paid - payNow) * 100) / 100;
+  return { nights, roomCharges, disc, taxPercent, taxAmount, total, due };
+}
+
+// Is booking ke discount jo manzoori ka intezaar kar rahe hain
+interface PendingDiscount {
+  id: string;
+  kind: "DISCOUNT" | "RATE";
+  amount: number;
+  oldRate: number | null;
+  mine: boolean;
+}
+
+export default function BookingDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const [b, setB] = useState<Booking | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [modal, setModal] = useState<null | "checkin" | "checkout" | "charge" | "payment" | "edit">(null);
+  const [discounts, setDiscounts] = useState<{ canApprove: boolean; pending: PendingDiscount[] }>({ canApprove: false, pending: [] });
+
+  const load = async () => {
+    const [r, d] = await Promise.all([
+      api<Booking>(`/hotel/api/bookings/${id}`),
+      api<{ canApprove: boolean; pending: PendingDiscount[] }>(`/hotel/api/discount-requests?bookingId=${id}`),
+    ]);
+    if (r.ok) setB(r.data);
+    else setNotFound(true);
+    if (d.ok) setDiscounts(d.data);
+  };
+
+  const decideDiscount = async (requestId: string, action: "approve" | "reject" | "withdraw") => {
+    setBusy(true);
+    const r = await api<{ message: string }>(`/hotel/api/discount-requests/${requestId}`, "PATCH", { action });
+    setBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    toast.success(r.data.message);
+    load();
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const act = async (body: object, success?: string) => {
+    setBusy(true);
+    const r = await api<{ message: string; billNumber?: string }>(`/hotel/api/bookings/${id}`, "PATCH", body);
+    setBusy(false);
+    if (!r.ok) {
+      toast.error(r.error);
+      return false;
+    }
+    toast.success(success ?? r.data.message);
+    setModal(null);
+    await load();
+    return r.data;
+  };
+
+  if (notFound) {
+    return (
+      <div className="bg-white rounded-xl border p-10 text-center">
+        <p className="text-gray-500 mb-4">Booking not found.</p>
+        <Link href="/dashboard/bookings" className={btnPrimary}>Back to bookings</Link>
+      </div>
+    );
+  }
+  if (!b) return <PageSkeleton />;
+
+  const cancel = async () => {
+    const reason = await promptDialog("Reason for cancelling (optional)", "", { confirmLabel: "Cancel booking" });
+    if (reason === null) return;
+    act({ action: "cancel", reason });
+  };
+  const noShow = async () => {
+    if (!(await confirmDialog(`Mark ${b.guest.name} as no-show? The room becomes free.`))) return;
+    act({ action: "noshow" });
+  };
+  const deleteCharge = async (chargeId: string) => {
+    if (!(await confirmDialog("Remove this charge?"))) return;
+    const r = await api(`/hotel/api/bookings/${id}/charges?chargeId=${chargeId}`, "DELETE");
+    if (!r.ok) return toast.error(r.error);
+    load();
+  };
+  const deletePayment = async (paymentId: string) => {
+    if (!(await confirmDialog("Remove this payment entry?"))) return;
+    const r = await api(`/hotel/api/bookings/${id}/payments?paymentId=${paymentId}`, "DELETE");
+    if (!r.ok) return toast.error(r.error);
+    load();
+  };
+
+  const st = BOOKING_STATUS[b.status];
+  const overdue = b.status === "RESERVED" && b.checkIn < b.today;
+  const { bill } = b;
+  const closed = b.status === "CANCELLED" || b.status === "NO_SHOW";
+
+  return (
+    <div className="max-w-4xl">
+      <Link href="/dashboard/bookings" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 mb-3">
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Bookings
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">{b.guest.name}</h1>
+          <p className="text-sm text-gray-500">
+            {b.bookingNumber} · Room {b.room.number} ({b.roomType.name}) · {SOURCES.find((s) => s.value === b.source)?.label ?? b.source}
+          </p>
+        </div>
+        <span className={`text-xs font-semibold rounded-full px-3 py-1 ${overdue ? "bg-red-100 text-red-700" : st.badge}`}>{overdue ? "Overdue arrival" : st.label}</span>
+      </div>
+
+      {/* Manzoori baaki discount */}
+      {discounts.pending.map((p) => (
+        <div key={p.id} className="mb-4 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p className="text-amber-900">
+            <b>{p.kind === "RATE" ? `Rate ${p.oldRate != null ? `${inr(p.oldRate)} → ` : ""}${inr(p.amount)} / night` : `Discount ${inr(p.amount)}`}</b> is waiting for the owner&apos;s approval. Not on the bill yet.
+          </p>
+          <div className="flex gap-2">
+            {discounts.canApprove && (
+              <>
+                <button disabled={busy} onClick={() => decideDiscount(p.id, "approve")} className={btnPrimary}>Approve</button>
+                <button disabled={busy} onClick={() => decideDiscount(p.id, "reject")} className="px-4 py-2.5 bg-white border text-red-600 font-medium rounded-lg text-sm">Reject</button>
+              </>
+            )}
+            {!discounts.canApprove && p.mine && (
+              <button disabled={busy} onClick={() => decideDiscount(p.id, "withdraw")} className={btnSoft}>Withdraw</button>
+            )}
+          </div>
+        </div>
+      ))}
+
+      {/* Actions */}
+      <div className="flex flex-wrap gap-2 mb-5">
+        {b.status === "RESERVED" && (
+          <>
+            <button disabled={busy} onClick={() => setModal("checkin")} className={btnPrimary}>Check in</button>
+            <button disabled={busy} onClick={() => setModal("edit")} className={btnSoft}>Change dates / room</button>
+            {b.checkIn <= b.today && <button disabled={busy} onClick={noShow} className={btnSoft}>No-show</button>}
+            <button disabled={busy} onClick={cancel} className="px-4 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 font-medium rounded-lg text-sm">Cancel booking</button>
+          </>
+        )}
+        {b.status === "CHECKED_IN" && (
+          <>
+            <button disabled={busy} onClick={() => setModal("checkout")} className={btnPrimary}>Check out</button>
+            <button disabled={busy} onClick={() => setModal("charge")} className={btnSoft}>+ Add charge</button>
+            <button disabled={busy} onClick={() => setModal("payment")} className={btnSoft}>+ Payment</button>
+            <button disabled={busy} onClick={() => setModal("edit")} className={btnSoft}>Extend / change room</button>
+          </>
+        )}
+        {b.status === "CHECKED_OUT" && (
+          <>
+            <a href={`/hotel/print/bill/${b.id}`} target="_blank" rel="noreferrer" className={`${btnPrimary} inline-flex items-center gap-2`}>
+              <Printer className="w-4 h-4" aria-hidden="true" /> Print bill
+            </a>
+            {bill.due > 0.5 && <button onClick={() => setModal("payment")} className={btnSoft}>Collect due {inr(bill.due)}</button>}
+          </>
+        )}
+        {closed && bill.paid > 0 && <button onClick={() => setModal("payment")} className={btnSoft}>Record refund</button>}
+      </div>
+
+      <WhatsAppBar b={b} />
+
+      <div className="grid md:grid-cols-2 gap-4 mb-4">
+        {/* Stay */}
+        <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2 text-sm">
+          <h2 className="font-semibold text-gray-900 mb-1">Stay</h2>
+          <p className="flex items-center gap-2"><CalendarDays className="w-4 h-4 text-gray-400" aria-hidden="true" /> {shortDate(b.checkIn)} → {shortDate(b.checkOut)} · {bill.nights} night{bill.nights === 1 ? "" : "s"}</p>
+          <p className="flex items-center gap-2"><BedDouble className="w-4 h-4 text-gray-400" aria-hidden="true" /> Room {b.room.number}{b.room.floor ? `, floor ${b.room.floor}` : ""} · {inr(b.ratePerNight)}/night{b.extraBeds > 0 ? ` + ${b.extraBeds} extra bed` : ""}</p>
+          <p className="flex items-center gap-2"><Users className="w-4 h-4 text-gray-400" aria-hidden="true" /> {b.adults} adult{b.adults === 1 ? "" : "s"}{b.children ? `, ${b.children} child${b.children === 1 ? "" : "ren"}` : ""}</p>
+          {b.checkedInAt && <p className="text-gray-500">Checked in {new Date(b.checkedInAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p>}
+          {b.checkedOutAt && <p className="text-gray-500">Checked out {new Date(b.checkedOutAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p>}
+          {b.notes && <p className="bg-amber-50 border border-amber-200 rounded-lg p-2">{b.notes}</p>}
+          {b.cancelReason && <p className="text-red-600">Reason: {b.cancelReason}</p>}
+        </div>
+
+        {/* Guest */}
+        <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2 text-sm">
+          <h2 className="font-semibold text-gray-900 mb-1">Guest</h2>
+          <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-gray-400" aria-hidden="true" /> <a href={`tel:${b.guest.phone}`} className="text-[#1558B0]">{b.guest.phone}</a></p>
+          <p className="flex items-center gap-2">
+            <Contact className="w-4 h-4 text-gray-400" aria-hidden="true" />
+            {b.guest.idNumber ? `${ID_TYPES.find((t) => t.value === b.guest.idType)?.label ?? b.guest.idType}: ${b.guest.idNumber}` : <span className="text-amber-700">ID proof not added</span>}
+          </p>
+          {b.qrRequest?.hasIdPhoto && (
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <a href={`/hotel/api/booking-requests/${b.qrRequest.id}/id-photo`} target="_blank" rel="noreferrer" className="text-[#1558B0] font-medium underline">
+                View ID photo (sent by guest)
+              </a>
+              <a href={`/hotel/api/booking-requests/${b.qrRequest.id}/id-photo?download=1`} className="text-[#1558B0] font-medium underline">
+                Download ID
+              </a>
+            </p>
+          )}
+          {b.guest.foreignInfo && (
+            <p className="text-gray-700">
+              {b.guest.foreignInfo.nationality} · Passport {b.guest.foreignInfo.passportNo} ·{" "}
+              <a href={`/hotel/print/form-c/${b.id}`} target="_blank" rel="noreferrer" className="text-[#1558B0] underline">Form C</a>
+            </p>
+          )}
+          {b.guest.email && <p className="text-gray-600">{b.guest.email}</p>}
+          {b.guest.address && <p className="text-gray-600">{b.guest.address}</p>}
+        </div>
+      </div>
+
+      {/* Bill */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5 text-sm">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-semibold text-gray-900">{b.billNumber ? `Bill ${b.billNumber}` : "Bill (so far)"}</h2>
+          {!b.billNumber && !closed && <span className="text-xs text-gray-500">Final at check-out</span>}
+        </div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Room</p>
+        <Line label={`Room: ${inr(bill.perNight)} × ${bill.nights} night${bill.nights === 1 ? "" : "s"}`} value={bill.roomCharges} />
+        {bill.discount > 0 && <Line label="Discount" value={-bill.discount} />}
+        {bill.taxPercent > 0 && (
+          <>
+            <Line label={`CGST ${bill.taxPercent / 2}%`} value={bill.taxAmount / 2} muted />
+            <Line label={`SGST ${bill.taxPercent / 2}%`} value={bill.taxAmount / 2} muted />
+          </>
+        )}
+        <div className="flex justify-between py-1 font-semibold border-t mt-1">
+          <span>Room total</span>
+          <span>{inr(bill.taxable + bill.taxAmount)}</span>
+        </div>
+
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mt-4">Room service &amp; extras</p>
+        {b.charges.length === 0 && <p className="text-gray-400 py-1">None</p>}
+        {b.charges.map((c) => (
+          <div key={c.id} className="flex items-center justify-between py-1">
+            <span className="text-gray-700">{c.description}</span>
+            <span className="flex items-center gap-1">
+              {inr(c.amount)}
+              {b.status === "CHECKED_IN" && (
+                <button onClick={() => deleteCharge(c.id)} className="w-8 h-8 rounded-lg hover:bg-red-50 text-red-500 flex items-center justify-center" aria-label={`Remove ${c.description}`}>
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </span>
+          </div>
+        ))}
+        {b.charges.length > 0 && (
+          <div className="flex justify-between py-1 font-semibold border-t mt-1">
+            <span>Services total</span>
+            <span>{inr(bill.extraCharges)}</span>
+          </div>
+        )}
+        <div className="border-t-2 mt-3 pt-2 flex justify-between font-bold text-base">
+          <span>Total</span>
+          <span>{inr(bill.total)}</span>
+        </div>
+
+        {b.payments.length > 0 && (
+          <div className="mt-3 border-t pt-2">
+            <p className="text-xs font-semibold text-gray-500 mb-1">Payments</p>
+            {b.payments.map((p) => (
+              <div key={p.id} className="flex items-center justify-between py-1">
+                <span className="text-gray-700">
+                  {p.note || (p.amount < 0 ? "Refund" : "Payment")} · {p.method}
+                  <span className="text-xs text-gray-400"> · {new Date(p.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className={p.amount < 0 ? "text-red-600" : "text-green-700"}>{inr(p.amount)}</span>
+                  {b.canDeletePayments && b.status !== "CHECKED_OUT" && (
+                    <button onClick={() => deletePayment(p.id)} className="w-8 h-8 rounded-lg hover:bg-red-50 text-red-500 flex items-center justify-center" aria-label="Remove payment">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        {!closed && (
+          <div className={`mt-2 flex justify-between font-semibold ${bill.due > 0.5 ? "text-red-600" : "text-green-700"}`}>
+            <span>{bill.due > 0.5 ? "Balance due" : bill.due < -0.5 ? "Extra paid (refund)" : "Fully paid"}</span>
+            <span>{inr(Math.abs(bill.due))}</span>
+          </div>
+        )}
+      </div>
+
+      {modal === "checkin" && <CheckInModal b={b} busy={busy} onClose={() => setModal(null)} onSubmit={(guest) => act({ action: "checkin", guest })} />}
+      {modal === "checkout" && (
+        <CheckOutModal
+          b={b}
+          busy={busy}
+          onClose={() => setModal(null)}
+          onSubmit={async (body) => {
+            const r = await act({ action: "checkout", ...body });
+            if (r) {
+              window.open(`/hotel/print/bill/${b.id}`, "_blank");
+              toast("Send the bill to the guest?", { action: { label: "WhatsApp", onClick: () => sendWhatsApp(b.id, "bill") }, duration: 15000 });
+            }
+          }}
+        />
+      )}
+      {modal === "charge" && <ChargeModal bookingId={b.id} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
+      {modal === "payment" && <PaymentModal b={b} refund={closed} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
+      {modal === "edit" && <EditModal b={b} busy={busy} onClose={() => setModal(null)} onSubmit={(body) => act({ action: "update", ...body })} />}
+    </div>
+  );
+}
+
+function WhatsAppBar({ b }: { b: Booking }) {
+  const items: { kind: ShareKind; label: string; show: boolean }[] = [
+    { kind: "confirm", label: "Booking confirmation", show: b.status === "RESERVED" || b.status === "CHECKED_IN" },
+    { kind: "reminder", label: "Arrival reminder", show: b.status === "RESERVED" },
+    { kind: "welcome", label: "Welcome + room link", show: b.status === "CHECKED_IN" },
+    { kind: "bill", label: "Bill link", show: b.status === "CHECKED_OUT" },
+    { kind: "review", label: "Ask for review", show: b.status === "CHECKED_OUT" || b.status === "CHECKED_IN" },
+  ];
+  const list = items.filter((i) => i.show);
+  if (!list.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 mb-5">
+      <span className="text-sm text-gray-500 inline-flex items-center gap-1"><MessageCircle className="w-4 h-4 text-green-600" aria-hidden="true" /> WhatsApp:</span>
+      {list.map((i) => (
+        <button key={i.kind} onClick={() => sendWhatsApp(b.id, i.kind)} className="px-3 py-1.5 rounded-full border border-green-200 bg-green-50 text-green-800 text-sm font-medium hover:bg-green-100">
+          {i.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Guest ko dikhao — wo scan karke UPI se pay kare
+function UpiQr({ upi, amount, note }: { upi: { upiId: string; payeeName: string }; amount: number; note: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    const link = `upi://pay?pa=${upi.upiId}&pn=${encodeURIComponent(upi.payeeName || "Hotel")}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+    import("qrcode").then((Q) => Q.toDataURL(link, { width: 280, margin: 1 })).then(setSrc).catch(() => setSrc(null));
+  }, [upi.upiId, upi.payeeName, amount, note]);
+  if (!src) return null;
+  return (
+    <div className="flex items-center gap-3 rounded-xl border p-2">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="UPI QR code" className="w-28 h-28" />
+      <p className="text-sm text-gray-700">Guest scans to pay <b>{inr(amount)}</b><br /><span className="text-xs text-gray-500">{upi.upiId}</span></p>
+    </div>
+  );
+}
+
+function Line({ label, value, muted }: { label: string; value: number; muted?: boolean }) {
+  return (
+    <div className={`flex justify-between py-1 ${muted ? "text-gray-500" : "text-gray-700"}`}>
+      <span>{label}</span>
+      <span>{inr(value)}</span>
+    </div>
+  );
+}
+
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl p-5 max-w-md w-full max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-bold text-gray-900">{title}</h3>
+          <button onClick={onClose} className="w-9 h-9 -mr-2 flex items-center justify-center text-gray-500" aria-label="Close">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// Check-in — ID proof pakka karo
+function CheckInModal({ b, busy, onClose, onSubmit }: { b: Booking; busy: boolean; onClose: () => void; onSubmit: (g: { idType: string; idNumber: string; address: string; foreignInfo: ForeignInfo | null }) => void }) {
+  const [g, setG] = useState({ idType: b.guest.idType || "AADHAAR", idNumber: b.guest.idNumber || "", address: b.guest.address || "" });
+  const [foreign, setForeign] = useState<ForeignInfo | null>(b.guest.foreignInfo ?? null);
+  return (
+    <Modal title={`Check in to room ${b.room.number}`} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); onSubmit({ ...g, foreignInfo: foreign }); }} className="space-y-3">
+        {b.checkIn < b.today && (
+          <p className="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-800">
+            Booking was for {shortDate(b.checkIn)}. Nights will be counted from today.
+          </p>
+        )}
+        <label className="block text-sm font-medium text-gray-700">
+          ID proof *
+          <select className={`${input} mt-1`} value={g.idType} onChange={(e) => setG({ ...g, idType: e.target.value })}>
+            {ID_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-medium text-gray-700">
+          ID number *
+          <input className={`${input} mt-1`} value={g.idNumber} onChange={(e) => setG({ ...g, idNumber: e.target.value })} required maxLength={40} />
+        </label>
+        <label className="block text-sm font-medium text-gray-700">
+          Address / city
+          <input className={`${input} mt-1`} value={g.address} onChange={(e) => setG({ ...g, address: e.target.value })} maxLength={300} />
+        </label>
+        <ForeignFields value={foreign} onChange={setForeign} />
+        <div className="flex gap-2 pt-1">
+          <button disabled={busy} className={`${btnPrimary} flex-1`}>{busy ? "Checking in..." : "Check in"}</button>
+          <button type="button" onClick={onClose} className={btnSoft}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// Check-out — final bill, baaki paisa, phir room safai ko
+function CheckOutModal({ b, busy, onClose, onSubmit }: {
+  b: Booking;
+  busy: boolean;
+  onClose: () => void;
+  onSubmit: (body: { checkOut: string; discount: number; payment?: { amount: number; method: string }; allowDue: boolean }) => void;
+}) {
+  // Aaj se pehle ka planned check-out ho toh bhi aaj tak ka (guest ruka raha)
+  const [checkOut, setCheckOut] = useState(b.today);
+  const [discount, setDiscount] = useState(String(b.discount || ""));
+  const first = estimate(b, b.today, b.discount, 0);
+  const [amount, setAmount] = useState(String(Math.max(0, first.due)));
+  const [method, setMethod] = useState("CASH");
+  const [allowDue, setAllowDue] = useState(false);
+  const e = estimate(b, checkOut, Number(discount) || 0, Number(amount) || 0);
+  const early = checkOut < b.checkOut;
+
+  return (
+    <Modal title={`Check out · Room ${b.room.number}`} onClose={onClose}>
+      <form
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          onSubmit({ checkOut, discount: Number(discount) || 0, payment: Number(amount) > 0 ? { amount: Number(amount), method } : undefined, allowDue });
+        }}
+        className="space-y-3 text-sm"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <label className="font-medium text-gray-700">
+            Check-out date
+            <input type="date" className={`${input} mt-1`} value={checkOut} min={b.checkIn} max={b.today} onChange={(ev) => setCheckOut(ev.target.value)} required />
+          </label>
+          <label className="font-medium text-gray-700">
+            Discount (₹)
+            <input type="number" min={0} className={`${input} mt-1`} value={discount} onChange={(ev) => setDiscount(ev.target.value)} placeholder="0" />
+          </label>
+        </div>
+        {early && <p className="text-xs text-gray-500">Leaving early: billed for {e.nights} night{e.nights === 1 ? "" : "s"} instead of {nightsKey(b.checkIn, b.checkOut)}.</p>}
+
+        <div className="rounded-xl bg-gray-50 border p-3 space-y-1">
+          <div className="flex justify-between"><span>Room × {e.nights} night{e.nights === 1 ? "" : "s"}</span><span>{inr(e.roomCharges)}</span></div>
+          {e.disc > 0 && <div className="flex justify-between"><span>Discount</span><span>{inr(-e.disc)}</span></div>}
+          {e.taxPercent > 0 && <div className="flex justify-between text-gray-500"><span>GST {e.taxPercent}%</span><span>{inr(e.taxAmount)}</span></div>}
+          {b.bill.extraCharges > 0 && <div className="flex justify-between"><span>Extra charges</span><span>{inr(b.bill.extraCharges)}</span></div>}
+          <div className="flex justify-between font-bold border-t pt-1"><span>Total</span><span>{inr(e.total)}</span></div>
+          {b.bill.paid !== 0 && <div className="flex justify-between text-green-700"><span>Already paid</span><span>{inr(b.bill.paid)}</span></div>}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="font-medium text-gray-700">
+            Collect now (₹)
+            <input type="number" min={0} className={`${input} mt-1`} value={amount} onChange={(ev) => setAmount(ev.target.value)} />
+          </label>
+          <label className="font-medium text-gray-700">
+            Paid by
+            <select className={`${input} mt-1`} value={method} onChange={(ev) => setMethod(ev.target.value)}>
+              {PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </label>
+        </div>
+        {b.upi && method === "UPI" && Number(amount) > 0 && <UpiQr upi={b.upi} amount={Number(amount)} note={`Room ${b.room.number}`} />}
+        {e.due > 0.5 ? (
+          <label className="flex items-start gap-2 text-red-700">
+            <input type="checkbox" checked={allowDue} onChange={(ev) => setAllowDue(ev.target.checked)} className="mt-0.5" />
+            <span>{inr(e.due)} will stay due. Allow check-out with pending amount (company / credit).</span>
+          </label>
+        ) : e.due < -0.5 ? (
+          <p className="text-amber-700">Guest paid {inr(-e.due)} extra. Give it back and record a refund after check-out.</p>
+        ) : (
+          <p className="text-green-700 font-medium">Fully paid</p>
+        )}
+
+        <div className="flex gap-2 pt-1">
+          <button disabled={busy || (e.due > 0.5 && !allowDue)} className={`${btnPrimary} flex-1`}>{busy ? "Checking out..." : "Check out & print bill"}</button>
+          <button type="button" onClick={onClose} className={btnSoft}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ChargeModal({ bookingId, onClose, onDone }: { bookingId: string; onClose: () => void; onDone: () => void }) {
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const r = await api(`/hotel/api/bookings/${bookingId}/charges`, "POST", { description, amount });
+    setBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    toast.success("Charge added");
+    onDone();
+  };
+  return (
+    <Modal title="Add charge to room bill" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {QUICK_CHARGES.map((q) => (
+            <button type="button" key={q} onClick={() => setDescription(q)} className={`px-3 py-1.5 rounded-full border text-xs ${description === q ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "hover:bg-gray-50"}`}>
+              {q}
+            </button>
+          ))}
+        </div>
+        <input className={input} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What for?" required maxLength={80} aria-label="Description" />
+        <input className={input} type="number" min={1} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (₹, final)" required aria-label="Amount" />
+        <p className="text-xs text-gray-500">Enter the final amount including any tax. It is added to the bill as is.</p>
+        <div className="flex gap-2">
+          <button disabled={busy} className={`${btnPrimary} flex-1`}>Add</button>
+          <button type="button" onClick={onClose} className={btnSoft}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PaymentModal({ b, refund, onClose, onDone }: { b: Booking; refund: boolean; onClose: () => void; onDone: () => void }) {
+  const [amount, setAmount] = useState(refund ? String(b.bill.paid) : b.bill.due > 0 ? String(b.bill.due) : "");
+  const [method, setMethod] = useState("CASH");
+  const [note, setNote] = useState("");
+  const [isRefund, setIsRefund] = useState(refund);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const r = await api(`/hotel/api/bookings/${b.id}/payments`, "POST", { amount, method, note, refund: isRefund });
+    setBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    toast.success(isRefund ? "Refund recorded" : "Payment added");
+    onDone();
+  };
+  return (
+    <Modal title={isRefund ? "Record refund" : "Add payment"} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <input className={input} type="number" min={1} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (₹)" required aria-label="Amount" />
+        <select className={input} value={method} onChange={(e) => setMethod(e.target.value)} aria-label="Payment method">
+          {PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <input className={input} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={100} aria-label="Note" />
+        {!refund && (
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" checked={isRefund} onChange={(e) => setIsRefund(e.target.checked)} /> This is a refund to the guest
+          </label>
+        )}
+        <div className="flex gap-2">
+          <button disabled={busy} className={`${btnPrimary} flex-1`}>Save</button>
+          <button type="button" onClick={onClose} className={btnSoft}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// Dates badlo / extend / room badlo / log / rate
+function EditModal({ b, busy, onClose, onSubmit }: { b: Booking; busy: boolean; onClose: () => void; onSubmit: (body: object) => void }) {
+  const inHouse = b.status === "CHECKED_IN";
+  const [f, setF] = useState({
+    checkIn: b.checkIn,
+    checkOut: b.checkOut,
+    roomId: b.room.id,
+    adults: String(b.adults),
+    children: String(b.children),
+    extraBeds: String(b.extraBeds),
+    ratePerNight: String(b.ratePerNight),
+    discount: String(b.discount || ""),
+    notes: b.notes ?? "",
+    name: b.guest.name,
+    idType: b.guest.idType || "AADHAAR",
+    idNumber: b.guest.idNumber || "",
+  });
+  const [foreign, setForeign] = useState<ForeignInfo | null>(b.guest.foreignInfo ?? null);
+  const [rooms, setRooms] = useState<{ id: string; number: string; status: string; free: boolean }[] | null>(null);
+
+  useEffect(() => {
+    if (f.checkOut <= f.checkIn) return;
+    let stale = false;
+    api<{ id: string; number: string; status: string; free: boolean }[]>(
+      `/hotel/api/availability?checkIn=${f.checkIn}&checkOut=${f.checkOut}&exclude=${b.id}`
+    ).then((r) => !stale && r.ok && setRooms(r.data));
+    return () => {
+      stale = true;
+    };
+  }, [f.checkIn, f.checkOut, b.id]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSubmit({
+      ...(inHouse ? {} : { checkIn: f.checkIn }),
+      checkOut: f.checkOut,
+      roomId: f.roomId,
+      adults: f.adults,
+      children: f.children,
+      extraBeds: f.extraBeds,
+      // Rate sirf tab bhejo jab staff ne badla (warna calendar wali booking calendar pe hi rahe)
+      ratePerNight: f.ratePerNight === "" || Number(f.ratePerNight) === b.ratePerNight ? undefined : f.ratePerNight,
+      discount: f.discount || 0,
+      notes: f.notes,
+      guest: { name: f.name, idType: f.idNumber ? f.idType : "", idNumber: f.idNumber, foreignInfo: foreign },
+    });
+  };
+
+  return (
+    <Modal title={inHouse ? "Extend stay / change room" : "Change booking"} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3 text-sm">
+        <div className="grid grid-cols-2 gap-3">
+          <label className="font-medium text-gray-700">
+            Check-in
+            <input type="date" className={`${input} mt-1`} value={f.checkIn} min={b.today} disabled={inHouse}
+              onChange={(e) => setF({ ...f, checkIn: e.target.value, checkOut: f.checkOut <= e.target.value ? addDaysKey(e.target.value, 1) : f.checkOut })} />
+          </label>
+          <label className="font-medium text-gray-700">
+            Check-out
+            <input type="date" className={`${input} mt-1`} value={f.checkOut} min={addDaysKey(f.checkIn, 1)} onChange={(e) => setF({ ...f, checkOut: e.target.value })} />
+          </label>
+        </div>
+        <label className="block font-medium text-gray-700">
+          Room
+          <select className={`${input} mt-1`} value={f.roomId} onChange={(e) => setF({ ...f, roomId: e.target.value })}>
+            {(rooms ?? [{ id: b.room.id, number: b.room.number, status: b.room.status, free: true }]).map((r) => {
+              const ok = r.id === b.room.id || (r.free && (!inHouse || r.status === "AVAILABLE"));
+              return (
+                <option key={r.id} value={r.id} disabled={!ok}>
+                  {r.number}{r.id === b.room.id ? " (current)" : ok ? "" : " — not free"}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        {rooms && !rooms.find((r) => r.id === b.room.id)?.free && f.roomId === b.room.id && (
+          <p className="text-xs text-red-600">Room {b.room.number} is booked by someone else on these dates. Choose another room or other dates.</p>
+        )}
+        <div className="grid grid-cols-3 gap-3">
+          <label className="font-medium text-gray-700">Adults<input type="number" min={1} max={20} className={`${input} mt-1`} value={f.adults} onChange={(e) => setF({ ...f, adults: e.target.value })} /></label>
+          <label className="font-medium text-gray-700">Children<input type="number" min={0} max={20} className={`${input} mt-1`} value={f.children} onChange={(e) => setF({ ...f, children: e.target.value })} /></label>
+          <label className="font-medium text-gray-700">Extra beds<input type="number" min={0} max={5} className={`${input} mt-1`} value={f.extraBeds} onChange={(e) => setF({ ...f, extraBeds: e.target.value })} /></label>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="font-medium text-gray-700">Rate / night (₹)<input type="number" min={0} className={`${input} mt-1`} value={f.ratePerNight} onChange={(e) => setF({ ...f, ratePerNight: e.target.value })} /></label>
+          <label className="font-medium text-gray-700">Discount (₹)<input type="number" min={0} className={`${input} mt-1`} value={f.discount} onChange={(e) => setF({ ...f, discount: e.target.value })} placeholder="0" /></label>
+        </div>
+        <label className="block font-medium text-gray-700">Guest name<input className={`${input} mt-1`} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} minLength={2} maxLength={80} /></label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="font-medium text-gray-700">
+            ID proof
+            <select className={`${input} mt-1`} value={f.idType} onChange={(e) => setF({ ...f, idType: e.target.value })}>
+              {ID_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+          </label>
+          <label className="font-medium text-gray-700">ID number<input className={`${input} mt-1`} value={f.idNumber} onChange={(e) => setF({ ...f, idNumber: e.target.value })} maxLength={40} /></label>
+        </div>
+        <ForeignFields value={foreign} onChange={setForeign} />
+        <label className="block font-medium text-gray-700">Notes<textarea rows={2} className={`${input} mt-1 resize-none`} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} maxLength={500} /></label>
+        <div className="flex gap-2 pt-1">
+          <button disabled={busy} className={`${btnPrimary} flex-1`}>{busy ? "Saving..." : "Save changes"}</button>
+          <button type="button" onClick={onClose} className={btnSoft}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

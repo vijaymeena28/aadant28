@@ -30,6 +30,8 @@ export async function GET(request: Request) {
           where: {
             id: { in: subs.map((s) => s.restaurantId) },
             isActive: true,
+            // Sirf restaurant — hotel ka apna roz ka report hotel-os bhejta hai
+            businessType: "RESTAURANT",
             prepNotifyHour: { not: null },
             OR: [{ prepNotifiedOn: null }, { prepNotifiedOn: { not: now.date } }],
           },
@@ -69,6 +71,8 @@ export async function GET(request: Request) {
           where: {
             id: { in: subs.map((s) => s.restaurantId) },
             isActive: true,
+            // Sirf restaurant — hotel ka apna roz ka report hotel-os bhejta hai
+            businessType: "RESTAURANT",
             reportHour: { not: null },
             OR: [{ reportNotifiedOn: null }, { reportNotifiedOn: { not: now.date } }],
           },

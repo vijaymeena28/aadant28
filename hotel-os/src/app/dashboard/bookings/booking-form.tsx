@@ -1,0 +1,388 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { X } from "lucide-react";
+import { ForeignFields, type ForeignInfo } from "./foreign-fields";
+import { sendWhatsApp } from "@/lib/hotel/wa-share";
+import { ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, btnPrimary, btnSoft, inr, input, nightsKey } from "@/lib/hotel/ui";
+
+interface RoomType {
+  id: string;
+  name: string;
+  baseRate: number;
+  maxAdults: number;
+  maxChildren: number;
+  extraBedRate: number;
+}
+interface AvailRoom {
+  id: string;
+  number: string;
+  floor: string | null;
+  status: string;
+  roomTypeId: string;
+  free: boolean;
+}
+
+// Nayi booking — walk-in (guest saamne, abhi check-in) ya aage ki reservation
+export function BookingForm({
+  today,
+  initialRoomId,
+  initialWalkIn,
+  onClose,
+}: {
+  today: string;
+  initialRoomId?: string | null;
+  initialWalkIn?: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [walkIn, setWalkIn] = useState(!!initialWalkIn);
+  const [checkIn, setCheckIn] = useState(today);
+  const [checkOut, setCheckOut] = useState(addDaysKey(today, 1));
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
+  const [rooms, setRooms] = useState<AvailRoom[] | null>(null);
+  const [roomId, setRoomId] = useState(initialRoomId ?? "");
+  // Khaali = rate calendar (har raat ka apna rate). Staff likhe toh har raat wahi
+  const [rate, setRate] = useState("");
+  const [quotes, setQuotes] = useState<Record<string, { total: number; avg: number; nights: { date: string; rate: number; kind: string; label?: string | null }[] }>>({});
+  const [adults, setAdults] = useState("2");
+  const [children, setChildren] = useState("0");
+  const [extraBeds, setExtraBeds] = useState("0");
+  const [source, setSource] = useState("PHONE");
+  const [notes, setNotes] = useState("");
+  const [guest, setGuest] = useState({ phone: "", name: "", email: "", address: "", idType: "AADHAAR", idNumber: "" });
+  const [returning, setReturning] = useState<number | null>(null);
+  // Videshi guest (Form C)
+  const [foreign, setForeign] = useState<ForeignInfo | null>(null);
+  const [advance, setAdvance] = useState({ amount: "", method: "CASH" });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api<{ roomTypes: RoomType[] }>("/hotel/api/rooms").then((r) => r.ok && setRoomTypes(r.data.roomTypes));
+  }, []);
+
+  // Walk-in = aaj se
+  useEffect(() => {
+    if (walkIn) {
+      setCheckIn(today);
+      setCheckOut((co) => (co <= today ? addDaysKey(today, 1) : co));
+    }
+  }, [walkIn, today]);
+
+  // Dates badle → kaunse rooms khaali
+  useEffect(() => {
+    if (checkOut <= checkIn) return;
+    let stale = false;
+    setRooms(null);
+    api<AvailRoom[]>(`/hotel/api/availability?checkIn=${checkIn}&checkOut=${checkOut}`).then((r) => {
+      if (stale) return;
+      if (r.ok) setRooms(r.data);
+      else toast.error(r.error);
+    });
+    api<typeof quotes>(`/hotel/api/rate-quote?checkIn=${checkIn}&checkOut=${checkOut}`).then((r) => {
+      if (!stale && r.ok) setQuotes(r.data);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [checkIn, checkOut]);
+
+  const usable = (r: AvailRoom) => r.free && (!walkIn || r.status === "AVAILABLE");
+  const room = rooms?.find((r) => r.id === roomId);
+  const type = roomTypes.find((t) => t.id === room?.roomTypeId);
+
+  // Chuna hua room ab nahi milta (dates badli) — hata do
+  useEffect(() => {
+    if (rooms && roomId && !rooms.some((r) => r.id === roomId && usable(r))) setRoomId("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rooms, walkIn]);
+
+  // Room type badla → apna likha rate hatao (calendar ka rate lagega)
+  useEffect(() => {
+    setRate("");
+  }, [type?.id]);
+
+  // 10 digit phone → purana guest dhoondo
+  useEffect(() => {
+    const digits = guest.phone.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) {
+      setReturning(null);
+      return;
+    }
+    let stale = false;
+    api<{ name: string; email: string | null; address: string | null; idType: string | null; idNumber: string | null; stays: number } | null>(
+      `/hotel/api/guests?phone=${digits}`
+    ).then((r) => {
+      if (stale || !r.ok || !r.data) return;
+      const g = r.data;
+      setReturning(g.stays);
+      setGuest((cur) => ({
+        ...cur,
+        name: cur.name || g.name,
+        email: cur.email || g.email || "",
+        address: cur.address || g.address || "",
+        idType: g.idType || cur.idType,
+        idNumber: cur.idNumber || g.idNumber || "",
+      }));
+    });
+    return () => {
+      stale = true;
+    };
+  }, [guest.phone]);
+
+  const nights = checkOut > checkIn ? nightsKey(checkIn, checkOut) : 0;
+  const q = type ? quotes[type.id] : undefined;
+  const bedsPerNight = (Number(extraBeds) || 0) * (type?.extraBedRate ?? 0);
+  const roomTotal = rate !== "" ? (Number(rate) || 0) * nights : q?.total ?? (type?.baseRate ?? 0) * nights;
+  const estimate = roomTotal + bedsPerNight * nights;
+  const perNight = nights ? estimate / nights : 0;
+  const special = q?.nights.filter((x) => x.kind !== "base") ?? [];
+
+  const grouped = useMemo(() => {
+    const list = rooms ?? [];
+    return roomTypes
+      .map((t) => ({ type: t, rooms: list.filter((r) => r.roomTypeId === t.id) }))
+      .filter((g) => g.rooms.length > 0);
+  }, [rooms, roomTypes]);
+  const freeCount = (rooms ?? []).filter(usable).length;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!roomId) return toast.error("Please choose a room");
+    setSaving(true);
+    const r = await api<{ id: string; bookingNumber: string; discountPending?: boolean }>("/hotel/api/bookings", "POST", {
+      roomId,
+      checkIn,
+      checkOut,
+      adults,
+      children,
+      extraBeds,
+      ratePerNight: rate === "" ? undefined : rate,
+      source: walkIn ? "WALK_IN" : source,
+      notes,
+      walkIn,
+      guest: { ...guest, idType: guest.idNumber ? guest.idType : "", foreignInfo: foreign },
+      advance: Number(advance.amount) > 0 ? advance : undefined,
+    });
+    setSaving(false);
+    if (!r.ok) return toast.error(r.error);
+    toast.success(walkIn ? `Checked in · ${r.data.bookingNumber}` : `Booked · ${r.data.bookingNumber}`);
+    // Aage ki booking — guest ko confirmation (walk-in saamne hai)
+    if (!walkIn) {
+      const id = r.data.id;
+      toast("Send the confirmation to the guest?", { action: { label: "WhatsApp", onClick: () => sendWhatsApp(id, "confirm") }, duration: 15000 });
+    }
+    if (r.data.discountPending) toast.info("The lower rate is sent to the owner for approval. Until then the room type rate is on the bill.", { duration: 8000 });
+    router.push(`/dashboard/bookings/${r.data.id}`);
+  };
+
+  const overCapacity = type && (Number(adults) > type.maxAdults + (Number(extraBeds) || 0) || Number(children) > type.maxChildren);
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4">
+      <form onSubmit={submit} className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
+        <div className="sticky top-0 bg-white border-b px-5 py-4 flex items-center justify-between z-10">
+          <h3 className="text-lg font-bold text-gray-900">New booking</h3>
+          <button type="button" onClick={onClose} className="w-9 h-9 -mr-2 flex items-center justify-center text-gray-500" aria-label="Close">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-5">
+          {/* Walk-in / reservation */}
+          <div role="radiogroup" aria-label="Booking type" className="grid grid-cols-2 gap-2">
+            {[
+              { v: true, label: "Walk-in", sub: "Guest is here, check in now" },
+              { v: false, label: "Reservation", sub: "Book for a later date" },
+            ].map((o) => (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={walkIn === o.v}
+                key={o.label}
+                onClick={() => setWalkIn(o.v)}
+                className={`rounded-xl border-2 p-3 text-left ${walkIn === o.v ? "border-[#1E6FD9] bg-[#E8F3FE]" : "border-gray-200 hover:bg-gray-50"}`}
+              >
+                <span className="block font-semibold text-sm">{o.label}</span>
+                <span className="block text-xs text-gray-500">{o.sub}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Dates */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <label className="text-sm font-medium text-gray-700">
+              Check-in
+              <input type="date" className={`${input} mt-1`} value={checkIn} min={today} disabled={walkIn}
+                onChange={(e) => {
+                  setCheckIn(e.target.value);
+                  if (checkOut <= e.target.value) setCheckOut(addDaysKey(e.target.value, 1));
+                }} required />
+            </label>
+            <label className="text-sm font-medium text-gray-700">
+              Check-out
+              <input type="date" className={`${input} mt-1`} value={checkOut} min={addDaysKey(checkIn, 1)} onChange={(e) => setCheckOut(e.target.value)} required />
+            </label>
+            <div className="text-sm text-gray-600 self-end pb-2.5 col-span-2 sm:col-span-1">
+              <b>{nights}</b> night{nights === 1 ? "" : "s"}
+            </div>
+          </div>
+
+          {/* Room */}
+          <div>
+            <p className="text-sm font-medium text-gray-700 mb-1.5">
+              Room {rooms && <span className="font-normal text-gray-500">· {freeCount} free for these dates</span>}
+            </p>
+            {!rooms ? (
+              <p className="text-sm text-gray-400">Checking free rooms…</p>
+            ) : grouped.length === 0 ? (
+              <p className="text-sm text-gray-500">No rooms set up yet. Add rooms in Rooms & rates.</p>
+            ) : (
+              <div className="space-y-3">
+                {grouped.map((g) => (
+                  <div key={g.type.id}>
+                    <p className="text-xs font-semibold text-gray-500 mb-1">{g.type.name} · {inr(g.type.baseRate)}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {g.rooms.map((r) => {
+                        const ok = usable(r);
+                        return (
+                          <button
+                            type="button"
+                            key={r.id}
+                            disabled={!ok}
+                            onClick={() => setRoomId(r.id)}
+                            aria-pressed={roomId === r.id}
+                            title={ok ? undefined : r.free ? `Room is ${r.status.toLowerCase()}` : "Booked for these dates"}
+                            className={`min-w-14 h-11 px-3 rounded-lg border text-sm font-semibold ${
+                              roomId === r.id
+                                ? "bg-[#1E6FD9] border-[#1E6FD9] text-white"
+                                : ok
+                                  ? "bg-white hover:bg-gray-50"
+                                  : "bg-gray-100 text-gray-400 line-through cursor-not-allowed"
+                            }`}
+                          >
+                            {r.number}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Log + rate */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <label className="text-sm font-medium text-gray-700">
+              Adults
+              <input type="number" min={1} max={20} className={`${input} mt-1`} value={adults} onChange={(e) => setAdults(e.target.value)} required />
+            </label>
+            <label className="text-sm font-medium text-gray-700">
+              Children
+              <input type="number" min={0} max={20} className={`${input} mt-1`} value={children} onChange={(e) => setChildren(e.target.value)} />
+            </label>
+            <label className="text-sm font-medium text-gray-700">
+              Extra beds
+              <input type="number" min={0} max={5} className={`${input} mt-1`} value={extraBeds} onChange={(e) => setExtraBeds(e.target.value)} />
+            </label>
+            <label className="text-sm font-medium text-gray-700">
+              Rate / night (₹)
+              <input type="number" min={0} className={`${input} mt-1`} value={rate} onChange={(e) => setRate(e.target.value)} placeholder={q ? `${Math.round(q.avg)} (calendar)` : type ? String(type.baseRate) : ""} />
+            </label>
+          </div>
+          {rate === "" && special.length > 0 && (
+            <p className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-2">
+              Calendar rates: {special.map((x) => `${x.date.slice(8)}/${x.date.slice(5, 7)} ${x.kind === "weekend" ? "weekend" : x.label || "special"} ${inr(x.rate)}`).join(" · ")}
+            </p>
+          )}
+          {overCapacity && (
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
+              This room type fits {type!.maxAdults} adults and {type!.maxChildren} children. Add an extra bed or choose a bigger room.
+            </p>
+          )}
+
+          {/* Guest */}
+          <div className="border-t pt-4">
+            <p className="font-semibold text-gray-900 mb-3">Guest</p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <label className="text-sm font-medium text-gray-700">
+                Mobile *
+                <input className={`${input} mt-1`} inputMode="numeric" autoComplete="off" value={guest.phone} onChange={(e) => setGuest({ ...guest, phone: e.target.value })} placeholder="10-digit number" required />
+                {returning !== null && <span className="block text-xs text-green-700 mt-1">Returning guest · {returning} past stay{returning === 1 ? "" : "s"}</span>}
+              </label>
+              <label className="text-sm font-medium text-gray-700">
+                Name *
+                <input className={`${input} mt-1`} value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} required maxLength={80} />
+              </label>
+              <label className="text-sm font-medium text-gray-700">
+                ID proof {walkIn && "*"}
+                <select className={`${input} mt-1`} value={guest.idType} onChange={(e) => setGuest({ ...guest, idType: e.target.value })}>
+                  {ID_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </label>
+              <label className="text-sm font-medium text-gray-700">
+                ID number {walkIn && "*"}
+                <input className={`${input} mt-1`} value={guest.idNumber} onChange={(e) => setGuest({ ...guest, idNumber: e.target.value })} required={walkIn} maxLength={40} />
+              </label>
+              <label className="text-sm font-medium text-gray-700">
+                Email
+                <input type="email" className={`${input} mt-1`} value={guest.email} onChange={(e) => setGuest({ ...guest, email: e.target.value })} />
+              </label>
+              <label className="text-sm font-medium text-gray-700">
+                Address / city
+                <input className={`${input} mt-1`} value={guest.address} onChange={(e) => setGuest({ ...guest, address: e.target.value })} maxLength={300} />
+              </label>
+            </div>
+          </div>
+
+          <ForeignFields value={foreign} onChange={setForeign} />
+
+          {/* Source + advance */}
+          <div className="border-t pt-4 grid sm:grid-cols-3 gap-3">
+            {!walkIn && (
+              <label className="text-sm font-medium text-gray-700">
+                Booked via
+                <select className={`${input} mt-1`} value={source} onChange={(e) => setSource(e.target.value)}>
+                  {SOURCES.filter((s) => s.value !== "WALK_IN").map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="text-sm font-medium text-gray-700">
+              Advance paid (₹)
+              <input type="number" min={0} className={`${input} mt-1`} value={advance.amount} onChange={(e) => setAdvance({ ...advance, amount: e.target.value })} placeholder="0" />
+            </label>
+            <label className="text-sm font-medium text-gray-700">
+              Paid by
+              <select className={`${input} mt-1`} value={advance.method} onChange={(e) => setAdvance({ ...advance, method: e.target.value })}>
+                {PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="block text-sm font-medium text-gray-700">
+            Notes
+            <textarea className={`${input} mt-1 resize-none`} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Early check-in, extra pillow, company name…" />
+          </label>
+        </div>
+
+        <div className="sticky bottom-0 bg-white border-t px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-600">
+            {nights > 0 && perNight > 0 ? (
+              <>
+                {nights} night{nights === 1 ? "" : "s"} · avg {inr(perNight)} = <b className="text-gray-900">{inr(estimate)}</b> <span className="text-xs">+ GST if on</span>
+              </>
+            ) : (
+              "Choose a room"
+            )}
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={onClose} className={btnSoft}>Cancel</button>
+            <button disabled={saving || !roomId} className={btnPrimary}>{saving ? "Saving..." : walkIn ? "Check in now" : "Confirm booking"}</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -13,6 +13,7 @@ import {
 } from "@/lib/subscription";
 import { getMembership } from "@/lib/api";
 import { resolveOutlet } from "@/lib/outlets";
+import { PRODUCT } from "@/lib/product";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
       amount: amountInPaise,
       currency: "INR",
       receipt: `sub_${Date.now()}`,
-      notes: { type: "subscription", userId: user.id, planId: plan.id, planName: plan.displayName },
+      notes: { type: "subscription", product: PRODUCT, userId: user.id, planId: plan.id, planName: plan.displayName },
     });
 
     const subscription = await db.subscription.create({
@@ -103,6 +104,7 @@ export async function POST(request: Request) {
         // Main branch = null (purana tareeka), doosri branch = uska id
         outletId: user.outlet && !user.outlet.isMain ? user.outlet.id : null,
         planId: plan.id,
+        product: PRODUCT,
         status: "PENDING",
         razorpayOrderId: rzpOrder.id,
         amount: Number(plan.price),

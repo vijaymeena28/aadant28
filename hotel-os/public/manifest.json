@@ -1,0 +1,32 @@
+{
+  "name": "AADANT28 Hotel",
+  "short_name": "AADANT28 Hotel",
+  "description": "Hotel dashboard \u2014 rooms, bookings, check-in/out and housekeeping",
+  "id": "/hotel/dashboard",
+  "start_url": "/hotel/dashboard",
+  "scope": "/hotel/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#0F2E57",
+  "icons": [
+    {
+      "src": "/hotel/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/hotel/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/hotel/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

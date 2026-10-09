@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { PRODUCT } from "@/lib/product";
 
 // Subscription enforcement — bina active plan ke dashboard/ordering band
 // SUBSCRIPTION_REQUIRED="false" (.env) se poora enforcement band ho jaata hai
@@ -20,9 +21,10 @@ export function isFreeUser(user: { email: string; isSaasAdmin: boolean }) {
 }
 
 // User ka current active plan (latest end date wala) — sirf main branch wale (branch plan alag gine jaate hain)
+// Sirf isi product (restaurant / hotel) ka — doosre product ka plan yahan nahi chalta
 export async function activeSubscriptionForUser(userId: string) {
   return db.subscription.findFirst({
-    where: { userId, status: "ACTIVE", endDate: { gte: new Date() }, outletId: null },
+    where: { userId, product: PRODUCT, status: "ACTIVE", endDate: { gte: new Date() }, outletId: null },
     include: { plan: true },
     orderBy: { endDate: "desc" },
   });
@@ -63,6 +65,7 @@ export async function activeSubscriptionForRestaurant(restaurantId: string, owne
       status: "ACTIVE",
       endDate: { gte: new Date() },
       outletId: null,
+      product: PRODUCT,
       OR: [{ restaurantId }, { userId: { in: list.map((o) => o.userId) } }],
     },
     include: { plan: true },
@@ -85,7 +88,7 @@ export async function restaurantHasAccess(restaurantId: string) {
 // Doosri branch ka apna plan
 export async function activeSubscriptionForOutlet(outletId: string) {
   return db.subscription.findFirst({
-    where: { outletId, status: "ACTIVE", endDate: { gte: new Date() } },
+    where: { outletId, product: PRODUCT, status: "ACTIVE", endDate: { gte: new Date() } },
     include: { plan: true },
     orderBy: { endDate: "desc" },
   });

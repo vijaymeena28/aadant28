@@ -1,0 +1,241 @@
+// Hotel ki details — GET (apna hotel), POST (setup), PATCH (settings). DB table ka naam "restaurants" hi hai (dono product ek table).
+import { NextResponse } from "next/server";
+import { PRODUCT } from "@/lib/product";
+import { db } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
+import { userHasAccess } from "@/lib/subscription";
+
+// GET — Apne restaurant ki info lo
+export async function GET() {
+  try {
+    const session = await getSession();
+    if (!session.userId) {
+      return NextResponse.json(
+        { success: false, error: "Not logged in" },
+        { status: 401 }
+      );
+    }
+
+    // User ke saare restaurants nikaalo
+    const restaurantUsers = await db.restaurantUser.findMany({
+      where: { userId: session.userId, isActive: true, restaurant: { businessType: PRODUCT } },
+      include: {
+        restaurant: {
+          include: {
+            outlets: true,
+          },
+        },
+      },
+    });
+
+    const restaurants = restaurantUsers.map((ru) => ({
+      ...ru.restaurant,
+      role: ru.role,
+    }));
+
+    return NextResponse.json({ success: true, data: restaurants });
+  } catch (error) {
+    console.error("Get restaurant error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
+
+// POST — Naya restaurant banao
+export async function POST(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session.userId) {
+      return NextResponse.json(
+        { success: false, error: "Not logged in" },
+        { status: 401 }
+      );
+    }
+
+    // Pehle plan, phir restaurant setup
+    if (!(await userHasAccess(session.userId))) {
+      return NextResponse.json(
+        { success: false, error: "Please subscribe to a plan before setting up your hotel." },
+        { status: 402 }
+      );
+    }
+
+    const body = await request.json();
+    const { name, description, address, city, phone, email, gstNumber, googleReviewUrl } = body;
+
+    if (!name || name.trim().length < 2) {
+      return NextResponse.json(
+        { success: false, error: "Please enter a hotel name (minimum 2 characters)" },
+        { status: 400 }
+      );
+    }
+
+    // Slug banao — URL mein use hoga
+    const baseSlug = name
+      .toLowerCase()
+      .trim()
+      .replace(/[^\w\s-]/g, "")
+      .replace(/[\s_]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    // Check if slug already exists — unique hona chahiye
+    let slug = baseSlug;
+    let counter = 1;
+    while (await db.restaurant.findUnique({ where: { slug } })) {
+      slug = `${baseSlug}-${counter}`;
+      counter++;
+    }
+
+    // Transaction — restaurant + owner link + default outlet sab ek saath
+    const result = await db.$transaction(async (tx) => {
+      // Restaurant banao
+      const restaurant = await tx.restaurant.create({
+        data: {
+          name: name.trim(),
+          slug,
+          businessType: PRODUCT,
+          description: description?.trim() || null,
+          address: address?.trim() || null,
+          city: city?.trim() || null,
+          phone: phone?.trim() || null,
+          email: email?.trim() || null,
+          gstNumber: gstNumber?.trim() || null,
+          googleReviewUrl: googleReviewUrl?.trim() || null,
+          taxPercent: 0, // GST owner Settings mein khud ON karega
+        },
+      });
+
+      // Owner ko restaurant se link karo
+      await tx.restaurantUser.create({
+        data: {
+          userId: session.userId,
+          restaurantId: restaurant.id,
+          role: "OWNER",
+        },
+      });
+
+      // Default outlet banao
+      const outlet = await tx.outlet.create({
+        data: {
+          restaurantId: restaurant.id,
+          name: "Main Property",
+          address: address?.trim() || null,
+          city: city?.trim() || null,
+          phone: phone?.trim() || null,
+        },
+      });
+
+      // Owner ne setup se pehle jo plan liya tha, usse is restaurant se jodo
+      await tx.subscription.updateMany({
+        where: { userId: session.userId, restaurantId: null, status: "ACTIVE", product: PRODUCT },
+        data: { restaurantId: restaurant.id },
+      });
+
+      return { restaurant, outlet };
+    });
+
+    // Session update — ab restaurant linked hai
+    session.restaurantId = result.restaurant.id;
+    session.restaurantName = result.restaurant.name;
+    session.role = "OWNER";
+    await session.save();
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        restaurant: result.restaurant,
+        outlet: result.outlet,
+      },
+    });
+  } catch (error) {
+    console.error("Create restaurant error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}
+// PATCH — Restaurant update karo
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuth("settings");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+    const session = await getSession();
+
+    const body = await request.json();
+
+    // Logo — browser 300x300 chhota karke data URL bhejta hai; null/"" = hata do
+    let logo: string | null | undefined;
+    if (body.logo !== undefined) {
+      const v = body.logo ? String(body.logo) : "";
+      if (v && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || v.length > 280_000)) {
+        return NextResponse.json(
+          { success: false, error: "Logo must be a PNG, JPG or WebP image under 200 KB" },
+          { status: 400 }
+        );
+      }
+      logo = v || null;
+    }
+
+    // Hotel — check-in / check-out samay "HH:MM"
+    const hhmm = (v: unknown) => {
+      if (v === undefined) return undefined;
+      const t = String(v ?? "").trim();
+      return /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : NaN;
+    };
+    const checkInTime = hhmm(body.checkInTime);
+    const checkOutTime = hhmm(body.checkOutTime);
+    if (typeof checkInTime === "number" || typeof checkOutTime === "number") {
+      return NextResponse.json({ success: false, error: "Check-in / check-out time must be like 12:00" }, { status: 400 });
+    }
+
+    const updated = await db.restaurant.update({
+      where: { id: ctx.restaurantId },
+      data: {
+        name: body.name?.trim() || undefined,
+        description: body.description?.trim() || undefined,
+        address: body.address?.trim() || undefined,
+        city: body.city?.trim() || undefined,
+        phone: body.phone?.trim() || undefined,
+        email: body.email?.trim() || undefined,
+        gstNumber: body.gstNumber?.trim() || undefined,
+        logo,
+        checkInTime,
+        checkOutTime,
+        roomGstEnabled: typeof body.roomGstEnabled === "boolean" ? body.roomGstEnabled : undefined,
+        // Roz ka report kitne baje (IST 0–23); null = band
+        reportHour:
+          body.reportHour === undefined
+            ? undefined
+            : body.reportHour === null || body.reportHour === "off" || body.reportHour === ""
+              ? null
+              : Number.isInteger(Number(body.reportHour)) && Number(body.reportHour) >= 0 && Number(body.reportHour) <= 23
+                ? Number(body.reportHour)
+                : undefined,
+        // Weekend raatein 0–6 (Ravivar = 0)
+        weekendDays: Array.isArray(body.weekendDays)
+          ? Array.from(new Set(body.weekendDays.map(Number).filter((d: number) => Number.isInteger(d) && d >= 0 && d <= 6))) as number[]
+          : undefined,
+      },
+    });
+
+    // Session mein naam update karo
+    if (body.name) {
+      session.restaurantName = body.name.trim();
+      await session.save();
+    }
+
+    return NextResponse.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Update restaurant error:", error);
+    return NextResponse.json(
+      { success: false, error: "Something went wrong" },
+      { status: 500 }
+    );
+  }
+}

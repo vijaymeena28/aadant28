@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card {
+  @apply bg-white rounded-xl border border-gray-200 shadow-sm;
+}
+/* Landing hero — KOT ticket printer se nikalta hai */
+@keyframes ticket-print {
+  from { transform: translateY(-78%); clip-path: inset(78% 0 0 0); }
+  to { transform: translateY(0); clip-path: inset(0 0 0 0); }
+}
+@keyframes ticket-stamp {
+  0% { opacity: 0; transform: rotate(-8deg) scale(1.6); }
+  100% { opacity: 1; transform: rotate(-8deg) scale(1); }
+}
+.ticket-print {
+  animation: ticket-print 1.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.3s both;
+}
+.ticket-stamp {
+  animation: ticket-stamp 0.35s ease-out 2s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket-print,
+  .ticket-stamp {
+    animation: none;
+  }
+}
+
+/* About / Policy pages ka text — components layer + :where(), taaki kisi element ki apni class
+   (jaise pricing card ka safed text ya button) hamesha jeete */
+@layer components {
+  .legal-prose :where(h2) {
+    @apply font-bold text-xl text-[#0B2545] mt-10 mb-3;
+    font-family: var(--font-display);
+  }
+  .legal-prose :where(h2:first-child) {
+    @apply mt-0;
+  }
+  .legal-prose :where(p) {
+    @apply text-[#3D4B61] leading-relaxed mb-4;
+  }
+  .legal-prose :where(ul) {
+    @apply list-disc pl-6 mb-4 space-y-1.5 text-[#3D4B61];
+  }
+  .legal-prose :where(a) {
+    @apply text-[#1E6FD9] underline underline-offset-2;
+  }
+}
+
+/* Lucide icons text ke saath ek line mein baithein (emoji ki jagah inline use hote hain) */
+svg.lucide {
+  display: inline-block;
+  vertical-align: -0.15em;
+  flex-shrink: 0;
+}
+
+/* Naye order ka popup — halka sa upar se aana */
+@keyframes pop {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}

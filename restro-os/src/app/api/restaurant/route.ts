@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PRODUCT } from "@/lib/product";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { requireAuth } from "@/lib/api";
@@ -18,7 +19,7 @@ export async function GET() {
 
     // User ke saare restaurants nikaalo
     const restaurantUsers = await db.restaurantUser.findMany({
-      where: { userId: session.userId, isActive: true },
+      where: { userId: session.userId, isActive: true, restaurant: { businessType: PRODUCT } },
       include: {
         restaurant: {
           include: {
@@ -129,7 +130,8 @@ export async function POST(request: Request) {
 
       // Owner ne setup se pehle jo plan liya tha, usse is restaurant se jodo
       await tx.subscription.updateMany({
-        where: { userId: session.userId, restaurantId: null, status: "ACTIVE" },
+        // Sirf restaurant plan — hotel ka plan hotel-os mein judta hai
+        where: { userId: session.userId, restaurantId: null, status: "ACTIVE", product: PRODUCT },
         data: { restaurantId: restaurant.id },
       });
 

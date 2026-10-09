@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PRODUCT } from "@/lib/product";
 import { db } from "@/lib/db";
 import { getSession, sessionIsCurrent } from "@/lib/auth";
 import { canAccess, type Section } from "@/lib/permissions";
@@ -27,6 +28,7 @@ type Membership = {
   isActive: boolean;
   outletId: string | null;
   user: { isActive: boolean; email: string; isSaasAdmin: boolean; sessionVersion: number };
+  restaurant: { businessType: string };
 };
 const MEMBERSHIP_TTL_MS = 30_000;
 const membershipCache = new Map<string, { at: number; value: Membership | null }>();
@@ -43,11 +45,14 @@ export async function getMembership(userId: string, restaurantId: string) {
       isActive: true,
       outletId: true,
       user: { select: { isActive: true, email: true, isSaasAdmin: true, sessionVersion: true } },
+      restaurant: { select: { businessType: true } },
     },
   });
   if (membershipCache.size > 5000) membershipCache.clear();
-  membershipCache.set(key, { at: Date.now(), value });
-  return value;
+  // Hotel (hotel-os ka business) yahan nahi khulta — ek hi login dono mein hai
+  const own = value && value.restaurant.businessType === PRODUCT ? value : null;
+  membershipCache.set(key, { at: Date.now(), value: own });
+  return own;
 }
 
 // Role/access/password badla — is server ka cache turant bhool jaaye

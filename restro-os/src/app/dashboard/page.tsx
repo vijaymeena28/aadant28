@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { PRODUCT } from "@/lib/product";
 import { db } from "@/lib/db";
 import { startOfToday } from "@/lib/time";
 import { canAccess, homeFor } from "@/lib/permissions";
@@ -24,7 +25,8 @@ export default async function DashboardPage() {
 
   // Check restaurant
   const restaurantUser = await db.restaurantUser.findFirst({
-    where: { userId: session.userId, isActive: true },
+    // Sirf restaurant — usi account ka hotel (agar ho) hotel-os mein khulta hai
+    where: { userId: session.userId, isActive: true, restaurant: { businessType: PRODUCT } },
     include: { restaurant: true },
   });
 

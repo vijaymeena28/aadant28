@@ -1,0 +1,69 @@
+import webpush from "web-push";
+import { db } from "@/lib/db";
+import { rolesFor, type Section } from "@/lib/permissions";
+
+// Web Push — browser band ho tab bhi staff ke phone pe notification
+// Keys .env mein: VAPID_SUBJECT, VAPID_PRIVATE_KEY, NEXT_PUBLIC_VAPID_PUBLIC_KEY
+
+let configured = false;
+
+function setup() {
+  if (configured) return true;
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  if (!publicKey || !privateKey) return false;
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || "mailto:admin@example.com", publicKey, privateKey);
+  configured = true;
+  return true;
+}
+
+export interface PushPayload {
+  title: string;
+  body: string;
+  url: string;
+  tag?: string;
+}
+
+// Hotel ke un staff ko bhejo jinke paas ye section hai (jaise roz ka report sirf owner/manager — "reports")
+// outletId diya ho toh sirf us property ka staff + sab-property wale (owner/manager)
+export async function notifyHotel(restaurantId: string, payload: PushPayload, section: Section, outletId?: string) {
+  if (!setup()) return;
+
+  const members = await db.restaurantUser.findMany({
+    where: {
+      restaurantId,
+      isActive: true,
+      role: { in: rolesFor(section) },
+      user: { isActive: true },
+      ...(outletId ? { OR: [{ outletId: null }, { outletId }] } : {}),
+    },
+    select: { userId: true },
+  });
+  if (members.length === 0) return;
+
+  const subs = await db.pushSubscription.findMany({
+    where: { restaurantId, userId: { in: members.map((m) => m.userId) } },
+  });
+
+  const body = JSON.stringify(payload);
+
+  await Promise.allSettled(
+    subs.map(async (sub) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          body,
+          { TTL: 300, urgency: "high", timeout: 5000 }
+        );
+      } catch (err) {
+        // Phone ne permission hata di / subscription expire — DB se hatao
+        const status = (err as { statusCode?: number }).statusCode;
+        if (status === 404 || status === 410) {
+          await db.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+        } else {
+          console.error("Push send error:", status, (err as Error).message);
+        }
+      }
+    })
+  );
+}

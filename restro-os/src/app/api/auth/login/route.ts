@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PRODUCT } from "@/lib/product";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import bcrypt from "bcryptjs";
@@ -36,9 +37,10 @@ export async function POST(request: Request) {
     const user = await db.user.findUnique({
       where: { email },
       include: {
+        // Sirf isi product (restaurant / hotel) ka business — ek hi account dono mein ho sakta hai
         restaurantUsers: {
           include: { restaurant: true },
-          where: { isActive: true },
+          where: { isActive: true, restaurant: { businessType: PRODUCT } },
         },
       },
     });

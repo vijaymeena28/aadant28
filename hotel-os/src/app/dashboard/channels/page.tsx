@@ -1,0 +1,172 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Copy, Globe, RefreshCw, Trash2 } from "lucide-react";
+import { confirmDialog } from "@/components/dialogs";
+import { PageSkeleton } from "@/app/dashboard/page-skeleton";
+import { api, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
+import { OtaEmails } from "./ota-emails";
+
+// OTA calendar sync (iCal) — Airbnb / Booking.com / Agoda. Ek room do jagah se book na ho.
+interface Imp {
+  id: string;
+  name: string;
+  url: string;
+  lastSyncAt: string | null;
+  lastError: string | null;
+  upcoming: number;
+}
+interface Room {
+  id: string;
+  number: string;
+  roomType: string;
+  exportUrl: string;
+  imports: Imp[];
+}
+
+const SITES = ["Airbnb", "Booking.com", "Agoda", "Expedia", "Other"];
+const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+export default function ChannelsPage() {
+  const [rooms, setRooms] = useState<Room[] | null>(null);
+  const [adding, setAdding] = useState<{ roomId: string; name: string; url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const r = await api<Room[]>("/hotel/api/channels");
+    if (r.ok) setRooms(r.data);
+    else toast.error(r.error);
+  };
+  useEffect(() => {
+    load();
+  }, []);
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Link copied");
+    } catch {
+      toast.error("Could not copy");
+    }
+  };
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adding) return;
+    setBusy(true);
+    const r = await api<{ ok: boolean; count?: number; error?: string }>("/hotel/api/channels", "POST", adding);
+    setBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    if (r.data.ok) toast.success(`Connected · ${r.data.count} booking${r.data.count === 1 ? "" : "s"} found`);
+    else toast.error(`Saved, but sync failed: ${r.data.error}`);
+    setAdding(null);
+    load();
+  };
+
+  const sync = async (id?: string) => {
+    setBusy(true);
+    const r = await api<{ ok: number; failed: number }>("/hotel/api/channels", "PATCH", id ? { id } : {});
+    setBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    if (r.data.failed) toast.error(`${r.data.ok} synced, ${r.data.failed} failed`);
+    else toast.success(`${r.data.ok} calendar${r.data.ok === 1 ? "" : "s"} synced`);
+    load();
+  };
+
+  const remove = async (i: Imp) => {
+    if (!(await confirmDialog(`Disconnect ${i.name}? Its bookings will no longer block this room.`))) return;
+    const r = await api(`/hotel/api/channels?id=${i.id}`, "DELETE");
+    if (!r.ok) return toast.error(r.error);
+    load();
+  };
+
+  if (!rooms) return <PageSkeleton />;
+  const anyImports = rooms.some((r) => r.imports.length);
+
+  return (
+    <div className="max-w-5xl">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-1">OTA calendar sync</h1>
+          <p className="text-gray-500 text-sm">Airbnb, Booking.com, Agoda and other sites that support iCal. For MakeMyTrip / Goibibo, see the tips below.</p>
+        </div>
+        {anyImports && <button disabled={busy} onClick={() => sync()} className={`${btnSoft} inline-flex items-center gap-2`}><RefreshCw className="w-4 h-4" aria-hidden="true" /> Sync all now</button>}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4 text-sm text-gray-700 space-y-1">
+        <p><b>1. Our calendar → the site:</b> copy the room&apos;s link and paste it in the site&apos;s &ldquo;Import calendar&rdquo;. Our bookings then block the room there.</p>
+        <p><b>2. Site&apos;s calendar → here:</b> copy the site&apos;s &ldquo;Export calendar&rdquo; link and add it here. Their bookings block the room here.</p>
+        <p className="text-xs text-gray-500">Sites refresh calendars every few hours, so keep a small gap. Calendars here refresh every hour and when you press Sync.</p>
+      </div>
+
+      {/* MMT / Goibibo iCal nahi dete — bina channel manager ke double booking se bachne ke tips */}
+      <details className="bg-amber-50 rounded-xl border border-amber-200 p-4 mb-4 text-sm text-gray-700">
+        <summary className="font-semibold text-gray-900 cursor-pointer">Using MakeMyTrip / Goibibo? Avoid double bookings without a channel manager</summary>
+        <ul className="mt-3 space-y-2 list-disc pl-5">
+          <li><b>Open only a few rooms there.</b> MakeMyTrip counts rooms by room type, not room number. If you have 5 Standard rooms, show only 2 on MakeMyTrip and keep those 2 for their guests.</li>
+          <li><b>Add their bookings here right away.</b> When the InGo-MMT app shows a new booking, add it in Bookings so the room is blocked here too.</li>
+          <li><b>Close rooms there when you fill up.</b> If walk-ins or other sites fill a room type for a date, lower that date&apos;s rooms in the InGo-MMT app. It takes a minute.</li>
+        </ul>
+        <p className="mt-3 text-xs text-gray-500">MakeMyTrip and Goibibo share one extranet (InGo-MMT), so doing this once covers both. A paid channel manager (like STAAH or eZee) can sync them automatically.</p>
+      </details>
+
+      <OtaEmails />
+
+      {rooms.length === 0 ? (
+        <p className="bg-white rounded-xl border p-8 text-center text-gray-500">Add rooms first in Rooms &amp; rates.</p>
+      ) : (
+        <div className="grid gap-3">
+          {rooms.map((r) => (
+            <div key={r.id} className="bg-white rounded-xl border border-gray-200 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-gray-900">Room {r.number} <span className="text-xs font-normal text-gray-500">{r.roomType}</span></p>
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => copy(r.exportUrl)} className={`${btnSoft} inline-flex items-center gap-1.5`}><Copy className="w-4 h-4" aria-hidden="true" /> Copy our link</button>
+                  <button onClick={() => setAdding({ roomId: r.id, name: "Airbnb", url: "" })} className={`${btnPrimary} inline-flex items-center gap-1.5`}><Globe className="w-4 h-4" aria-hidden="true" /> Add site</button>
+                </div>
+              </div>
+              {r.imports.length > 0 && (
+                <ul className="mt-3 divide-y text-sm">
+                  {r.imports.map((i) => (
+                    <li key={i.id} className="py-2 flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-gray-900">{i.name}</span>
+                      <span className="text-xs text-gray-500">{i.upcoming} upcoming booking{i.upcoming === 1 ? "" : "s"}{i.lastSyncAt ? ` · synced ${when(i.lastSyncAt)}` : ""}</span>
+                      {i.lastError && <span className="text-xs text-red-600">⚠ {i.lastError}</span>}
+                      <span className="ml-auto flex gap-1">
+                        <button disabled={busy} onClick={() => sync(i.id)} aria-label={`Sync ${i.name}`} title="Sync now" className="w-9 h-9 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-600"><RefreshCw className="w-4 h-4" /></button>
+                        <button onClick={() => remove(i)} aria-label={`Disconnect ${i.name}`} className="w-9 h-9 rounded-lg hover:bg-red-50 text-red-600 flex items-center justify-center"><Trash2 className="w-4 h-4" /></button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {adding && (
+        <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4">
+          <form onSubmit={add} className="bg-white rounded-t-2xl sm:rounded-2xl p-5 max-w-md w-full space-y-3">
+            <h3 className="text-lg font-bold text-gray-900">Add site calendar · Room {rooms.find((r) => r.id === adding.roomId)?.number}</h3>
+            <label className="block text-sm font-medium text-gray-700">
+              Site
+              <select className={`${input} mt-1`} value={SITES.includes(adding.name) ? adding.name : "Other"} onChange={(e) => setAdding({ ...adding, name: e.target.value })}>
+                {SITES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm font-medium text-gray-700">
+              Calendar link (.ics) from the site
+              <input className={`${input} mt-1`} value={adding.url} onChange={(e) => setAdding({ ...adding, url: e.target.value })} placeholder="https://www.airbnb.com/calendar/ical/….ics" required />
+            </label>
+            <div className="flex gap-2">
+              <button disabled={busy} className={`${btnPrimary} flex-1`}>{busy ? "Connecting…" : "Connect"}</button>
+              <button type="button" onClick={() => setAdding(null)} className={btnSoft}>Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

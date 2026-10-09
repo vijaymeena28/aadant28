@@ -1,0 +1,248 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { readRange } from "@/lib/hotel/date-range";
+import { askDiscount, canGiveDiscount } from "@/lib/hotel/discount";
+import { nightlyRates, sumRates, toStored } from "@/lib/hotel/rates";
+import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
+import { jsonError, requireAuth } from "@/lib/api";
+import { nextSeq } from "@/lib/counter";
+import {
+  BOOKING_SOURCES, HotelError, ID_TYPES, foreignSchema, PAY_METHODS, clashMessage, cleanPhone, computeBill, dateKey, findClash, lockRoom,
+  money, nightsBetween, parseDateKey, today,
+} from "@/lib/hotel";
+
+// Booking list — view: arrivals (aane wale) / inhouse (ruke hue) / past / cancelled
+export async function GET(request: Request) {
+  try {
+    const auth = await requireAuth("frontdesk");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const url = new URL(request.url);
+    const view = url.searchParams.get("view") || "arrivals";
+    const q = (url.searchParams.get("q") || "").trim().slice(0, 50);
+    // Date filter — in dino mein jo stay chal raha ho (checkIn..checkOut)
+    const range = readRange(url);
+
+    const statusFor: Record<string, Prisma.BookingWhereInput> = {
+      arrivals: { status: "RESERVED" },
+      inhouse: { status: "CHECKED_IN" },
+      past: { status: "CHECKED_OUT" },
+      cancelled: { status: { in: ["CANCELLED", "NO_SHOW"] } },
+    };
+    const where: Prisma.BookingWhereInput = {
+      outletId: ctx.outletId,
+      ...(statusFor[view] ?? statusFor.arrivals),
+      ...(q
+        ? {
+            OR: [
+              { bookingNumber: { contains: q, mode: "insensitive" } },
+              { guest: { name: { contains: q, mode: "insensitive" } } },
+              { guest: { phone: { contains: q } } },
+              { room: { number: { equals: q, mode: "insensitive" } } },
+            ],
+          }
+        : {}),
+      ...(range?.toDate ? { checkIn: { lte: range.toDate } } : {}),
+      ...(range?.fromDate ? { checkOut: { gte: range.fromDate } } : {}),
+    };
+    const upcoming = view === "arrivals" || view === "inhouse";
+
+    const [rows, gst] = await Promise.all([
+      db.booking.findMany({
+        where,
+        // Din ke group ke hisaab se: aane wale checkIn se, checked out checkOut se (naya pehle)
+        orderBy: upcoming ? [{ checkIn: "asc" }, { createdAt: "asc" }] : view === "past" ? [{ checkOut: "desc" }, { updatedAt: "desc" }] : [{ checkIn: "desc" }],
+        take: 200,
+        include: {
+          guest: { select: { name: true, phone: true } },
+          room: { select: { number: true } },
+          roomType: { select: { name: true } },
+          charges: { select: { amount: true } },
+          payments: { select: { amount: true } },
+        },
+      }),
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { roomGstEnabled: true } }),
+    ]);
+
+    const data = rows.map((b) => {
+      const bill = computeBill(b, !!gst?.roomGstEnabled);
+      return {
+        id: b.id,
+        bookingNumber: b.bookingNumber,
+        status: b.status,
+        source: b.source,
+        guestName: b.guest.name,
+        guestPhone: b.guest.phone,
+        roomNumber: b.room.number,
+        roomType: b.roomType.name,
+        checkIn: dateKey(b.checkIn),
+        checkOut: dateKey(b.checkOut),
+        nights: bill.nights,
+        adults: b.adults,
+        children: b.children,
+        // Check-out ho gaya toh final bill, warna abhi tak ka andaaza
+        total: b.total != null ? Number(b.total) : bill.total,
+        paid: bill.paid,
+        due: money((b.total != null ? Number(b.total) : bill.total) - bill.paid),
+      };
+    });
+
+    return NextResponse.json({ success: true, data: { bookings: data, today: dateKey(today()) } });
+  } catch (error) {
+    console.error("List bookings error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}
+
+const guestSchema = z.object({
+  name: z.string().trim().min(2, "Please enter the guest's name").max(80),
+  phone: z.string().max(20),
+  email: z.string().trim().email("Please enter a valid email").max(200).optional().or(z.literal("")),
+  address: z.string().trim().max(300).optional(),
+  idType: z.enum(ID_TYPES).optional().or(z.literal("")),
+  idNumber: z.string().trim().max(40).optional(),
+  foreignInfo: foreignSchema,
+});
+
+const createSchema = z.object({
+  roomId: z.string().min(1, "Please choose a room"),
+  checkIn: z.string(),
+  checkOut: z.string(),
+  adults: z.coerce.number().int().min(1, "At least 1 adult").max(20),
+  children: z.coerce.number().int().min(0).max(20).default(0),
+  extraBeds: z.coerce.number().int().min(0).max(5).default(0),
+  // Khaali = room type ka rate
+  ratePerNight: z.coerce.number().min(0).max(500000).optional(),
+  source: z.enum(BOOKING_SOURCES).default("WALK_IN"),
+  notes: z.string().trim().max(500).optional(),
+  // true = guest abhi saamne hai — seedha check-in
+  walkIn: z.boolean().default(false),
+  guest: guestSchema,
+  advance: z
+    .object({ amount: z.coerce.number().min(0).max(5000000), method: z.enum(PAY_METHODS) })
+    .optional(),
+});
+
+// Nayi booking (aage ki) ya walk-in (abhi check-in)
+export async function POST(request: Request) {
+  try {
+    const auth = await requireAuth("frontdesk");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+
+    const parsed = createSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid details", 400);
+    const d = parsed.data;
+
+    const phone = cleanPhone(d.guest.phone);
+    if (!phone) return jsonError("Please enter a valid 10-digit mobile number", 400);
+
+    const checkIn = parseDateKey(d.checkIn);
+    const checkOut = parseDateKey(d.checkOut);
+    if (!checkIn || !checkOut) return jsonError("Please choose check-in and check-out dates", 400);
+    if (checkOut <= checkIn) return jsonError("Check-out must be after check-in", 400);
+    if (nightsBetween(checkIn, checkOut) > 90) return jsonError("A booking can be for at most 90 nights", 400);
+
+    const now = today();
+    if (d.walkIn && checkIn.getTime() !== now.getTime()) return jsonError("Walk-in check-in must start today", 400);
+    if (checkIn < now) return jsonError("Check-in date cannot be in the past", 400);
+    // Check-in pe ID zaroori (hotel register / police verification)
+    if (d.walkIn && (!d.guest.idType || !d.guest.idNumber)) {
+      return jsonError("Please enter the guest's ID proof to check in", 400);
+    }
+
+    const booking = await db.$transaction(async (tx) => {
+      await lockRoom(tx, d.roomId);
+
+      const room = await tx.room.findFirst({
+        where: { id: d.roomId, outletId: ctx.outletId, isActive: true },
+        include: { roomType: true },
+      });
+      if (!room) throw new HotelError("Room not found", 404);
+      if (d.walkIn && room.status !== "AVAILABLE") {
+        throw new HotelError(
+          room.status === "CLEANING"
+            ? `Room ${room.number} is not cleaned yet. Mark it ready in Housekeeping first.`
+            : `Room ${room.number} is ${room.status.toLowerCase()} right now`
+        );
+      }
+
+      const clash = await findClash(tx, room.id, checkIn, checkOut);
+      if (clash) throw new HotelError(clashMessage(clash), 409);
+
+      // Purana guest (same phone) — details naye se update
+      const g = d.guest;
+      const guestData = {
+        name: g.name,
+        email: g.email || undefined,
+        address: g.address || undefined,
+        idType: g.idType || undefined,
+        idNumber: g.idNumber || undefined,
+        // null = Indian (purana videshi data hatao), undefined = mat chhuo
+        foreignInfo: g.foreignInfo === undefined ? undefined : g.foreignInfo === null ? Prisma.DbNull : g.foreignInfo,
+      };
+      const guest = await tx.guest.upsert({
+        where: { restaurantId_phone: { restaurantId: ctx.restaurantId, phone } },
+        create: { restaurantId: ctx.restaurantId, phone, ...guestData },
+        update: guestData,
+      });
+
+      // Rate calendar — har raat ka rate (normal / weekend / tyohar). Staff ne apna rate likha toh woh har raat (flat)
+      const calendar = await nightlyRates(tx, room.roomTypeId, checkIn, checkOut);
+      const typeRate = calendar.length ? sumRates(calendar) / calendar.length : Number(room.roomType.baseRate);
+      const flat = d.ratePerNight !== undefined;
+      const wantedRate = flat ? d.ratePerNight! : typeRate;
+      // Calendar se kam rate — ijazat na ho toh calendar ka rate lagao aur kam rate manzoori ke liye bhejo
+      const rateOk = !flat || wantedRate >= typeRate || (await canGiveDiscount(ctx, tx));
+      const useCalendar = !flat || !rateOk;
+
+      const seq = await nextSeq(tx, `booking:${ctx.outletId}`);
+      const created = await tx.booking.create({
+        data: {
+          restaurantId: ctx.restaurantId,
+          outletId: ctx.outletId,
+          bookingNumber: `BK-${String(seq).padStart(4, "0")}`,
+          guestId: guest.id,
+          roomId: room.id,
+          roomTypeId: room.roomTypeId,
+          status: d.walkIn ? "CHECKED_IN" : "RESERVED",
+          source: d.walkIn ? "WALK_IN" : d.source,
+          checkIn,
+          checkOut,
+          adults: d.adults,
+          children: d.children,
+          extraBeds: d.extraBeds,
+          ratePerNight: useCalendar ? (calendar[0]?.rate ?? typeRate) : wantedRate,
+          nightRates: useCalendar && calendar.length ? toStored(calendar) : undefined,
+          extraBedRate: room.roomType.extraBedRate,
+          checkedInAt: d.walkIn ? new Date() : null,
+          notes: d.notes || null,
+          createdById: ctx.userId,
+        },
+      });
+
+      if (d.advance && d.advance.amount > 0) {
+        await tx.bookingPayment.create({
+          data: { bookingId: created.id, amount: d.advance.amount, method: d.advance.method, note: "Advance", createdById: ctx.userId },
+        });
+      }
+
+      if (d.walkIn) {
+        await tx.room.update({ where: { id: room.id }, data: { status: "OCCUPIED", statusUpdatedAt: new Date() } });
+      }
+      if (!rateOk) await askDiscount(tx, ctx, created.id, "RATE", wantedRate, typeRate);
+      return { ...created, discountPending: !rateOk };
+    });
+
+    // Aage ki booking — guest ko WhatsApp pe confirm (walk-in ko nahi, woh saamne hai)
+    if (!d.walkIn) queueBookingWhatsApp(booking.id, "BOOKING_CONFIRM");
+    return NextResponse.json({ success: true, data: { id: booking.id, bookingNumber: booking.bookingNumber, discountPending: booking.discountPending } });
+  } catch (error) {
+    if (error instanceof HotelError) return jsonError(error.message, error.status);
+    console.error("Create booking error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}

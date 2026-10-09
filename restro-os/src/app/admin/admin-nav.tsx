@@ -4,14 +4,26 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const tabs = [
-  { href: "/admin", label: "Overview" },
-  { href: "/admin/restaurants", label: "Restaurants" },
-  { href: "/admin/enquiries", label: "Enquiries" },
-  { href: "/admin/trial-codes", label: "Trial Codes" },
-  { href: "/admin/qr-orders", label: "QR Orders" },
-  { href: "/admin/qr-products", label: "QR Print Items" },
-  { href: "/admin/settings", label: "Settings" },
+// Restaurant / Hotel / Common — alag groups, taaki pata rahe kaunsa page kiska hai
+const groups: { title: string | null; tabs: { href: string; label: string }[] }[] = [
+  { title: null, tabs: [{ href: "/admin", label: "Overview" }] },
+  {
+    title: "Restaurant",
+    tabs: [
+      { href: "/admin/restaurants", label: "Restaurants" },
+      { href: "/admin/qr-orders", label: "QR Orders" },
+      { href: "/admin/qr-products", label: "QR Print Items" },
+    ],
+  },
+  { title: "Hotel", tabs: [{ href: "/admin/hotels", label: "Hotels" }] },
+  {
+    title: "Common",
+    tabs: [
+      { href: "/admin/enquiries", label: "Enquiries" },
+      { href: "/admin/trial-codes", label: "Trial Codes" },
+      { href: "/admin/settings", label: "Settings" },
+    ],
+  },
 ];
 
 export function AdminNav() {
@@ -31,7 +43,12 @@ export function AdminNav() {
 
   return (
     <nav className="mx-auto max-w-7xl px-4 sm:px-6 flex gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-      {tabs.map((t) => {
+      {groups.map((g) => (
+        <div key={g.title ?? "home"} className="flex items-end shrink-0">
+          {g.title && (
+            <span className="self-center ml-3 mr-1 pl-3 border-l border-white/20 text-[10px] font-bold uppercase tracking-wider text-white/45">{g.title}</span>
+          )}
+      {g.tabs.map((t) => {
         const active = t.href === "/admin" ? pathname === "/admin" : pathname.startsWith(t.href);
         const badge = t.href === "/admin/enquiries" && newEnquiries > 0 ? newEnquiries : 0;
         return (
@@ -51,6 +68,8 @@ export function AdminNav() {
           </Link>
         );
       })}
+        </div>
+      ))}
     </nav>
   );
 }

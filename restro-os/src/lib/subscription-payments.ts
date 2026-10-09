@@ -10,9 +10,10 @@ export async function activateSubscription(subscriptionId: string, razorpayPayme
 
     const now = new Date();
     const current = await tx.subscription.findFirst({
-      // Usi branch ke chalte plan ke baad se shuru (doosri branch ka plan isme nahi judta)
+      // Usi branch + usi product ke chalte plan ke baad se shuru (doosri branch / doosre product ka plan isme nahi judta)
       where: {
         userId: sub.userId,
+        product: sub.product,
         status: "ACTIVE",
         endDate: { gt: now },
         id: { not: sub.id },
@@ -25,10 +26,13 @@ export async function activateSubscription(subscriptionId: string, razorpayPayme
     const endDate = new Date(startDate);
     endDate.setDate(endDate.getDate() + sub.plan.duration);
 
-    // Owner ka restaurant ho toh plan usse jodo
+    // Owner ka usi product ka business (restaurant / hotel) ho toh plan usse jodo
+    // Ye function dono product ke payment sambhalta hai (webhook ek hi hai) — isliye sub.product se, PRODUCT se nahi
     const ownerRestaurant = sub.restaurantId
       ? null
-      : await tx.restaurantUser.findFirst({ where: { userId: sub.userId, role: "OWNER", isActive: true } });
+      : await tx.restaurantUser.findFirst({
+          where: { userId: sub.userId, role: "OWNER", isActive: true, restaurant: { businessType: sub.product } },
+        });
 
     return tx.subscription.update({
       where: { id: sub.id },

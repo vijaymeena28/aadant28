@@ -2,6 +2,7 @@ import { randomInt } from "crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { activeSubscriptionForRestaurant, activeSubscriptionForUser, isFreeUser } from "@/lib/subscription";
+import { PRODUCT } from "@/lib/product";
 
 // Trial code helpers — admin API aur owner redeem API dono yahi use karte hain
 
@@ -59,7 +60,8 @@ export async function redeemTrialCode(params: {
   }
   if (code.maxUses != null && code.usedCount >= code.maxUses) return fail(LIMIT_MSG);
 
-  if (await db.trialRedemption.findUnique({ where: { userId } })) return fail(ALREADY_MSG);
+  // Trial isi product (restaurant / hotel) pe — doosre product ka trial alag
+  if (await db.trialRedemption.findUnique({ where: { userId_product: { userId, product: PRODUCT } } })) return fail(ALREADY_MSG);
 
   const active = restaurantId
     ? await activeSubscriptionForRestaurant(restaurantId)
@@ -83,6 +85,7 @@ export async function redeemTrialCode(params: {
           userId,
           restaurantId: restaurantId || null,
           planId: code.planId,
+          product: PRODUCT,
           status: "ACTIVE",
           amount: 0,
           source: "TRIAL_CODE",
@@ -92,8 +95,8 @@ export async function redeemTrialCode(params: {
         },
       });
       try {
-        // userId unique — do request ek saath aayein toh bhi ek hi trial
-        await tx.trialRedemption.create({ data: { codeId: code.id, userId, subscriptionId: created.id } });
+        // userId + product unique — do request ek saath aayein toh bhi ek hi trial
+        await tx.trialRedemption.create({ data: { codeId: code.id, userId, product: PRODUCT, subscriptionId: created.id } });
       } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new AlreadyUsedError();
         throw err;

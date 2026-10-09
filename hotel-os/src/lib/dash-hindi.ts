@@ -1,0 +1,260 @@
+import { HOTEL_HI, HOTEL_HI_PATTERNS } from "@/lib/dash-hindi-hotel";
+
+// Dashboard ka Hindi shabdkosh — English UI text → Hindi. Jo yahan nahi, woh English hi rehta hai.
+// Restaurant (restro-os) wala shabdkosh + hotel ke shabd (dash-hindi-hotel.ts) — hotel wale upar se likhte hain.
+// Pehla hissa: sidebar, Dashboard, Live Orders, KOT, Billing, New Order, alerts.
+// Dish / customer ke naam kabhi nahi badalte (wo yahan hote hi nahi).
+
+export const HI: Record<string, string> = {
+  // Sidebar
+  Overview: "ओवरव्यू",
+  Dashboard: "डैशबोर्ड",
+  Insights: "इनसाइट्स",
+  "Daily report": "रोज़ का हिसाब",
+  "Live Orders": "लाइव ऑर्डर",
+  KOT: "KOT",
+  "Menu & Tables": "मेन्यू और टेबल",
+  Menu: "मेन्यू",
+  "Tables & QR": "टेबल और QR",
+  Inventory: "स्टॉक",
+  Sales: "बिक्री",
+  Billing: "बिलिंग",
+  "GST report": "GST रिपोर्ट",
+  Customers: "ग्राहक",
+  Rewards: "रिवॉर्ड",
+  Offers: "ऑफ़र",
+  Team: "टीम",
+  Staff: "स्टाफ़",
+  "Attendance & Salary": "हाज़िरी और सैलरी",
+  Account: "अकाउंट",
+  Payments: "पेमेंट",
+  "Order QR Prints": "QR प्रिंट ऑर्डर",
+  Settings: "सेटिंग्स",
+  Branches: "ब्रांच",
+  Subscription: "सब्सक्रिप्शन",
+  "New Order": "नया ऑर्डर",
+  "AADANT28 app": "AADANT28 ऐप",
+  "Manage orders on the go": "कहीं से भी ऑर्डर संभालें",
+  "Download app": "ऐप डाउनलोड करें",
+  "Change password": "पासवर्ड बदलें",
+  Logout: "लॉग आउट",
+  "Collapse sidebar": "साइडबार छोटा करें",
+  "Expand sidebar": "साइडबार बड़ा करें",
+  "Your restaurant": "आपका रेस्टोरेंट",
+  Restaurant: "रेस्टोरेंट",
+
+  // Dashboard home
+  "Welcome back to": "फिर से स्वागत है —",
+  "Today's Orders": "आज के ऑर्डर",
+  "Today’s Orders": "आज के ऑर्डर",
+  Collected: "वसूली",
+  "Collected today": "आज की वसूली",
+  "In Kitchen": "किचन में",
+  "Open Tables": "खुली टेबल",
+  "Quick Actions": "जल्दी के काम",
+  "View Orders": "ऑर्डर देखें",
+  "Manage Menu": "मेन्यू संभालें",
+  "Manage Tables": "टेबल संभालें",
+  View: "देखें",
+  cancelled: "रद्द",
+  "ready to serve": "परोसने को तैयार",
+  "bill pending": "बिल बाकी",
+  "Prep for tomorrow": "कल की तैयारी",
+  "Expected orders": "अनुमानित ऑर्डर",
+  Busiest: "सबसे व्यस्त",
+  "Keep ready": "तैयार रखें",
+  "May run short": "कम पड़ सकता है",
+  "Open inventory →": "स्टॉक खोलें →",
+  "Not enough data yet": "अभी पूरा डेटा नहीं",
+
+  // Order statuses
+  New: "नया",
+  Accepted: "स्वीकार",
+  Preparing: "बन रहा है",
+  Ready: "तैयार",
+  "Ready!": "तैयार!",
+  Served: "परोसा गया",
+  Completed: "पूरा",
+  Cancelled: "रद्द",
+  Cooking: "बन रहा है",
+  Done: "हो गया",
+  All: "सब",
+
+  // Live orders
+  "active •": "चालू •",
+  "new • Auto-refreshes every 5s": "नए • हर 5 सेकंड में अपडेट",
+  Refresh: "रीफ़्रेश",
+  "All tables": "सभी टेबल",
+  "Filter by table": "टेबल चुनें",
+  "Search order #, table, customer or dish…": "ऑर्डर #, टेबल, ग्राहक या डिश खोजें…",
+  "Accept Order": "ऑर्डर स्वीकार करें",
+  "Accept order": "ऑर्डर स्वीकार करें",
+  Accept: "स्वीकार करें",
+  "Start Preparing": "बनाना शुरू करें",
+  "Mark Ready": "तैयार करें",
+  "Mark Served": "परोस दिया",
+  Complete: "पूरा करें",
+  "Print KOT": "KOT प्रिंट",
+  Print: "प्रिंट",
+  "Paid online": "ऑनलाइन भुगतान",
+  "Paid online ✓": "ऑनलाइन भुगतान ✓",
+  "Pay at counter": "काउंटर पर भुगतान",
+  "Collect cash or card when they leave": "जाते समय कैश या कार्ड लें",
+  "Online payment": "ऑनलाइन भुगतान",
+  "UPI — verify payment": "UPI — भुगतान जाँचें",
+  Received: "मिल गया",
+  "Not received": "नहीं मिला",
+  "Not Received": "नहीं मिला",
+  "Payment Received": "भुगतान मिल गया",
+  "No orders yet": "अभी कोई ऑर्डर नहीं",
+  "No orders here yet today": "आज यहाँ अभी कोई ऑर्डर नहीं",
+  "No orders match your search": "खोज से कोई ऑर्डर नहीं मिला",
+  "New in this round": "इस राउंड में नया",
+  "Already at this table:": "इस टेबल पर पहले से:",
+  "Extra order · Round": "अतिरिक्त ऑर्डर · राउंड",
+  "· Table": "· टेबल",
+  "need attention": "ध्यान चाहिए",
+  "Ask the owner or cashier to confirm this payment.": "यह भुगतान मालिक या कैशियर से पक्का करवाएँ।",
+  "Ask the cashier or manager to verify this payment.": "यह भुगतान कैशियर या मैनेजर से जँचवाएँ।",
+  "Just now": "अभी",
+  "Waiter needed": "वेटर चाहिए",
+  "Water needed": "पानी चाहिए",
+  "Bill requested": "बिल माँगा",
+
+  // KOT
+  "Kitchen Orders (KOT)": "किचन ऑर्डर (KOT)",
+  "active orders • Auto-refreshes": "चालू ऑर्डर • अपने आप अपडेट",
+  "Start Cooking": "बनाना शुरू करें",
+  "No active orders for kitchen": "किचन के लिए कोई चालू ऑर्डर नहीं",
+  "Nothing cooking right now": "अभी कुछ नहीं बन रहा",
+
+  // Billing
+  "Generate bills, collect payments and free up tables": "बिल बनाएँ, पैसे लें और टेबल खाली करें",
+  "Today's Collection": "आज की वसूली",
+  "Today’s Collection": "आज की वसूली",
+  "Bills Today": "आज के बिल",
+  "Cash / UPI / Card": "कैश / UPI / कार्ड",
+  "No tables are occupied right now": "अभी कोई टेबल भरी नहीं है",
+  "All tables are free — no bills pending": "सभी टेबल खाली हैं — कोई बिल बाकी नहीं",
+  "Today's Bills": "आज के बिल",
+  "Today’s Bills": "आज के बिल",
+  "No bills generated today": "आज कोई बिल नहीं बना",
+  "No bills settled yet today": "आज अभी कोई बिल पूरा नहीं हुआ",
+  "Settle Bill": "बिल पूरा करें",
+  "Settle bill": "बिल पूरा करें",
+  "Print bill": "बिल प्रिंट",
+  "Print bill for customer (before payment)": "ग्राहक के लिए बिल प्रिंट (भुगतान से पहले)",
+  "Payment method": "भुगतान का तरीका",
+  Cash: "कैश",
+  Card: "कार्ड",
+  Other: "अन्य",
+  Online: "ऑनलाइन",
+  Subtotal: "कुल (टैक्स से पहले)",
+  Discount: "छूट",
+  "Discount (₹)": "छूट (₹)",
+  "Note (optional)": "नोट (वैकल्पिक)",
+  Total: "कुल",
+  "Amount Due": "बाकी रकम",
+  Change: "छुट्टा",
+  "Cash received ₹": "मिला कैश ₹",
+  Send: "भेजें",
+  "WhatsApp bill": "WhatsApp बिल",
+  "Close Table": "टेबल बंद करें",
+  "Table closed": "टेबल बंद",
+  "All orders for this table were cancelled. Close the table?": "इस टेबल के सभी ऑर्डर रद्द हुए। टेबल बंद करें?",
+  "Food is served — mark them done and settle": "खाना परोस दिया — पूरा मानकर बिल करें",
+  "Fully paid online — Close Table": "पूरा ऑनलाइन भुगतान — टेबल बंद करें",
+  "Bill No.": "बिल नं.",
+  Table: "टेबल",
+  Customer: "ग्राहक",
+  Payment: "भुगतान",
+  Time: "समय",
+  "Round 1": "राउंड 1",
+  paid: "भुगतान हुआ",
+  Applied: "लगा दिया",
+  Apply: "लगाएँ",
+
+  // New order
+  "Pick a table. Busy tables add to the running bill.": "टेबल चुनें। भरी टेबल का ऑर्डर उसी बिल में जुड़ेगा।",
+  "Tap items to add them": "डिश जोड़ने के लिए टैप करें",
+  "Search dishes…": "डिश खोजें…",
+  "Customer name": "ग्राहक का नाम",
+  "Mobile (optional)": "मोबाइल (वैकल्पिक)",
+  "Instruction for kitchen (optional)": "किचन के लिए निर्देश (वैकल्पिक)",
+  "Note (less spicy…)": "नोट (कम तीखा…)",
+  "Back to tables": "टेबल पर वापस",
+  "Choose one": "एक चुनें",
+  "Add-ons": "ऐड-ऑन",
+  Free: "खाली",
+  Veg: "वेज",
+  "Non-veg": "नॉन-वेज",
+  Egg: "अंडा",
+  "No available menu items.": "मेन्यू में कोई डिश उपलब्ध नहीं।",
+  "No tables yet.": "अभी कोई टेबल नहीं।",
+
+  // Alerts / misc
+  "Sound ON": "आवाज़ चालू",
+  "Sound OFF — click to enable": "आवाज़ बंद — चालू करने के लिए क्लिक करें",
+  "Phone alert ON": "फ़ोन अलर्ट चालू",
+  "Phone alert OFF": "फ़ोन अलर्ट बंद",
+  "No internet connection": "इंटरनेट नहीं है",
+  "Can't reach the server": "सर्वर से जुड़ नहीं पा रहे",
+  "Log in again": "फिर से लॉग इन करें",
+  "Try again": "फिर कोशिश करें",
+  "Network problem — please try again": "नेटवर्क की समस्या — फिर कोशिश करें",
+  "Order cancelled": "ऑर्डर रद्द",
+  "Payment confirmed — order sent to kitchen": "भुगतान पक्का — ऑर्डर किचन भेजा",
+  Close: "बंद करें",
+};
+
+// Badalte number wale text — pura text ek saath
+export const HI_PATTERNS: [RegExp, string][] = [
+  [/^Active \((\d+)\)$/, "चालू ($1)"],
+  [/^New \((\d+)\)$/, "नए ($1)"],
+  [/^Late · (\d+) min$/, "देर · $1 मिनट"],
+  [/^(\d+) min$/, "$1 मिनट"],
+  [/^(\d+) min ago$/, "$1 मिनट पहले"],
+  [/^New order #(\d+) · Table (.+)$/, "नया ऑर्डर #$1 · टेबल $2"],
+  [/^Table (.+) — extra order \(Round (\d+)\)$/, "टेबल $1 — अतिरिक्त ऑर्डर (राउंड $2)"],
+  [/^Round (\d+) · extra order$/, "राउंड $1 · अतिरिक्त ऑर्डर"],
+  [/^Collected ₹(\d+) — Close Table$/, "₹$1 मिले — टेबल बंद करें"],
+  [/^Return ₹(\d+)$/, "₹$1 लौटाएँ"],
+  [/^Short ₹(\d+)$/, "₹$1 कम"],
+  [/^Order #(\d+) accepted$/, "ऑर्डर #$1 स्वीकार"],
+  [/^Bill (.+) settled — table is free$/, "बिल $1 पूरा — टेबल खाली"],
+  [/^Customer says they paid (.+)\. Check your UPI app\.$/, "ग्राहक ने $1 भेजे हैं। अपना UPI ऐप देखें।"],
+  [/^(\d+) items?$/, "$1 आइटम"],
+  [/^(\d+) cancelled$/, "$1 रद्द"],
+  [/^(\d+) ready to serve$/, "$1 परोसने को तैयार"],
+  [/^(\d+) bills? • (₹[\d,]+) ordered$/, "$1 बिल • $2 का ऑर्डर"],
+  [/^(\d+) bills? pending$/, "$1 बिल बाकी"],
+  [/^\+ New Order$/, "+ नया ऑर्डर"],
+  [/^Prep for tomorrow \((\w+)\)$/, "कल की तैयारी ($1)"],
+  [/^Based on the last (\d+) (\w+?)s?$/, "पिछले $1 $2 के हिसाब से"],
+  [/^No orders on recent (\w+?)s yet — the forecast appears after a few weeks of orders\.$/, "हाल के $1 को कोई ऑर्डर नहीं — कुछ हफ़्तों के ऑर्डर के बाद अनुमान दिखेगा।"],
+  [/^(\d+) active orders • Auto-refreshes$/, "$1 चालू ऑर्डर • अपने आप अपडेट"],
+];
+
+// Din ke naam (forecast waghera mein)
+const DAYS: Record<string, string> = {
+  Sunday: "रविवार", Monday: "सोमवार", Tuesday: "मंगलवार", Wednesday: "बुधवार", Thursday: "गुरुवार", Friday: "शुक्रवार", Saturday: "शनिवार",
+};
+for (const [en, hi] of Object.entries(DAYS)) HI[en] = hi;
+
+// Hotel ke shabd — restaurant wale ka matlab alag ho toh hotel wala chale
+Object.assign(HI, HOTEL_HI);
+HI_PATTERNS.unshift(...HOTEL_HI_PATTERNS);
+
+export function toHindi(text: string): string | null {
+  const t = text.trim();
+  if (!t) return null;
+  const hit = HI[t];
+  if (hit) return text.replace(t, hit);
+  for (const [re, rep] of HI_PATTERNS) {
+    if (re.test(t)) {
+      const out = t.replace(re, rep).replace(/Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday/g, (d) => HI[d] ?? d);
+      return text.replace(t, out);
+    }
+  }
+  return null;
+}

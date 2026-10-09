@@ -1,0 +1,1969 @@
+// AUTO-COPY from restro-os/prisma/schema.prisma — yahan edit mat karo, db push sirf restro-os se.
+generator client {
+  provider        = "prisma-client-js"
+  // include = ek hi SQL query (JOIN) — pehle har relation ki alag query jaati thi
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Account kis kaam ka — Restaurant aur Hotel bilkul alag; jo liya wahi features milte hain
+enum BusinessType {
+  RESTAURANT
+  HOTEL
+}
+
+enum UserRole {
+  OWNER
+  MANAGER
+  CASHIER
+  KITCHEN
+  WAITER
+}
+
+enum FoodType {
+  VEG
+  NON_VEG
+  EGG
+}
+
+enum OrderStatus {
+  AWAITING_PAYMENT
+  NEW
+  ACCEPTED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum SessionStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  PARTIAL
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  OTHER
+  ONLINE
+}
+
+// Customer ne order ke waqt kaise pay kiya
+enum OrderPaymentMode {
+  COUNTER // restaurant pe baad mein (cash/card)
+  UPI_DIRECT // owner ke UPI ID pe — owner manually confirm karta hai
+  RAZORPAY_OWN // owner ka apna Razorpay account
+  RAZORPAY_PLATFORM // cafora28 ka Razorpay + Route — seedha owner ke bank mein settle
+}
+
+enum OnlinePaymentStatus {
+  CREATED // customer ko payment screen dikhi
+  CLAIMED // UPI: customer ne "I have paid" dabaya, owner verify karega
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum KOTStatus {
+  PENDING
+  PREPARING
+  COMPLETED
+}
+
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  password       String
+  name           String
+  phone          String?
+  isSaasAdmin    Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  // Password badalne pe +1 — purane device ke login cookie apne aap invalid
+  sessionVersion Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  restaurantUsers RestaurantUser[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+model Restaurant {
+  id                   String       @id @default(uuid())
+  name                 String
+  // RESTAURANT = menu/orders/KOT; HOTEL = rooms/bookings/housekeeping. Bante waqt chuna, baad mein nahi badalta
+  businessType         BusinessType @default(RESTAURANT)
+  // Hotel — standard check-in / check-out samay ("HH:MM", IST)
+  checkInTime          String       @default("12:00")
+  checkOutTime         String       @default("11:00")
+  // Hotel — room rent pe GST lagao (GST registered ho tabhi ON); slab rate ke hisaab se apne aap
+  roomGstEnabled       Boolean      @default(false)
+  // Hotel — weekend raatein (0 = Ravivar ... 6 = Shanivar); in raaton pe room type ka weekend rate
+  weekendDays          Int[]        @default([5, 6])
+  slug                 String       @unique
+  logo                 String?
+  description          String?
+  address              String?
+  city                 String?
+  phone                String?
+  email                String?
+  gstNumber            String?
+  googleReviewUrl      String?
+  instagramUrl         String?
+  facebookUrl          String?
+  // Customer QR page pe WhatsApp chat button — 10 digit mobile
+  whatsappNumber       String?
+  currency             String       @default("INR")
+  taxLabel             String       @default("GST")
+  taxPercent           Decimal      @default(0) @db.Decimal(5, 2)
+  serviceChargePercent Decimal      @default(0) @db.Decimal(5, 2)
+  collectCustomerName  Boolean      @default(true)
+  collectCustomerPhone Boolean      @default(true)
+  requireConsent       Boolean      @default(true)
+  // Order itne minute se pending ho toh kitchen der alert (0 = band)
+  kitchenAlertMinutes  Int          @default(15)
+  // "Kal ki tayari" phone notification ka ghanta (IST, 0–23); null = band. Subah (<12) = aaj ki tayari
+  prepNotifyHour       Int?         @default(22)
+  // Kis IST tareekh ko bheja — ek din mein ek hi baar
+  prepNotifiedOn       String?
+  // Din ka hisaab (daily sales report) notification ka ghanta (IST); null = band
+  reportHour           Int?         @default(23)
+  reportNotifiedOn     String?
+  // Customer QR menu pe "Popular" section
+  showPopular          Boolean      @default(true)
+  // Customer ke jhatpat instruction buttons ("Kam teekha", "No onion"...)
+  quickNotes           String[]     @default(["Less spicy", "Extra spicy", "No onion", "No garlic", "Jain", "Less oil", "Extra butter"])
+  // "Purane customer wapas bulao" ka WhatsApp sandesh — {name} ki jagah customer ka naam
+  winbackMessage       String?
+  isActive             Boolean      @default(true)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  outlets         Outlet[]
+  restaurantUsers RestaurantUser[]
+  customers       Customer[]
+  orders          Order[]
+  invoices        Invoice[]
+  auditLogs       AuditLog[]
+
+  @@map("restaurants")
+}
+
+model RestaurantUser {
+  id           String   @id @default(uuid())
+  userId       String
+  restaurantId String
+  role         UserRole @default(OWNER)
+  isActive     Boolean  @default(true)
+  // Kis branch ka staff — null = sab branches (owner / manager)
+  outletId     String?
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, restaurantId])
+  @@index([restaurantId, role])
+  @@map("restaurant_users")
+}
+
+model Outlet {
+  id             String   @id @default(uuid())
+  restaurantId   String
+  name           String
+  // Hotel — purana akela booking QR (ab BookingQr table; chhape hue purane QR ke liye rakha hai)
+  bookingQrToken String?  @unique
+  address        String?
+  city           String?
+  phone          String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  restaurant      Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  diningAreas     DiningArea[]
+  tables          Table[]
+  menuCategories  MenuCategory[]
+  menuItems       MenuItem[]
+  orders          Order[]
+  sessions        DiningSession[]
+  kots            KOT[]
+  invoices        Invoice[]
+  roomTypes       RoomType[]
+  rooms           Room[]
+  bookings        Booking[]
+  bookingRequests BookingRequest[]
+  bookingQrs      BookingQr[]
+  guestInfo       GuestInfo?
+  serviceItems    ServiceItem[]
+  serviceRequests ServiceRequest[]
+
+  @@index([restaurantId])
+  @@map("outlets")
+}
+
+model DiningArea {
+  id        String   @id @default(uuid())
+  outletId  String
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  outlet Outlet  @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  tables Table[]
+
+  @@index([outletId])
+  @@map("dining_areas")
+}
+
+model Table {
+  id           String   @id @default(uuid())
+  outletId     String
+  diningAreaId String
+  label        String
+  qrCodeId     String   @unique @default(uuid())
+  qrActive     Boolean  @default(true)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  outlet     Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  diningArea DiningArea      @relation(fields: [diningAreaId], references: [id], onDelete: Cascade)
+  sessions   DiningSession[]
+
+  @@unique([outletId, label])
+  @@index([diningAreaId])
+  @@map("tables")
+}
+
+model MenuCategory {
+  id          String   @id @default(uuid())
+  outletId    String
+  name        String
+  // Customer menu ka Hindi naam (khaali = English hi)
+  nameHi      String?
+  description String?
+  image       String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  outlet Outlet     @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  items  MenuItem[]
+
+  @@index([outletId, sortOrder])
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id            String   @id @default(uuid())
+  categoryId    String
+  outletId      String
+  name          String
+  description   String?
+  basePrice     Decimal  @db.Decimal(10, 2)
+  image         String?
+  foodType      FoodType @default(VEG)
+  isBestseller  Boolean  @default(false)
+  isAvailable   Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  // Owner ke chune "Suggest with" (upsell) — dusre MenuItem ids, max 3
+  suggestIds    String[] @default([])
+  // Hindi menu
+  nameHi        String?
+  descriptionHi String?
+  // Teekhapan 0 = nahi, 1 mild, 2 medium, 3 hot · Chef's special tag
+  spiceLevel    Int      @default(0)
+  isChefSpecial Boolean  @default(false)
+  // Combo — andar ki dishes [{ menuItemId, name, qty, price }] (price = banate waqt ka, "₹329 → ₹299" dikhane ke liye)
+  comboOf       Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  category MenuCategory  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  outlet   Outlet        @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  variants MenuVariant[]
+  addons   MenuAddon[]
+
+  @@index([categoryId, sortOrder])
+  @@index([outletId])
+  @@map("menu_items")
+}
+
+model MenuVariant {
+  id          String   @id @default(uuid())
+  menuItemId  String
+  name        String
+  price       Decimal  @db.Decimal(10, 2)
+  sortOrder   Int      @default(0)
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@index([menuItemId])
+  @@map("menu_variants")
+}
+
+model MenuAddon {
+  id          String   @id @default(uuid())
+  menuItemId  String
+  name        String
+  price       Decimal  @db.Decimal(10, 2)
+  sortOrder   Int      @default(0)
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@index([menuItemId])
+  @@map("menu_addons")
+}
+
+model Customer {
+  id            String    @id @default(uuid())
+  restaurantId  String
+  name          String?
+  phone         String?
+  email         String?
+  consentGiven  Boolean   @default(false)
+  firstVisit    DateTime  @default(now())
+  lastVisit     DateTime  @default(now())
+  totalOrders   Int       @default(0)
+  totalSpend    Decimal   @default(0) @db.Decimal(12, 2)
+  // "Wapas bulao" WhatsApp kab bheja
+  winbackSentAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  restaurant  Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  sessions    DiningSession[]
+  orders      Order[]
+  loyaltyCard LoyaltyCard?
+
+  @@unique([restaurantId, phone])
+  @@index([restaurantId, lastVisit])
+  @@map("customers")
+}
+
+model DiningSession {
+  id           String        @id @default(uuid())
+  tableId      String
+  outletId     String
+  restaurantId String
+  customerId   String?
+  status       SessionStatus @default(ACTIVE)
+  startedAt    DateTime      @default(now())
+  closedAt     DateTime?
+
+  table    Table     @relation(fields: [tableId], references: [id])
+  outlet   Outlet    @relation(fields: [outletId], references: [id])
+  customer Customer? @relation(fields: [customerId], references: [id])
+  orders   Order[]
+  invoice  Invoice?
+
+  @@index([tableId, status])
+  @@index([restaurantId, status])
+  @@map("dining_sessions")
+}
+
+model Order {
+  id                 String           @id @default(uuid())
+  orderNumber        Int
+  sessionId          String
+  outletId           String
+  restaurantId       String
+  tableId            String
+  customerId         String?
+  status             OrderStatus      @default(NEW)
+  roundNumber        Int              @default(1)
+  specialInstruction String?
+  subtotal           Decimal          @default(0) @db.Decimal(12, 2)
+  tax                Decimal          @default(0) @db.Decimal(12, 2)
+  total              Decimal          @default(0) @db.Decimal(12, 2)
+  // Offer (Happy Hour waghera) ka discount — subtotal mein se kata, tax uske baad
+  discount           Decimal          @default(0) @db.Decimal(12, 2)
+  offerName          String?
+  paymentMode        OrderPaymentMode @default(COUNTER)
+  paidOnline         Boolean          @default(false)
+  // Kitchen der alert ek hi baar bheja jaye
+  delayAlertedAt     DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  session       DiningSession        @relation(fields: [sessionId], references: [id])
+  outlet        Outlet               @relation(fields: [outletId], references: [id])
+  restaurant    Restaurant           @relation(fields: [restaurantId], references: [id])
+  customer      Customer?            @relation(fields: [customerId], references: [id])
+  items         OrderItem[]
+  kot           KOT?
+  statusHistory OrderStatusHistory[]
+  payment       OnlinePayment?
+
+  @@index([restaurantId, createdAt])
+  @@index([outletId, status])
+  @@index([sessionId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                 String   @id @default(uuid())
+  orderId            String
+  menuItemId         String
+  variantId          String?
+  itemName           String
+  variantName        String?
+  unitPrice          Decimal  @db.Decimal(10, 2)
+  quantity           Int
+  totalPrice         Decimal  @db.Decimal(10, 2)
+  specialInstruction String?
+  // Customer ne upsell sujhav se joda (ROI mein "upsells accepted")
+  upsell             Boolean  @default(false)
+  // Combo ke andar kya hai — KOT pe dikhane ke liye ("1× Paneer Tikka, 2× Roti")
+  comboParts         String?
+  createdAt          DateTime @default(now())
+
+  order  Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  addons OrderItemAddon[]
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model OrderItemAddon {
+  id          String  @id @default(uuid())
+  orderItemId String
+  addonName   String  @db.VarChar(200)
+  addonPrice  Decimal @db.Decimal(10, 2)
+  quantity    Int     @default(1)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderItemId])
+  @@map("order_item_addons")
+}
+
+model OrderStatusHistory {
+  id         String       @id @default(uuid())
+  orderId    String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  changedBy  String?
+  changedAt  DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_status_history")
+}
+
+model KOT {
+  id           String    @id @default(uuid())
+  kotNumber    Int
+  orderId      String    @unique
+  outletId     String
+  tableLabel   String
+  items        Json
+  instructions String?
+  status       KOTStatus @default(PENDING)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  outlet Outlet @relation(fields: [outletId], references: [id])
+
+  @@index([outletId, createdAt])
+  @@map("kots")
+}
+
+model Invoice {
+  id             String         @id @default(uuid())
+  invoiceNumber  String
+  sessionId      String         @unique
+  restaurantId   String
+  outletId       String
+  subtotal       Decimal        @db.Decimal(12, 2)
+  discount       Decimal        @default(0) @db.Decimal(12, 2)
+  taxLabel       String         @default("GST")
+  taxPercent     Decimal        @default(0) @db.Decimal(5, 2)
+  taxAmount      Decimal        @default(0) @db.Decimal(12, 2)
+  serviceCharge  Decimal        @default(0) @db.Decimal(12, 2)
+  total          Decimal        @db.Decimal(12, 2)
+  paymentStatus  PaymentStatus  @default(UNPAID)
+  paymentMethod  PaymentMethod?
+  restaurantName String
+  restaurantGst  String?
+  restaurantAddr String?
+  notes          String?
+  tableLabel     String?
+  customerName   String?
+  customerPhone  String?
+  paidAt         DateTime?
+  paidOnline     Decimal        @default(0) @db.Decimal(12, 2)
+  // Customer ko WhatsApp pe bheja jaane wala bill link — lamba random code
+  shareToken     String?
+  createdBy      String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  session    DiningSession @relation(fields: [sessionId], references: [id])
+  restaurant Restaurant    @relation(fields: [restaurantId], references: [id])
+  outlet     Outlet        @relation(fields: [outletId], references: [id])
+
+  @@unique([restaurantId, invoiceNumber])
+  @@index([restaurantId, createdAt])
+  @@index([shareToken])
+  @@map("invoices")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  userId       String?
+  restaurantId String?
+  action       String
+  entity       String
+  entityId     String?
+  details      Json?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  user       User?       @relation(fields: [userId], references: [id])
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id])
+
+  @@index([restaurantId, createdAt])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+// ===========================================
+// COUNTER — Atomic sequence numbers (order, KOT, invoice)
+// key examples: "order:<restaurantId>:2026-09-28", "invoice:<restaurantId>"
+// ===========================================
+
+model Counter {
+  key   String @id
+  value Int    @default(0)
+
+  @@map("counters")
+}
+
+// ===========================================
+// PUSH SUBSCRIPTION — Staff ke phone/browser pe order notification
+// ===========================================
+
+model PushSubscription {
+  id           String   @id @default(uuid())
+  userId       String
+  restaurantId String
+  endpoint     String   @unique
+  p256dh       String
+  auth         String
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  @@index([restaurantId])
+  @@map("push_subscriptions")
+}
+
+// ===========================================
+// ONLINE PAYMENT — Prepaid order ka payment (UPI / Razorpay)
+// ===========================================
+
+model OnlinePayment {
+  id                String              @id @default(uuid())
+  orderId           String              @unique
+  restaurantId      String
+  mode              OrderPaymentMode
+  amount            Decimal             @db.Decimal(12, 2)
+  platformFee       Decimal             @default(0) @db.Decimal(12, 2)
+  status            OnlinePaymentStatus @default(CREATED)
+  razorpayOrderId   String?             @unique
+  razorpayPaymentId String?
+  claimedAt         DateTime?
+  paidAt            DateTime?
+  confirmedBy       String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, status])
+  @@map("online_payments")
+}
+
+// ===========================================
+// PAYMENT SETTINGS — Owner kaunse payment options deta hai
+// Secrets hamesha encrypted (lib/crypto.ts)
+// ===========================================
+
+model PaymentSettings {
+  restaurantId   String  @id
+  counterEnabled Boolean @default(true)
+
+  upiEnabled   Boolean @default(false)
+  upiId        String?
+  upiPayeeName String?
+
+  razorpayEnabled          Boolean @default(false)
+  razorpayKeyId            String?
+  razorpayKeySecretEnc     String?
+  razorpayWebhookSecretEnc String?
+
+  platformEnabled        Boolean @default(false)
+  linkedAccountId        String?
+  linkedProductId        String?
+  linkedAccountStatus    String?
+  settlementAccountLast4 String?
+
+  updatedAt DateTime @updatedAt
+
+  @@map("payment_settings")
+}
+
+// ===========================================
+// PLAN — Subscription plans
+// ===========================================
+
+model Plan {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  displayName String
+  description String?
+  price       Decimal  @db.Decimal(10, 2)
+  duration    Int      @default(30)
+  isActive    Boolean  @default(true)
+  features    Json?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subscriptions Subscription[]
+  trialCodes    TrialCode[]
+
+  @@map("plans")
+}
+
+// ===========================================
+// TRIAL CODE — Admin code banata hai aur jis owner ko de, woh code daal ke free trial le sakta hai.
+// Ek account ko zindagi mein ek hi trial. maxUses = kitne accounts use kar sakte hain (null = unlimited).
+// ===========================================
+
+model TrialCode {
+  id        String    @id @default(uuid())
+  code      String    @unique
+  planId    String
+  days      Int       @default(7)
+  maxUses   Int? // null = unlimited
+  usedCount Int       @default(0)
+  expiresAt DateTime? // is date ke baad code nahi chalega
+  isActive  Boolean   @default(true)
+  note      String?
+  createdBy String
+  createdAt DateTime  @default(now())
+
+  plan        Plan               @relation(fields: [planId], references: [id])
+  allowed     TrialCodeAllowed[]
+  redemptions TrialRedemption[]
+
+  @@map("trial_codes")
+}
+
+// Purana allow-list (ab use nahi hota) — table data ke saath rakhi hai, baad mein hata sakte hain
+model TrialCodeAllowed {
+  id        String   @id @default(uuid())
+  codeId    String
+  value     String
+  createdAt DateTime @default(now())
+
+  code TrialCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+
+  @@unique([codeId, value])
+  @@map("trial_code_allowed")
+}
+
+// userId unique — ek account zindagi mein ek hi baar trial
+model TrialRedemption {
+  id             String       @id @default(uuid())
+  codeId         String
+  userId         String
+  // Ek user ek product pe ek hi trial — restaurant aur hotel alag
+  product        BusinessType @default(RESTAURANT)
+  subscriptionId String
+  createdAt      DateTime     @default(now())
+
+  code TrialCode @relation(fields: [codeId], references: [id])
+
+  @@unique([userId, product])
+  @@index([codeId])
+  @@map("trial_redemptions")
+}
+
+// ===========================================
+// SUBSCRIPTION — Restaurant ka active plan
+// ===========================================
+
+model Subscription {
+  id                String       @id @default(uuid())
+  restaurantId      String?
+  // Branch ka plan — null = pehli (main) branch / purane plans
+  outletId          String?
+  // Kis product ka plan — restaurant aur hotel ki subscription alag (ek hi login)
+  product           BusinessType @default(RESTAURANT)
+  userId            String
+  planId            String
+  status            String       @default("PENDING")
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  amount            Decimal      @db.Decimal(10, 2)
+  source            String       @default("PAYMENT") // PAYMENT | ADMIN_GRANT
+  grantedBy         String?
+  note              String?
+  startDate         DateTime?
+  endDate           DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@index([userId])
+  @@index([restaurantId])
+  @@index([outletId])
+  @@map("subscriptions")
+}
+
+// ===========================================
+// LOYALTY — Digital stamp card (Starbucks jaisa)
+// Har visit pe stamp, stamps pe owner ke banaye rewards
+// ===========================================
+
+enum LoyaltyRewardType {
+  FREE_ITEM // menu ka koi item free
+  FLAT // ₹ off
+  PERCENT // % off
+  CUSTOM // owner ka likha reward — staff haath se deta hai, bill mein chhoot nahi
+}
+
+enum StampSource {
+  AUTO // bill settle hone pe
+  MANUAL // staff ne counter pe diya
+}
+
+model LoyaltyProgram {
+  restaurantId    String   @id
+  enabled         Boolean  @default(false)
+  cardName        String   @default("Loyalty Card")
+  stampIcon       String   @default("☕")
+  minBillAmount   Decimal  @default(0) @db.Decimal(10, 2)
+  maxStampsPerDay Int      @default(1)
+  expiryDays      Int? // itne din koi stamp nahi mila toh card reset
+  updatedAt       DateTime @updatedAt
+
+  @@map("loyalty_programs")
+}
+
+model LoyaltyReward {
+  id             String            @id @default(uuid())
+  restaurantId   String
+  stampsRequired Int
+  title          String
+  type           LoyaltyRewardType
+  value          Decimal           @default(0) @db.Decimal(10, 2) // FLAT: ₹, PERCENT: %
+  maxDiscount    Decimal?          @db.Decimal(10, 2) // PERCENT ki upper limit
+  menuItemId     String? // FREE_ITEM
+  isActive       Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+
+  @@index([restaurantId])
+  @@map("loyalty_rewards")
+}
+
+model LoyaltyCard {
+  id           String    @id @default(uuid())
+  restaurantId String
+  customerId   String    @unique
+  stamps       Int       @default(0) // current card mein
+  totalStamps  Int       @default(0) // lifetime
+  cycle        Int       @default(1) // kitni baar card poora hua + 1
+  lastStampAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  customer    Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  stampLogs   LoyaltyStamp[]
+  redemptions LoyaltyRedemption[]
+
+  @@index([restaurantId, totalStamps])
+  @@map("loyalty_cards")
+}
+
+model LoyaltyStamp {
+  id        String      @id @default(uuid())
+  cardId    String
+  source    StampSource
+  invoiceId String?
+  givenBy   String?
+  createdAt DateTime    @default(now())
+
+  card LoyaltyCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, createdAt])
+  @@map("loyalty_stamps")
+}
+
+model LoyaltyRedemption {
+  id             String   @id @default(uuid())
+  cardId         String
+  rewardId       String
+  rewardTitle    String
+  stampsRequired Int
+  cycle          Int
+  discount       Decimal  @default(0) @db.Decimal(10, 2)
+  invoiceId      String?
+  redeemedBy     String?
+  createdAt      DateTime @default(now())
+
+  card LoyaltyCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, cycle])
+  @@map("loyalty_redemptions")
+}
+
+// ===========================================
+// PRINTED QR — Owner AADANT28 se printed QR (sticker/stand) mangwata hai
+// Admin panel se product aur rate set hote hain
+// ===========================================
+
+enum QrOrderStatus {
+  PENDING_PAYMENT
+  PAID
+  IN_PROGRESS
+  SHIPPED
+  COMPLETED
+  CLOSED
+  CANCELLED
+}
+
+model QrProduct {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  price       Decimal  @db.Decimal(10, 2) // ek QR ka rate
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("qr_products")
+}
+
+model QrOrder {
+  id                String        @id @default(uuid())
+  orderNumber       Int           @unique
+  restaurantId      String
+  userId            String
+  status            QrOrderStatus @default(PENDING_PAYMENT)
+  productId         String
+  productName       String
+  unitPrice         Decimal       @db.Decimal(10, 2)
+  quantity          Int
+  total             Decimal       @db.Decimal(10, 2)
+  tables            Json // [{ tableId, label, areaName, qrUrl }] — order ke waqt ka snapshot
+  shipName          String
+  shipPhone         String
+  shipAddress       String
+  shipCity          String
+  shipPincode       String
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?
+  paidAt            DateTime?
+  trackingInfo      String?
+  adminNote         String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([restaurantId, createdAt])
+  @@index([status])
+  @@map("qr_orders")
+}
+
+// ===========================================
+// INVENTORY — Kachcha maal (paneer, doodh, tel...) ka hisaab
+// Har badlav StockMove mein — audit trail
+// ===========================================
+
+enum InventoryDeductAt {
+  KITCHEN // order kitchen mein jaate hi
+  BILL // bill settle hone pe
+}
+
+enum StockMoveType {
+  OPENING // item banate waqt shuru ka stock
+  PURCHASE // supplier se maal aaya
+  SALE // recipe se order pe ghata
+  SALE_REVERSAL // order cancel — maal wapas
+  WASTAGE // kharab / gira / staff meal
+  ADJUSTMENT // ginti ke baad sudhaar
+}
+
+model InventorySettings {
+  restaurantId String            @id
+  autoDeduct   Boolean           @default(false)
+  deductAt     InventoryDeductAt @default(KITCHEN)
+  updatedAt    DateTime          @updatedAt
+
+  @@map("inventory_settings")
+}
+
+model Supplier {
+  id           String   @id @default(uuid())
+  restaurantId String
+  name         String
+  phone        String?
+  notes        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([restaurantId])
+  @@map("suppliers")
+}
+
+model StockItem {
+  id            String   @id @default(uuid())
+  restaurantId  String
+  name          String
+  unit          String // kg | g | l | ml | pcs
+  category      String?
+  currentQty    Decimal  @default(0) @db.Decimal(12, 3)
+  lowStockLevel Decimal  @default(0) @db.Decimal(12, 3)
+  avgCost       Decimal  @default(0) @db.Decimal(10, 2) // ek unit ka average rate
+  supplierId    String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  recipeLines RecipeLine[]
+  moves       StockMove[]
+
+  @@unique([restaurantId, name])
+  @@map("stock_items")
+}
+
+// Menu item banane mein kitna maal lagta hai (stock item ki unit mein)
+model RecipeLine {
+  id          String  @id @default(uuid())
+  menuItemId  String
+  stockItemId String
+  qty         Decimal @db.Decimal(12, 3)
+
+  stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, stockItemId])
+  @@index([menuItemId])
+  @@map("recipe_lines")
+}
+
+model StockMove {
+  id           String        @id @default(uuid())
+  restaurantId String
+  stockItemId  String
+  type         StockMoveType
+  qty          Decimal       @db.Decimal(12, 3) // + aaya, - gaya
+  unitCost     Decimal?      @db.Decimal(10, 2)
+  totalCost    Decimal?      @db.Decimal(12, 2)
+  reason       String?
+  orderId      String?
+  supplierId   String?
+  billNo       String?
+  createdBy    String?
+  createdAt    DateTime      @default(now())
+
+  stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, createdAt])
+  @@index([orderId])
+  @@index([stockItemId, createdAt])
+  @@map("stock_moves")
+}
+
+// ===========================================
+// STAFF HR — Profile, hazri, shift, salary
+// Login wale staff (RestaurantUser) ka bhi yahan profile — userId se juda
+// ===========================================
+
+enum SalaryType {
+  MONTHLY
+  DAILY
+}
+
+enum AttendanceStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+  LEAVE // bina tankhwah ki chhutti
+  WEEK_OFF // hafte ki chhutti (tankhwah milti hai)
+}
+
+enum SalaryAdjustmentType {
+  ADVANCE
+  BONUS
+  DEDUCTION
+}
+
+model StaffMember {
+  id           String     @id @default(uuid())
+  restaurantId String
+  userId       String? // login wala staff
+  name         String
+  phone        String?
+  designation  String // Chef, Waiter, Helper...
+  joiningDate  DateTime   @default(now())
+  salaryType   SalaryType @default(MONTHLY)
+  salaryAmount Decimal    @default(0) @db.Decimal(10, 2)
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  attendance  Attendance[]
+  shifts      ShiftAssignment[]
+  adjustments SalaryAdjustment[]
+  payments    SalaryPayment[]
+
+  @@unique([restaurantId, userId])
+  @@index([restaurantId])
+  @@map("staff_members")
+}
+
+model Attendance {
+  id        String           @id @default(uuid())
+  staffId   String
+  date      String // "2026-09-30" (IST)
+  status    AttendanceStatus
+  checkIn   DateTime?
+  checkOut  DateTime?
+  note      String?
+  markedBy  String?
+  updatedAt DateTime         @updatedAt
+
+  staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, date])
+  @@map("attendance")
+}
+
+model Shift {
+  id           String   @id @default(uuid())
+  restaurantId String
+  name         String
+  startTime    String // "09:00"
+  endTime      String // "17:00"
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  assignments ShiftAssignment[]
+
+  @@index([restaurantId])
+  @@map("shifts")
+}
+
+model ShiftAssignment {
+  id      String @id @default(uuid())
+  staffId String
+  shiftId String
+  date    String // "2026-09-30"
+
+  staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  shift Shift       @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, date])
+  @@map("shift_assignments")
+}
+
+model SalaryAdjustment {
+  id        String               @id @default(uuid())
+  staffId   String
+  month     String // "2026-09"
+  type      SalaryAdjustmentType
+  amount    Decimal              @db.Decimal(10, 2)
+  note      String?
+  createdBy String?
+  createdAt DateTime             @default(now())
+
+  staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, month])
+  @@map("salary_adjustments")
+}
+
+model SalaryPayment {
+  id          String   @id @default(uuid())
+  staffId     String
+  month       String // "2026-09"
+  payableDays Decimal  @db.Decimal(5, 1)
+  earned      Decimal  @db.Decimal(10, 2)
+  bonus       Decimal  @default(0) @db.Decimal(10, 2)
+  advance     Decimal  @default(0) @db.Decimal(10, 2)
+  deduction   Decimal  @default(0) @db.Decimal(10, 2)
+  net         Decimal  @db.Decimal(10, 2)
+  method      String // CASH | UPI | BANK
+  note        String?
+  paidAt      DateTime @default(now())
+  createdBy   String?
+
+  staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, month])
+  @@map("salary_payments")
+}
+
+// ===========================================
+// PASSWORD RESET — email link (30 min). Token ka sirf hash save hota hai
+// ===========================================
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// Website ka "Contact Us" form — admin panel ke Enquiries mein dikhta hai
+model ContactRequest {
+  id         String   @id @default(uuid())
+  name       String
+  phone      String
+  restaurant String?
+  topic      String
+  message    String
+  status     String   @default("NEW") // NEW | CONTACTED | CLOSED
+  createdAt  DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@map("contact_requests")
+}
+
+// Website-wide settings (admin panel se) — jaise WhatsApp number, Instagram username
+model SiteSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("site_settings")
+}
+
+// Owner ke offers — Happy Hour, category/dish pe discount, din/samay/tareekh ke hisaab se
+model Offer {
+  id           String   @id @default(uuid())
+  restaurantId String
+  name         String
+  discountType String // PERCENT | FLAT
+  value        Decimal  @db.Decimal(10, 2)
+  maxDiscount  Decimal? @db.Decimal(10, 2) // PERCENT ki upper limit
+  scope        String   @default("ALL") // ALL | CATEGORY | ITEMS
+  categoryIds  String[] @default([])
+  itemIds      String[] @default([])
+  days         Int[]    @default([0, 1, 2, 3, 4, 5, 6]) // 0 = Sunday
+  startTime    String? // "15:00" (IST)
+  endTime      String? // "17:00"
+  startDate    String? // "2026-10-20"
+  endDate      String?
+  minBill      Decimal? @db.Decimal(10, 2)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([restaurantId, isActive])
+  @@map("offers")
+}
+
+// Customer ne QR se "Waiter bulao / Paani / Bill lao" dabaya
+model TableCall {
+  id           String    @id @default(uuid())
+  restaurantId String
+  outletId     String?
+  tableId      String
+  type         String // WAITER | WATER | BILL
+  status       String    @default("OPEN") // OPEN | DONE
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+  resolvedBy   String?
+
+  @@index([restaurantId, status])
+  @@index([tableId, createdAt])
+  @@map("table_calls")
+}
+
+// "Customers ko offer bhejo" — kis customer ko kaunsa offer WhatsApp pe bheja
+model OfferSend {
+  id         String   @id @default(uuid())
+  offerId    String
+  customerId String
+  sentAt     DateTime @default(now())
+
+  @@unique([offerId, customerId])
+  @@map("offer_sends")
+}
+
+// Loyalty level — Silver / Gold / Platinum: itni visit ke baad har order pe apne aap chhoot
+model LoyaltyTier {
+  id              String   @id @default(uuid())
+  restaurantId    String
+  name            String
+  minVisits       Int
+  discountPercent Decimal  @db.Decimal(5, 2)
+  maxDiscount     Decimal? @db.Decimal(10, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([restaurantId])
+  @@map("loyalty_tiers")
+}
+
+// "Sab daam ek saath badlo" — undo ke liye pehle/baad ke daam
+model PriceChange {
+  id           String    @id @default(uuid())
+  restaurantId String
+  summary      String // "+5% on Starters"
+  changes      Json // [{ kind: "item" | "variant", id, before, after }]
+  undoneAt     DateTime?
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+
+  @@index([restaurantId, createdAt])
+  @@map("price_changes")
+}
+
+// ───────────────────────── Hotel ─────────────────────────
+
+enum RoomStatus {
+  AVAILABLE // saaf, khaali — guest de sakte hain
+  OCCUPIED // guest ruka hai
+  CLEANING // check-out hua, safai baaki
+  MAINTENANCE // kharab / repair — book nahi hoga
+}
+
+enum BookingStatus {
+  RESERVED // aage ki booking
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  NO_SHOW
+}
+
+// Deluxe / AC / Non-AC / Suite — rate aur capacity yahin
+model RoomType {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  name         String
+  // Ek raat ka rate (GST alag)
+  baseRate     Decimal  @db.Decimal(10, 2)
+  maxAdults    Int      @default(2)
+  maxChildren  Int      @default(1)
+  // Extra bed / extra person ek raat ka
+  extraBedRate Decimal  @default(0) @db.Decimal(10, 2)
+  // Weekend raat ka rate (khaali = baseRate)
+  weekendRate  Decimal? @db.Decimal(10, 2)
+  amenities    String[] @default([])
+  description  String?
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  outlet   Outlet    @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  rooms    Room[]
+  bookings Booking[]
+
+  @@index([outletId])
+  @@map("room_types")
+}
+
+model Room {
+  id              String     @id @default(uuid())
+  restaurantId    String
+  outletId        String
+  roomTypeId      String
+  number          String // "101", "A-2"
+  floor           String?
+  status          RoomStatus @default(AVAILABLE)
+  statusUpdatedAt DateTime   @default(now())
+  // Housekeeping / maintenance note ("AC kharab", "towel kam")
+  note            String?
+  // Room ke andar laga QR — khaali room = booking (yahi room chuna hua), guest ruka ho = room service
+  qrToken         String?    @unique
+  // OTA ko dene wala calendar link (iCal export) — /hotel/api/public/ical/<token>
+  icalToken       String?    @unique
+  isActive        Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  outlet   Outlet    @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  roomType RoomType  @relation(fields: [roomTypeId], references: [id])
+  bookings Booking[]
+
+  @@index([outletId, status])
+  @@map("rooms")
+}
+
+// Guest — phone se dobara aaye toh details apne aap bhar jaati hain
+model Guest {
+  id           String   @id @default(uuid())
+  restaurantId String
+  name         String
+  phone        String
+  email        String?
+  address      String?
+  // AADHAAR / DL / PASSPORT / VOTER / OTHER
+  idType       String?
+  idNumber     String?
+  // Videshi guest (Form C) — { nationality, passportNo, passportIssue, passportExpiry, visaNo, visaType, visaExpiry, arrivedInIndia, arrivedFrom, nextDestination, purpose }
+  foreignInfo  Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  bookings Booking[]
+
+  @@unique([restaurantId, phone])
+  @@map("guests")
+}
+
+model Booking {
+  id            String        @id @default(uuid())
+  restaurantId  String
+  outletId      String
+  // BK-0001 — branch ke hisaab se
+  bookingNumber String
+  guestId       String
+  roomId        String
+  roomTypeId    String
+  status        BookingStatus @default(RESERVED)
+  // WALK_IN / PHONE / ONLINE / AGENT / OTHER
+  source        String        @default("WALK_IN")
+  // Raat ginne ke liye sirf date (checkOut wali raat nahi gini jaati)
+  checkIn       DateTime      @db.Date
+  checkOut      DateTime      @db.Date
+  adults        Int           @default(1)
+  children      Int           @default(0)
+  extraBeds     Int           @default(0)
+  ratePerNight  Decimal       @db.Decimal(10, 2)
+  extraBedRate  Decimal       @default(0) @db.Decimal(10, 2)
+  // Raat-raat ka rate (rate calendar) — [{ date: "2026-10-10", rate: 2500 }]; khaali = har raat ratePerNight
+  nightRates    Json?
+  // Group / company booking
+  groupId       String?
+  // Guest ka bill link (WhatsApp pe bhejne ke liye) — /hotel/bill/<token>
+  publicToken   String?       @unique
+  // Asli aane / jaane ka samay
+  checkedInAt   DateTime?
+  checkedOutAt  DateTime?
+  notes         String?
+  // Check-out pe final bill (tab tak null)
+  billNumber    String?
+  roomCharges   Decimal?      @db.Decimal(10, 2)
+  extraCharges  Decimal?      @db.Decimal(10, 2)
+  discount      Decimal       @default(0) @db.Decimal(10, 2)
+  taxPercent    Decimal?      @db.Decimal(5, 2)
+  taxAmount     Decimal?      @db.Decimal(10, 2)
+  total         Decimal?      @db.Decimal(10, 2)
+  createdById   String?
+  cancelledAt   DateTime?
+  cancelReason  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  outlet   Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  guest    Guest            @relation(fields: [guestId], references: [id])
+  room     Room             @relation(fields: [roomId], references: [id])
+  roomType RoomType         @relation(fields: [roomTypeId], references: [id])
+  charges  BookingCharge[]
+  payments BookingPayment[]
+
+  @@unique([outletId, bookingNumber])
+  @@index([outletId, status, checkIn])
+  @@index([roomId, status])
+  @@map("bookings")
+}
+
+// Ruke hue guest ka extra kharcha — khana, laundry, minibar (amount final, tax included)
+model BookingCharge {
+  id          String   @id @default(uuid())
+  bookingId   String
+  description String
+  amount      Decimal  @db.Decimal(10, 2)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("booking_charges")
+}
+
+// Advance / beech mein / check-out pe liya paisa
+model BookingPayment {
+  id          String        @id @default(uuid())
+  bookingId   String
+  amount      Decimal       @db.Decimal(10, 2)
+  method      PaymentMethod
+  note        String?
+  createdById String?
+  createdAt   DateTime      @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("booking_payments")
+}
+
+// ─────────────── Hotel: QR se customer ki booking request ───────────────
+
+enum BookingRequestStatus {
+  PENDING // hotel ke jawab ka intezaar
+  ACCEPTED // booking ban gayi
+  REJECTED
+  CANCELLED // customer ne khud wapas li
+}
+
+enum AdvanceStatus {
+  NONE // advance nahi maanga
+  PENDING // maanga, customer ne abhi nahi diya
+  CLAIMED // customer: "UPI se de diya" / "cash dunga" — hotel pakka karega
+  PAID
+}
+
+model BookingRequest {
+  id           String               @id @default(uuid())
+  // Customer ka status link — /hotel/s/<token>
+  token        String               @unique
+  restaurantId String
+  outletId     String
+  roomTypeId   String
+  // Customer ne room number bhi chuna (optional) — hotel accept pe badal sakta hai
+  roomId       String?
+  checkIn      DateTime             @db.Date
+  checkOut     DateTime             @db.Date
+  adults       Int                  @default(1)
+  children     Int                  @default(0)
+  guestName    String
+  guestPhone   String
+  guestEmail   String?
+  guestAddress String?
+  idType       String
+  idNumber     String
+  notes        String?
+  // Kis QR se aayi — "Reception 2" / "Room 101"
+  qrLabel      String?
+  // Customer ko dikhaya gaya andaaza (room + GST)
+  estimate     Decimal              @db.Decimal(10, 2)
+  status       BookingRequestStatus @default(PENDING)
+  rejectReason String?
+  // Accept hone pe bani booking
+  bookingId    String?              @unique
+  decidedById  String?
+  decidedAt    DateTime?
+
+  // Advance — hotel accept karte waqt rakam tay karta hai
+  advanceAmount     Decimal       @default(0) @db.Decimal(10, 2)
+  advanceStatus     AdvanceStatus @default(NONE)
+  // UPI / CASH / RAZORPAY
+  advanceMethod     String?
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?
+  advancePaidAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  outlet     Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  idDocument GuestDocument?
+
+  @@index([outletId, status])
+  @@map("booking_requests")
+}
+
+// ID proof ki photo — alag table taaki booking padhte waqt bhaari data na aaye. Sirf hotel staff login se dekh sakta hai
+model GuestDocument {
+  id        String   @id @default(uuid())
+  requestId String   @unique
+  mimeType  String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  request BookingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@map("guest_documents")
+}
+
+// Booking QR — HO jitne chahe bana sakta hai (Reception 1, Reception 2, Gate...), har ek alag band / naya ho sakta hai
+model BookingQr {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  label        String
+  token        String   @unique
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@index([outletId])
+  @@map("booking_qrs")
+}
+
+// ─────────────── Hotel: room ka QR — guest services ───────────────
+
+// Room page pe guest ko dikhne wali jaankari — har property ki alag (WiFi waghera)
+model GuestInfo {
+  outletId       String   @id
+  wifiName       String?
+  wifiPassword   String?
+  // 10 digit — guest WhatsApp / call kar sake
+  whatsappNumber String?
+  receptionPhone String?
+  reviewUrl      String?
+  // Check-out samay, nashta, niyam — HO jo likhe
+  infoText       String?
+  // [{ label: "Police", phone: "112" }]
+  emergency      Json?
+  updatedAt      DateTime @updatedAt
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@map("guest_info")
+}
+
+enum ServiceItemKind {
+  FREE // complimentary — towel, paani, kit
+  PAID // menu — chai, khana (room ke bill mein)
+}
+
+model ServiceItem {
+  id           String          @id @default(uuid())
+  restaurantId String
+  outletId     String
+  kind         ServiceItemKind
+  name         String
+  category     String?
+  price        Decimal         @default(0) @db.Decimal(10, 2)
+  // Ek baar mein kitne maang sakte hain
+  maxQty       Int             @default(5)
+  // Free item ka stock — Done hone pe itna ghate (khaali = stock se nahi juda)
+  stockId      String?
+  stockPerUnit Decimal         @default(1) @db.Decimal(10, 2)
+  isActive     Boolean         @default(true)
+  sortOrder    Int             @default(0)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@index([outletId, kind])
+  @@map("service_items")
+}
+
+enum ServiceRequestKind {
+  ITEMS // free saman
+  ORDER // menu order (paid)
+  STAFF // staff bulao — clean room / help / DND / late check-out
+  FEEDBACK // shikayat / feedback
+}
+
+enum ServiceRequestStatus {
+  NEW
+  ACCEPTED
+  DONE
+  CANCELLED
+}
+
+model ServiceRequest {
+  id           String               @id @default(uuid())
+  restaurantId String
+  outletId     String
+  roomId       String
+  bookingId    String
+  kind         ServiceRequestKind
+  // [{ itemId, name, qty, price }]
+  items        Json?
+  total        Decimal              @default(0) @db.Decimal(10, 2)
+  // STAFF: CLEAN_ROOM / HELP / DND / LATE_CHECKOUT; FEEDBACK: guest ka likha
+  staffType    String?
+  message      String?
+  rating       Int?
+  status       ServiceRequestStatus @default(NEW)
+  // Paid order deliver hua toh room bill ki entry
+  chargeId     String?
+  handledById  String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@index([outletId, status, createdAt])
+  @@index([bookingId])
+  @@map("service_requests")
+}
+
+// ─────────────── Hotel: discount ki manzoori ───────────────
+
+// Kis staff ko seedha discount dene (aur doosron ka manzoor karne) ki ijazat — owner Staff page se deta hai. Owner ko hamesha
+model HotelStaffPermission {
+  id           String   @id @default(uuid())
+  restaurantId String
+  userId       String
+  canDiscount  Boolean  @default(false)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([restaurantId, userId])
+  @@map("hotel_staff_permissions")
+}
+
+enum DiscountRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Bina ijazat wale staff ka discount / kam rate — manzoori ke baad hi booking pe lagta hai
+model DiscountRequest {
+  id            String                @id @default(uuid())
+  restaurantId  String
+  outletId      String
+  bookingId     String
+  // DISCOUNT = bill pe rupaye kam; RATE = ek raat ka rate kam
+  kind          String
+  // DISCOUNT: kul discount (₹); RATE: naya rate
+  amount        Decimal               @db.Decimal(10, 2)
+  // RATE: pehle ka rate (dikhane ke liye)
+  oldRate       Decimal?              @db.Decimal(10, 2)
+  reason        String?
+  status        DiscountRequestStatus @default(PENDING)
+  requestedById String
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime              @default(now())
+
+  @@index([outletId, status])
+  @@index([bookingId])
+  @@map("discount_requests")
+}
+
+// ─────────────── Hotel: cash drawer / shift ───────────────
+
+enum CashShiftStatus {
+  OPEN
+  CLOSED
+}
+
+// Front desk ki shift — shuru mein drawer ka cash, beech ke saare payment apne aap, band karte waqt gina hua cash
+model CashShift {
+  id           String          @id @default(uuid())
+  restaurantId String
+  outletId     String
+  status       CashShiftStatus @default(OPEN)
+  openedById   String
+  openedAt     DateTime        @default(now())
+  openingCash  Decimal         @db.Decimal(10, 2)
+  closedById   String?
+  closedAt     DateTime?
+  // Band karte waqt — system ka hisaab (opening + cash aaya − cash wapas) aur gina hua
+  expectedCash Decimal?        @db.Decimal(10, 2)
+  countedCash  Decimal?        @db.Decimal(10, 2)
+  // { CASH, UPI, CARD, ONLINE, OTHER } — shift mein aaya (refund minus)
+  totals       Json?
+  note         String?
+
+  @@index([outletId, status])
+  @@index([outletId, openedAt])
+  @@map("cash_shifts")
+}
+
+// ─────────────── Hotel: rate calendar ───────────────
+
+// Kisi din ka khaas rate (tyohar, shaadi ka season) — weekend / normal rate se upar
+model RateOverride {
+  id         String   @id @default(uuid())
+  outletId   String
+  roomTypeId String
+  date       DateTime @db.Date
+  rate       Decimal  @db.Decimal(10, 2)
+  label      String?
+  createdAt  DateTime @default(now())
+
+  @@unique([roomTypeId, date])
+  @@index([outletId, date])
+  @@map("rate_overrides")
+}
+
+// ─────────────── Hotel: group / company booking ───────────────
+
+// Ek booking mein kai rooms (shaadi, tour, company) — company ke naam GST bill
+model BookingGroup {
+  id             String   @id @default(uuid())
+  restaurantId   String
+  outletId       String
+  // G-0001
+  groupNumber    String
+  name           String
+  companyName    String?
+  companyGstin   String?
+  companyAddress String?
+  contactName    String
+  contactPhone   String
+  notes          String?
+  // Group bill (sab rooms check-out ke baad) — GB-0001
+  billNumber     String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([outletId, groupNumber])
+  @@index([outletId, createdAt])
+  @@map("booking_groups")
+}
+
+// ─────────────── Hotel: maintenance ───────────────
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+// "AC kharab · Room 204" — kisko diya, kab theek hua, kitna kharcha
+model MaintenanceTicket {
+  id           String       @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // TK-0001
+  ticketNumber String
+  roomId       String?
+  // Room ke bahar — lift, lobby, kitchen
+  place        String?
+  title        String
+  details      String?
+  // LOW / NORMAL / URGENT
+  priority     String       @default("NORMAL")
+  status       TicketStatus @default(OPEN)
+  // Room ko Maintenance mein rakha (book nahi hoga) — theek hote hi wapas
+  blocksRoom   Boolean      @default(false)
+  assignedToId String?
+  cost         Decimal?     @db.Decimal(10, 2)
+  resolution   String?
+  createdById  String
+  doneAt       DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@unique([outletId, ticketNumber])
+  @@index([outletId, status])
+  @@index([roomId, status])
+  @@map("maintenance_tickets")
+}
+
+// ─────────────── Hotel: lost & found ───────────────
+
+enum LostItemStatus {
+  KEPT // hotel ke paas
+  RETURNED // guest ko diya
+  DISPOSED // daan / phenka (bahut din baad)
+}
+
+model LostItem {
+  id           String         @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // LF-0001
+  itemNumber   String
+  roomId       String?
+  // Us waqt room mein kaun tha (pehchaan ke liye)
+  bookingId    String?
+  description  String
+  // Kahan rakha — "Reception locker 2"
+  storedAt     String?
+  photoMime    String?
+  photo        Bytes?
+  status       LostItemStatus @default(KEPT)
+  foundById    String
+  foundAt      DateTime       @default(now())
+  returnedTo   String?
+  returnedAt   DateTime?
+  note         String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([outletId, itemNumber])
+  @@index([outletId, status])
+  @@map("lost_items")
+}
+
+// ─────────────── Hotel: saaman ka stock ───────────────
+
+// Paani, soap, towel, minibar — kitna bacha, kam hone pe alert
+model HotelStock {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  name         String
+  // pcs / bottle / packet / kg
+  unit         String   @default("pcs")
+  quantity     Decimal  @default(0) @db.Decimal(12, 2)
+  // Itne ya kam = alert
+  lowAt        Decimal  @default(0) @db.Decimal(12, 2)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([outletId])
+  @@map("hotel_stock")
+}
+
+model HotelStockMove {
+  id          String   @id @default(uuid())
+  stockId     String
+  // + aaya, − gaya
+  change      Decimal  @db.Decimal(12, 2)
+  // IN (kharida) / USE (istemal) / GUEST (guest ko diya) / ADJUST (ginti theek)
+  reason      String
+  note        String?
+  // ServiceRequest id (GUEST)
+  refId       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([stockId, createdAt])
+  @@map("hotel_stock_moves")
+}
+
+// ─────────────── Hotel: OTA calendar sync (iCal) ───────────────
+
+// Airbnb / Booking.com / Agoda ka calendar link — unki booking yahan room block karti hai
+model RoomCalendarImport {
+  id           String    @id @default(uuid())
+  restaurantId String
+  outletId     String
+  roomId       String
+  // "Airbnb", "Booking.com"
+  name         String
+  url          String
+  lastSyncAt   DateTime?
+  lastError    String?
+  // Lagatar kitni baar fail hua — 3 pe owner ko alert (ek hi baar); safal sync pe 0
+  failCount    Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  @@index([roomId])
+  @@index([outletId])
+  @@map("room_calendar_imports")
+}
+
+// Bahar (OTA) ki booking — in dino room khaali nahi
+model ExternalBlock {
+  id        String   @id @default(uuid())
+  roomId    String
+  importId  String
+  uid       String
+  start     DateTime @db.Date
+  end       DateTime @db.Date
+  summary   String?
+  createdAt DateTime @default(now())
+
+  @@unique([importId, uid])
+  @@index([roomId, start])
+  @@map("external_blocks")
+}
+
+// ─────────────── Hotel: auto WhatsApp (Meta Cloud API) ───────────────
+
+// Har hotel ki setting — kaunse message apne aap jaayein. enabled = master switch (default band, paisa lagta hai)
+model HotelWhatsApp {
+  restaurantId    String   @id
+  enabled         Boolean  @default(false)
+  bookingConfirm  Boolean  @default(true)
+  arrivalReminder Boolean  @default(true)
+  checkoutBill    Boolean  @default(true)
+  reviewRequest   Boolean  @default(true)
+  ownerSummary    Boolean  @default(true)
+  // Owner ka WhatsApp (10 digit) — raat ki summary yahan
+  ownerPhone      String?
+  updatedAt       DateTime @updatedAt
+
+  @@map("hotel_whatsapp_settings")
+}
+
+// Bheja gaya har message — ek booking pe ek kind ek hi baar (dobara na jaaye)
+model WhatsAppMessage {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String?
+  bookingId    String?
+  // BOOKING_CONFIRM | ARRIVAL_REMINDER | CHECKOUT_BILL | REVIEW_REQUEST | OWNER_SUMMARY
+  kind         String
+  to           String
+  // PENDING | SENT | FAILED
+  status       String   @default("PENDING")
+  providerId   String?
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@unique([bookingId, kind])
+  @@index([restaurantId, createdAt])
+  @@map("whatsapp_messages")
+}
+
+// ─────────────── Hotel: MakeMyTrip / Goibibo booking emails (forward → Resend inbound) ───────────────
+
+// Har property ka forwarding address: mmt-<token>@<INBOUND_EMAIL_DOMAIN>
+model OtaEmailInbox {
+  outletId     String   @id
+  restaurantId String
+  token        String   @unique
+  // [{ name: "Deluxe Double Room", roomTypeId }] — MMT ke room naam → hamara room type
+  roomTypeMap  Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("ota_email_inboxes")
+}
+
+// Aaya hua har email — samajh aaya toh booking, warna "review karo"
+model OtaEmail {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // Resend ka received email id — ek email ek hi baar
+  resendId     String   @unique
+  fromAddress  String
+  subject      String
+  text         String
+  // NEEDS_REVIEW | BOOKED | CANCELLED | DONE | IGNORED | FORWARD_CONFIRM
+  status       String   @default("NEEDS_REVIEW")
+  parsed       Json?
+  bookingId    String?
+  note         String?
+  receivedAt   DateTime @default(now())
+  handledAt    DateTime?
+  handledById  String?
+
+  @@index([outletId, receivedAt])
+  @@map("ota_emails")
+}

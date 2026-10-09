@@ -1,0 +1,70 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { jsonError, requireAuth } from "@/lib/api";
+import { dateKey } from "@/lib/hotel";
+import { purgeSoon } from "@/lib/hotel/retention";
+import { createdIn, readRange } from "@/lib/hotel/date-range";
+
+// QR se aayi booking requests. ?count=1 — sirf ginti (sidebar badge / alert)
+export async function GET(request: Request) {
+  try {
+    const auth = await requireAuth("frontdesk");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+    const url = new URL(request.url);
+    purgeSoon();
+
+    const pending = await db.bookingRequest.findMany({
+      where: { outletId: ctx.outletId, status: "PENDING" },
+      select: { id: true },
+      orderBy: { createdAt: "desc" },
+    });
+    // Advance "de diya" bola hai — hotel ko pakka karna hai
+    const toConfirm = await db.bookingRequest.count({ where: { outletId: ctx.outletId, status: "ACCEPTED", advanceStatus: "CLAIMED" } });
+    if (url.searchParams.get("count") === "1") {
+      return NextResponse.json({ success: true, data: { pending: pending.length, latestId: pending[0]?.id ?? null, toConfirm } });
+    }
+
+    const view = url.searchParams.get("view") === "done" ? "done" : "open";
+    const when = createdIn(readRange(url));
+    const rows = await db.bookingRequest.findMany({
+      where:
+        view === "open"
+          ? { outletId: ctx.outletId, ...when, OR: [{ status: "PENDING" }, { status: "ACCEPTED", advanceStatus: { in: ["PENDING", "CLAIMED"] } }] }
+          : { outletId: ctx.outletId, ...when, OR: [{ status: { in: ["REJECTED", "CANCELLED"] } }, { status: "ACCEPTED", advanceStatus: { in: ["NONE", "PAID"] } }] },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+    const types = await db.roomType.findMany({ where: { outletId: ctx.outletId }, select: { id: true, name: true } });
+    const typeName = new Map(types.map((t) => [t.id, t.name]));
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        pending: pending.length,
+        toConfirm,
+        requests: rows.map((r) => ({
+          id: r.id,
+          status: r.status,
+          guestName: r.guestName,
+          guestPhone: r.guestPhone,
+          qrLabel: r.qrLabel,
+          roomType: typeName.get(r.roomTypeId) ?? "",
+          checkIn: dateKey(r.checkIn),
+          checkOut: dateKey(r.checkOut),
+          adults: r.adults,
+          children: r.children,
+          estimate: Number(r.estimate),
+          advanceAmount: Number(r.advanceAmount),
+          advanceStatus: r.advanceStatus,
+          advanceMethod: r.advanceMethod,
+          bookingId: r.bookingId,
+          createdAt: r.createdAt,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error("List booking requests error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}

@@ -5,8 +5,8 @@ import { BedDouble, UtensilsCrossed } from "lucide-react";
 
 type Tab = "restaurant" | "hotel";
 
-// Header ke neeche do bade option — Restaurant (abhi available) / Hotel (coming soon)
-export function BusinessTabs({ restaurant }: { restaurant: React.ReactNode }) {
+// Header ke neeche do bade option — Restaurant (yahi app) / Hotel (alag app hotel-os, aadant28.in/hotel; landing HotelSection)
+export function BusinessTabs({ restaurant, hotel }: { restaurant: React.ReactNode; hotel: React.ReactNode }) {
   const [tab, setTab] = useState<Tab>("restaurant");
 
   // Menu se #hotel / #restaurant pe aaye toh wahi tab kholo
@@ -27,7 +27,7 @@ export function BusinessTabs({ restaurant }: { restaurant: React.ReactNode }) {
 
   const options: { key: Tab; label: string; sub: string; Icon: typeof UtensilsCrossed }[] = [
     { key: "restaurant", label: "Restaurant", sub: "Restaurants & cafés", Icon: UtensilsCrossed },
-    { key: "hotel", label: "Hotel", sub: "Coming soon", Icon: BedDouble },
+    { key: "hotel", label: "Hotel", sub: "Hotels & guest houses", Icon: BedDouble },
   ];
 
   return (
@@ -62,28 +62,7 @@ export function BusinessTabs({ restaurant }: { restaurant: React.ReactNode }) {
         </div>
       </section>
 
-      {tab === "restaurant" ? (
-        restaurant
-      ) : (
-        <section className="bg-gradient-to-b from-[#F6FAFF] to-white">
-          <div className="mx-auto max-w-4xl px-4 sm:px-6 py-24 sm:py-32 text-center">
-            <BedDouble size={56} className="mx-auto text-[#1E6FD9] mb-6" strokeWidth={1.5} />
-            <h1 className="font-[family-name:var(--font-display)] font-extrabold tracking-[-0.03em] text-6xl sm:text-8xl text-[#0F2E57]">
-              Coming Soon
-            </h1>
-            <p className="mt-6 text-lg text-[#5B6B82] max-w-xl mx-auto">
-              We are building AADANT28 for hotels. If your hotel runs a restaurant or café, you can start using AADANT28
-              for it today.
-            </p>
-            <button
-              onClick={() => choose("restaurant")}
-              className="mt-8 px-7 py-3.5 font-semibold text-white bg-[#1E6FD9] hover:bg-[#1558B0] rounded-xl transition"
-            >
-              See AADANT28 for restaurants
-            </button>
-          </div>
-        </section>
-      )}
+      {tab === "restaurant" ? restaurant : hotel}
     </>
   );
 }

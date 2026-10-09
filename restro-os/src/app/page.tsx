@@ -4,6 +4,7 @@ import { LandingHeader } from "@/components/landing/LandingHeader";
 import { BusinessTabs } from "@/components/landing/BusinessTabs";
 import { PlansGrid } from "@/components/landing/PlansGrid";
 import { FeatureShowcase } from "@/components/landing/FeatureShowcase";
+import { HotelSection } from "@/components/landing/HotelSection";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { publicFontVars } from "@/lib/fonts";
 
@@ -231,7 +232,7 @@ export default async function HomePage() {
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
       <LandingHeader />
-      <BusinessTabs restaurant={<RestaurantSection plans={plans} />} />
+      <BusinessTabs restaurant={<RestaurantSection plans={plans} />} hotel={<HotelSection plans={plans} />} />
       <SiteFooter />
     </div>
   );

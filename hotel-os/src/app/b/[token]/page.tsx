@@ -1,0 +1,355 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { BedDouble, Camera, Check, Clock, MapPin, Phone, Users } from "lucide-react";
+import { ID_TYPES, addDaysKey, inr, input, shortDate } from "@/lib/hotel/ui";
+import { idPhotoDataUrl } from "@/lib/hotel/photo";
+import { RoomPortal } from "./room-portal";
+
+// Booking QR (reception) scan karke customer khud booking request bhejta hai (bina login).
+// "May I help you?" room QR: guest ruka ho toh Room page (room-portal.tsx), khaali room mein reception ka message.
+// Hotel confirm karega — tab tak room pakka nahi.
+
+interface RoomTypeInfo {
+  id: string;
+  name: string;
+  description: string | null;
+  amenities: string[];
+  maxAdults: number;
+  maxChildren: number;
+  rate: number;
+  freeRooms: { id: string; number: string; floor: string | null }[];
+  quote: { nights: number; room: number; taxPercent: number; tax: number; total: number } | null;
+}
+
+interface Info {
+  hotel: { name: string; property: string; logo: string | null; address: string; phone: string | null; checkInTime: string; checkOutTime: string; gst: boolean };
+  today: string;
+  checkIn: string;
+  checkOut: string;
+  dateError: string | null;
+  room: { id: string; number: string; roomTypeId: string; occupied: boolean } | null;
+  roomTypes: RoomTypeInfo[];
+}
+
+const label = "block text-sm font-medium text-gray-700";
+
+export default function GuestBookingPage() {
+  const { token } = useParams<{ token: string }>();
+  const router = useRouter();
+  const [info, setInfo] = useState<Info | null>(null);
+  const [notFound, setNotFound] = useState<string | null>(null);
+  const [checkIn, setCheckIn] = useState("");
+  const [checkOut, setCheckOut] = useState("");
+  const [adults, setAdults] = useState(2);
+  const [children, setChildren] = useState(0);
+  const [typeId, setTypeId] = useState("");
+  const [roomId, setRoomId] = useState("");
+  const [g, setG] = useState({ name: "", phone: "", email: "", address: "", idType: "AADHAAR", idNumber: "", notes: "" });
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  // Dates badle → khaali rooms aur daam dobara
+  useEffect(() => {
+    let stale = false;
+    const q = checkIn && checkOut ? `?checkIn=${checkIn}&checkOut=${checkOut}` : "";
+    fetch(`/hotel/api/public/booking/${token}${q}`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (stale) return;
+        if (!j.success) return setNotFound(j.error || "This booking link is not active");
+        setInfo(j.data);
+        if (!checkIn) {
+          setCheckIn(j.data.checkIn);
+          setCheckOut(j.data.checkOut);
+        }
+      })
+      .catch(() => !stale && toast.error("Could not load. Check your internet."));
+    return () => {
+      stale = true;
+    };
+  }, [token, checkIn, checkOut]);
+
+  const type = info?.roomTypes.find((t) => t.id === typeId);
+  // Chuna hua room ab khaali nahi (dates badli) — hata do
+  useEffect(() => {
+    if (roomId && type && !type.freeRooms.some((r) => r.id === roomId)) setRoomId("");
+  }, [type, roomId]);
+
+  const onPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return toast.error("Please choose a photo");
+    setPhotoBusy(true);
+    try {
+      setPhoto(await idPhotoDataUrl(file));
+    } catch {
+      toast.error("Could not read this photo. Please try another one.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!type) return toast.error("Please choose a room type");
+    if (!photo) return toast.error("Please add a photo of your ID");
+    setSending(true);
+    try {
+      const res = await fetch(`/hotel/api/public/booking/${token}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkIn, checkOut, adults, children, roomTypeId: type.id, roomId: roomId || null, ...g, idPhoto: photo }),
+      });
+      const j = await res.json();
+      if (!j.success) {
+        toast.error(j.error);
+        setSending(false);
+        return;
+      }
+      router.push(`/s/${j.data.token}`);
+    } catch {
+      toast.error("Could not send. Check your internet and try again.");
+      setSending(false);
+    }
+  };
+
+  if (notFound) {
+    return (
+      <main className="min-h-screen bg-[#F6FAFF] flex items-center justify-center p-6 text-center">
+        <div>
+          <BedDouble className="w-12 h-12 mx-auto text-gray-300 mb-3" strokeWidth={1.5} aria-hidden="true" />
+          <p className="text-gray-700">{notFound}</p>
+        </div>
+      </main>
+    );
+  }
+  if (!info) {
+    return <main className="min-h-screen bg-[#F6FAFF] flex items-center justify-center text-gray-500">Loading…</main>;
+  }
+
+  const h = info.hotel;
+
+  // "May I help you?" room QR — guest ruka hai toh Room page, warna reception ka message
+  if (info.room?.occupied) return <RoomPortal token={token} />;
+  if (info.room) {
+    return (
+      <main className="min-h-screen bg-[#F6FAFF] flex items-center justify-center p-6">
+        <div className="bg-white rounded-2xl border border-[#D5E7FB] p-6 max-w-sm w-full text-center">
+          <BedDouble className="w-10 h-10 mx-auto text-[#1E6FD9] mb-3" strokeWidth={1.5} aria-hidden="true" />
+          <h1 className="text-xl font-bold text-gray-900">Room {info.room.number}</h1>
+          <p className="text-gray-600 mt-1">{h.name}</p>
+          <p className="text-sm text-gray-500 mt-4">There is no booking in this room right now. Please contact the reception.</p>
+          {h.phone && (
+            <a href={`tel:${h.phone}`} className="mt-4 flex items-center justify-center gap-2 h-12 rounded-xl bg-[#1E6FD9] text-white font-semibold">
+              <Phone className="w-4 h-4" aria-hidden="true" /> Call reception
+            </a>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  const tooMany = type && (adults > type.maxAdults || children > type.maxChildren);
+
+  return (
+    <main className="min-h-screen bg-[#F6FAFF] pb-28">
+      <header className="bg-[#0F2E57] text-white px-4 pt-6 pb-5">
+        <div className="max-w-xl mx-auto flex items-center gap-3">
+          {h.logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={h.logo} alt="" className="w-14 h-14 rounded-xl object-cover bg-white" />
+          ) : (
+            <span className="w-14 h-14 rounded-xl bg-white/10 flex items-center justify-center"><BedDouble className="w-7 h-7" aria-hidden="true" /></span>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold truncate">{h.name}</h1>
+            {h.address && <p className="text-sm text-white/70 flex items-center gap-1"><MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> <span className="truncate">{h.address}</span></p>}
+            <p className="text-xs text-white/60 flex items-center gap-1 mt-0.5"><Clock className="w-3.5 h-3.5" aria-hidden="true" /> Check-in {h.checkInTime} · Check-out {h.checkOutTime}</p>
+          </div>
+        </div>
+      </header>
+
+      <form onSubmit={submit} className="max-w-xl mx-auto px-4 space-y-4 -mt-2">
+        {/* 1. Dates + log */}
+        <section className="bg-white rounded-2xl border border-[#D5E7FB] p-4 mt-4">
+          <h2 className="font-semibold text-gray-900 mb-3">1. When and how many</h2>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={label}>
+              Check-in
+              <input type="date" className={`${input} mt-1`} value={checkIn} min={info.today} required
+                onChange={(e) => {
+                  setCheckIn(e.target.value);
+                  if (checkOut <= e.target.value) setCheckOut(addDaysKey(e.target.value, 1));
+                }} />
+            </label>
+            <label className={label}>
+              Check-out
+              <input type="date" className={`${input} mt-1`} value={checkOut} min={addDaysKey(checkIn || info.today, 1)} required onChange={(e) => setCheckOut(e.target.value)} />
+            </label>
+            <label className={label}>
+              Adults
+              <input type="number" min={1} max={20} className={`${input} mt-1`} value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))} />
+            </label>
+            <label className={label}>
+              Children
+              <input type="number" min={0} max={20} className={`${input} mt-1`} value={children} onChange={(e) => setChildren(Math.max(0, Number(e.target.value) || 0))} />
+            </label>
+          </div>
+          {info.dateError && <p className="text-sm text-red-600 mt-2">{info.dateError}</p>}
+        </section>
+
+        {/* 2. Room */}
+        <section className="bg-white rounded-2xl border border-[#D5E7FB] p-4">
+          <h2 className="font-semibold text-gray-900 mb-3">2. Choose your room</h2>
+          {info.roomTypes.length === 0 ? (
+            <p className="text-sm text-gray-500">No rooms are listed yet. Please ask the reception.</p>
+          ) : (
+            <div className="space-y-3">
+              {info.roomTypes.map((t) => {
+                const full = t.freeRooms.length === 0;
+                const fits = adults <= t.maxAdults && children <= t.maxChildren;
+                const active = t.id === typeId;
+                return (
+                  <button
+                    type="button"
+                    key={t.id}
+                    disabled={full || !!info.dateError}
+                    onClick={() => {
+                      setTypeId(t.id);
+                      setRoomId("");
+                    }}
+                    aria-pressed={active}
+                    className={`w-full text-left rounded-xl border-2 p-3 transition ${
+                      active ? "border-[#1E6FD9] bg-[#E8F3FE]" : full ? "border-gray-200 bg-gray-50 opacity-60" : "border-gray-200 hover:border-[#9CC4F0]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-gray-900">{t.name}</p>
+                        <p className="text-xs text-gray-500 flex items-center gap-1"><Users className="w-3.5 h-3.5" aria-hidden="true" /> Up to {t.maxAdults} adults, {t.maxChildren} children</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-bold text-[#1558B0]">{inr(t.rate)}</p>
+                        <p className="text-[11px] text-gray-500">per night</p>
+                      </div>
+                    </div>
+                    {t.description && <p className="text-sm text-gray-600 mt-1">{t.description}</p>}
+                    {t.amenities.length > 0 && <p className="text-xs text-gray-500 mt-1">{t.amenities.join(" · ")}</p>}
+                    <p className={`text-xs font-medium mt-2 ${full ? "text-red-600" : "text-green-700"}`}>
+                      {full ? "Not available on these dates" : `${t.freeRooms.length} room${t.freeRooms.length === 1 ? "" : "s"} free`}
+                      {!full && !fits && <span className="text-amber-700"> · too small for {adults + children} guests</span>}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {type && type.freeRooms.length > 0 && (
+            <div className="mt-4">
+              <p className={label}>Room number <span className="font-normal text-gray-500">(optional)</span></p>
+              <div className="flex flex-wrap gap-2 mt-2">
+                <button type="button" onClick={() => setRoomId("")} aria-pressed={!roomId}
+                  className={`h-10 px-3 rounded-lg border text-sm font-medium ${!roomId ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "bg-white"}`}>
+                  Any room
+                </button>
+                {type.freeRooms.map((r) => (
+                  <button type="button" key={r.id} onClick={() => setRoomId(r.id)} aria-pressed={roomId === r.id}
+                    className={`min-w-12 h-10 px-3 rounded-lg border text-sm font-semibold ${roomId === r.id ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "bg-white"}`}>
+                    {r.number}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-gray-500 mt-1">The hotel may give you another room of the same type.</p>
+            </div>
+          )}
+          {tooMany && <p className="text-sm text-amber-700 mt-3">This room fits {type!.maxAdults} adults and {type!.maxChildren} children. Choose a bigger room or ask the reception.</p>}
+        </section>
+
+        {/* 3. Guest details */}
+        <section className="bg-white rounded-2xl border border-[#D5E7FB] p-4 space-y-3">
+          <h2 className="font-semibold text-gray-900">3. Your details</h2>
+          <label className={label}>
+            Full name *
+            <input className={`${input} mt-1`} value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} required maxLength={80} autoComplete="name" />
+          </label>
+          <label className={label}>
+            Mobile number *
+            <input className={`${input} mt-1`} value={g.phone} onChange={(e) => setG({ ...g, phone: e.target.value })} required inputMode="numeric" autoComplete="tel-national" placeholder="10-digit number" />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={label}>
+              ID proof *
+              <select className={`${input} mt-1`} value={g.idType} onChange={(e) => setG({ ...g, idType: e.target.value })}>
+                {ID_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </label>
+            <label className={label}>
+              ID number *
+              <input className={`${input} mt-1`} value={g.idNumber} onChange={(e) => setG({ ...g, idNumber: e.target.value })} required minLength={4} maxLength={40} />
+            </label>
+          </div>
+          <div>
+            <p className={label}>Photo of your ID *</p>
+            <label className={`mt-1 flex items-center justify-center gap-2 h-12 rounded-xl border-2 border-dashed text-sm font-medium cursor-pointer ${photo ? "border-green-300 bg-green-50 text-green-800" : "border-[#9CC4F0] text-[#1558B0]"}`}>
+              {photo ? <Check className="w-4 h-4" aria-hidden="true" /> : <Camera className="w-4 h-4" aria-hidden="true" />}
+              {photoBusy ? "Reading photo…" : photo ? "ID photo added · tap to change" : "Take or upload ID photo"}
+              <input type="file" accept="image/*" capture="environment" onChange={onPhoto} className="hidden" />
+            </label>
+            {photo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photo} alt="Your ID" className="mt-2 max-h-40 rounded-lg border mx-auto" />
+            )}
+            <p className="text-xs text-gray-500 mt-1">Only the hotel staff can see this photo.</p>
+          </div>
+          <label className={label}>
+            Email <span className="font-normal text-gray-500">(optional)</span>
+            <input type="email" className={`${input} mt-1`} value={g.email} onChange={(e) => setG({ ...g, email: e.target.value })} autoComplete="email" />
+          </label>
+          <label className={label}>
+            City / address <span className="font-normal text-gray-500">(optional)</span>
+            <input className={`${input} mt-1`} value={g.address} onChange={(e) => setG({ ...g, address: e.target.value })} maxLength={300} />
+          </label>
+          <label className={label}>
+            Anything we should know? <span className="font-normal text-gray-500">(optional)</span>
+            <textarea rows={2} className={`${input} mt-1 resize-none`} value={g.notes} onChange={(e) => setG({ ...g, notes: e.target.value })} maxLength={300} placeholder="Early arrival, extra bed…" />
+          </label>
+        </section>
+
+        {h.phone && (
+          <p className="text-center text-sm text-gray-500">
+            Need help? <a href={`tel:${h.phone}`} className="text-[#1558B0] font-medium inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" aria-hidden="true" /> Call the reception</a>
+          </p>
+        )}
+
+        {/* Neeche hisaab + bhejo */}
+        <div className="fixed bottom-0 inset-x-0 bg-white border-t shadow-[0_-8px_24px_-16px_rgba(15,46,87,0.4)]">
+          <div className="max-w-xl mx-auto px-4 py-3 flex items-center gap-3">
+            <div className="min-w-0 flex-1 text-sm">
+              {type?.quote ? (
+                <>
+                  <p className="font-bold text-gray-900 text-base">{inr(type.quote.total)}</p>
+                  <p className="text-xs text-gray-500 truncate">
+                    {type.name} · {type.quote.nights} night{type.quote.nights === 1 ? "" : "s"} ({shortDate(checkIn)} → {shortDate(checkOut)})
+                    {type.quote.taxPercent > 0 ? ` · incl. ${type.quote.taxPercent}% GST` : ""}
+                  </p>
+                </>
+              ) : (
+                <p className="text-gray-500">Choose a room to see the price</p>
+              )}
+            </div>
+            <button disabled={sending || !type || !!tooMany || !!info.dateError}
+              className="h-12 px-5 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold shrink-0">
+              {sending ? "Sending…" : "Send request"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </main>
+  );
+}

@@ -1,7 +1,8 @@
 "use client";
 
-import { toast } from "sonner";
+// RESTAURANT ONLY — admin: restaurants ki list. Hotels alag page (/admin/hotels); plan popup common (../plan-tools)
 import { confirmDialog } from "@/components/dialogs";
+import { GrantPlanModal, STATUS, daysLeft, fmt, postPlanAction } from "../plan-tools";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Gift } from "lucide-react";
 
@@ -19,16 +20,6 @@ interface Row {
   plan: { id: string; name: string; source: string; note: string | null } | null;
 }
 
-const STATUS: Record<Row["status"], { label: string; color: string }> = {
-  ACTIVE: { label: "Active", color: "bg-emerald-100 text-emerald-700" },
-  EXPIRED: { label: "Expired", color: "bg-red-100 text-red-700" },
-  NEVER: { label: "Not subscribed", color: "bg-gray-100 text-gray-600" },
-  FREE_ACCOUNT: { label: "Free account", color: "bg-indigo-100 text-indigo-700" },
-};
-
-const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
-const daysLeft = (d: string) => Math.ceil((new Date(d).getTime() - Date.now()) / 86400000);
-
 export default function AdminRestaurants() {
   const [rows, setRows] = useState<Row[]>([]);
   const [plans, setPlans] = useState<{ id: string; displayName: string }[]>([]);
@@ -37,8 +28,6 @@ export default function AdminRestaurants() {
   const [filter, setFilter] = useState<"ALL" | Row["status"]>("ALL");
 
   const [grantFor, setGrantFor] = useState<Row | null>(null);
-  const [grant, setGrant] = useState({ planId: "", days: "30", note: "" });
-  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -69,45 +58,9 @@ export default function AdminRestaurants() {
     );
   }, [rows, search, filter]);
 
-  const post = async (body: object) => {
-    setSaving(true);
-    try {
-      const res = await fetch("/api/admin/restaurants", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const j = await res.json();
-      if (!j.success) toast.error(j.error);
-      return j.success;
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const openGrant = (r: Row) => {
-    setGrantFor(r);
-    setGrant({ planId: plans[0]?.id || "", days: "30", note: "" });
-  };
-
-  const submitGrant = async () => {
-    if (!grantFor) return;
-    const ok = await post({
-      action: "grant",
-      restaurantId: grantFor.id,
-      planId: grant.planId,
-      days: parseInt(grant.days) || 0,
-      note: grant.note || undefined,
-    });
-    if (ok) {
-      setGrantFor(null);
-      load();
-    }
-  };
-
   const revoke = async (r: Row) => {
     if (!r.plan || !(await confirmDialog(`End the current plan for "${r.name}" now? They will lose access immediately.`))) return;
-    if (await post({ action: "revoke", subscriptionId: r.plan.id })) load();
+    if (await postPlanAction({ action: "revoke", subscriptionId: r.plan.id })) load();
   };
 
   if (loading) return <p className="text-gray-500 py-20 text-center">Loading restaurants...</p>;
@@ -194,7 +147,7 @@ export default function AdminRestaurants() {
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-600">{r.orders}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <button onClick={() => openGrant(r)} className="text-sm font-medium text-[#1E6FD9] hover:underline mr-3">
+                    <button onClick={() => setGrantFor(r)} className="text-sm font-medium text-[#1E6FD9] hover:underline mr-3">
                       <Gift className="w-4 h-4" aria-hidden="true" /> Give free plan
                     </button>
                     {r.plan && (
@@ -216,45 +169,15 @@ export default function AdminRestaurants() {
       </div>
 
       {grantFor && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full">
-            <h2 className="text-lg font-bold text-gray-900 mb-1">Give free plan</h2>
-            <p className="text-sm text-gray-500 mb-4">
-              {grantFor.name}
-              {grantFor.validTill && grantFor.status === "ACTIVE" && ` — days are added after ${fmt(grantFor.validTill)}`}
-            </p>
-            <label className="block text-xs text-gray-500 mb-1">Plan</label>
-            <select value={grant.planId} onChange={(e) => setGrant({ ...grant, planId: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm mb-3">
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>{p.displayName}</option>
-              ))}
-            </select>
-            <label className="block text-xs text-gray-500 mb-1">Free for</label>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {[["30", "30 days"], ["90", "3 months"], ["180", "6 months"], ["365", "1 year"]].map(([v, l]) => (
-                <button
-                  key={v}
-                  onClick={() => setGrant({ ...grant, days: v })}
-                  className={`px-3 py-1.5 rounded-lg text-sm border ${grant.days === v ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "bg-white"}`}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 mb-3">
-              <input type="number" min={1} max={3650} value={grant.days} onChange={(e) => setGrant({ ...grant, days: e.target.value })} className="w-28 px-3 py-2 border rounded-lg text-sm" />
-              <span className="text-sm text-gray-500">days (custom)</span>
-            </div>
-            <label className="block text-xs text-gray-500 mb-1">Note (optional)</label>
-            <input value={grant.note} onChange={(e) => setGrant({ ...grant, note: e.target.value })} placeholder="e.g. Launch offer, friend, demo" className="w-full px-3 py-2 border rounded-lg text-sm mb-5" />
-            <div className="flex gap-2">
-              <button onClick={submitGrant} disabled={saving || !grant.planId} className="flex-1 py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-lg">
-                {saving ? "Saving..." : `Give ${grant.days || 0} days free`}
-              </button>
-              <button onClick={() => setGrantFor(null)} className="px-4 py-2.5 bg-gray-100 rounded-lg">Cancel</button>
-            </div>
-          </div>
-        </div>
+        <GrantPlanModal
+          business={grantFor}
+          plans={plans}
+          onClose={() => setGrantFor(null)}
+          onDone={() => {
+            setGrantFor(null);
+            load();
+          }}
+        />
       )}
     </div>
   );

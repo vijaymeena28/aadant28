@@ -1,0 +1,144 @@
+import { db } from "@/lib/db";
+import { addDays, computeBill, dateKey, money, nightsBetween, parseDateKey } from "@/lib/hotel";
+import { istDayEnd, istDayStart } from "@/lib/hotel/date-range";
+
+// Reports ka hisaab — ek property (outlet), IST dates [from, to] dono shamil.
+// Kamai = jin bills ka check-out in dino mein hua. Occupancy = in dino ki bhari raatein.
+
+export type ReportRange = { from: string; to: string };
+
+const SOURCE_LABEL: Record<string, string> = {
+  WALK_IN: "Walk-in",
+  PHONE: "Phone",
+  ONLINE: "Online (OTA)",
+  AGENT: "Travel agent",
+  QR: "QR (self booking)",
+  OTHER: "Other",
+};
+
+export function sourceLabel(s: string) {
+  return SOURCE_LABEL[s] ?? s;
+}
+
+export async function hotelReport(outletId: string, r: ReportRange) {
+  const from = parseDateKey(r.from)!;
+  const to = parseDateKey(r.to)!;
+  const endExclusive = addDays(to, 1);
+  const days = nightsBetween(from, endExclusive);
+  const fromTime = istDayStart(r.from);
+  const toTime = istDayEnd(r.to);
+
+  const [roomCount, stays, bills, payments, created, roomService, outlet] = await Promise.all([
+    db.room.count({ where: { outletId, isActive: true } }),
+    // Bhari raatein — check-in / check-out wali bookings jo in dino se takraati hain
+    db.booking.findMany({
+      where: { outletId, status: { in: ["CHECKED_IN", "CHECKED_OUT"] }, checkIn: { lt: endExclusive }, checkOut: { gt: from } },
+      select: { checkIn: true, checkOut: true },
+    }),
+    // Kamai — in dino check-out hue bills
+    db.booking.findMany({
+      where: { outletId, status: "CHECKED_OUT", checkedOutAt: { gte: fromTime, lte: toTime } },
+      include: { payments: { select: { amount: true } }, charges: { select: { amount: true } } },
+    }),
+    db.bookingPayment.findMany({
+      where: { createdAt: { gte: fromTime, lte: toTime }, booking: { outletId } },
+      select: { amount: true, method: true, createdAt: true },
+    }),
+    db.booking.groupBy({
+      by: ["source"],
+      where: { outletId, createdAt: { gte: fromTime, lte: toTime }, status: { notIn: ["CANCELLED"] } },
+      _count: { _all: true },
+    }),
+    db.serviceRequest.aggregate({
+      where: { outletId, kind: "ORDER", status: "DONE", updatedAt: { gte: fromTime, lte: toTime } },
+      _sum: { total: true },
+      _count: { _all: true },
+    }),
+    db.outlet.findUnique({ where: { id: outletId }, select: { restaurant: { select: { roomGstEnabled: true } } } }),
+  ]);
+  const gstOn = !!outlet?.restaurant.roomGstEnabled;
+
+  // Har din kitne room bhare
+  const perDay = new Map<string, { occupied: number; revenue: number }>();
+  for (let i = 0; i < days; i++) perDay.set(dateKey(addDays(from, i)), { occupied: 0, revenue: 0 });
+  for (const s of stays) {
+    for (let d = s.checkIn < from ? from : s.checkIn; d < s.checkOut && d < endExclusive; d = addDays(d, 1)) {
+      const row = perDay.get(dateKey(d));
+      if (row) row.occupied++;
+    }
+  }
+  const roomNightsSold = Array.from(perDay.values()).reduce((sum, d) => sum + d.occupied, 0);
+
+  let roomRevenue = 0;
+  let tax = 0;
+  let extras = 0;
+  let total = 0;
+  let billedNights = 0;
+  let pendingDue = 0;
+  const bySource = new Map<string, { bookings: number; revenue: number }>();
+  for (const b of bills) {
+    const t = b.total != null ? Number(b.total) : computeBill(b, gstOn).total;
+    const room = Number(b.roomCharges ?? 0) - Number(b.discount ?? 0);
+    roomRevenue += room;
+    tax += Number(b.taxAmount ?? 0);
+    extras += Number(b.extraCharges ?? 0);
+    total += t;
+    billedNights += nightsBetween(b.checkIn, b.checkOut);
+    const paid = b.payments.reduce((s, p) => s + Number(p.amount), 0);
+    if (t - paid > 0.5) pendingDue += t - paid;
+    const key = dateKey(new Date((b.checkedOutAt ?? new Date()).getTime() + 5.5 * 3600_000));
+    const day = perDay.get(key);
+    if (day) day.revenue += t;
+    const src = bySource.get(b.source) ?? { bookings: 0, revenue: 0 };
+    src.revenue += t;
+    bySource.set(b.source, src);
+  }
+  for (const c of created) {
+    const src = bySource.get(c.source) ?? { bookings: 0, revenue: 0 };
+    src.bookings = c._count._all;
+    bySource.set(c.source, src);
+  }
+
+  const byMethod = new Map<string, number>();
+  for (const p of payments) byMethod.set(p.method, (byMethod.get(p.method) ?? 0) + Number(p.amount));
+
+  return {
+    from: r.from,
+    to: r.to,
+    days,
+    rooms: roomCount,
+    roomNightsSold,
+    occupancy: roomCount && days ? Math.round((roomNightsSold / (roomCount * days)) * 1000) / 10 : 0,
+    bills: bills.length,
+    roomRevenue: money(roomRevenue),
+    tax: money(tax),
+    extras: money(extras),
+    total: money(total),
+    adr: billedNights ? money(roomRevenue / billedNights) : 0,
+    revPar: roomCount && days ? money(roomRevenue / (roomCount * days)) : 0,
+    pendingDue: money(pendingDue),
+    roomService: { orders: roomService._count._all, total: money(Number(roomService._sum.total ?? 0)) },
+    received: money(payments.reduce((s, p) => s + Number(p.amount), 0)),
+    byMethod: Array.from(byMethod, ([method, amount]) => ({ method, amount: money(amount) })).sort((a, b) => b.amount - a.amount),
+    bySource: Array.from(bySource, ([source, v]) => ({ source, label: sourceLabel(source), bookings: v.bookings, revenue: money(v.revenue) })).sort(
+      (a, b) => b.revenue - a.revenue || b.bookings - a.bookings
+    ),
+    daily: Array.from(perDay, ([day, v]) => ({
+      day,
+      occupied: v.occupied,
+      occupancy: roomCount ? Math.round((v.occupied / roomCount) * 100) : 0,
+      revenue: money(v.revenue),
+    })),
+  };
+}
+
+// Range padho — na ho toh is mahine ka (IST). Max 1 saal
+export function reportRange(url: URL): ReportRange | null {
+  const today = dateKey(new Date(Date.now() + 5.5 * 3600_000));
+  const from = url.searchParams.get("from") || `${today.slice(0, 8)}01`;
+  const to = url.searchParams.get("to") || today;
+  const f = parseDateKey(from);
+  const t = parseDateKey(to);
+  if (!f || !t || t < f || nightsBetween(f, t) > 366) return null;
+  return { from, to };
+}
