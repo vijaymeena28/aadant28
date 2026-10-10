@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Menu, MessageSquare, X } from "lucide-react";
 import { FullLogo } from "@/components/Logo";
 import { ContactDialog } from "./ContactDialog";
+import { BUSINESS_TAB_EVENT } from "./BusinessTabs";
 
 const menuLinks = [
   { label: "For Restaurants", href: "/#restaurant" },
@@ -16,16 +17,35 @@ const menuLinks = [
   { label: "Contact Us", href: "/contact" },
 ];
 
+// Log in / Register kahan le jaayein — home page pe Hotel tab chuna ho toh hotel app (alag app, isliye <a>)
+const AUTH_LINKS = {
+  restaurant: { login: "/login", register: "/register", registerLong: "Register your restaurant" },
+  hotel: { login: "/hotel/login", register: "/hotel/register", registerLong: "Register your hotel" },
+};
+
 // Dark blue header — logo left, naam center, login/register + menu right
 export function LandingHeader() {
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(false);
+  const [business, setBusiness] = useState<"restaurant" | "hotel">("restaurant");
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
+
+  // Home page ka tab (BusinessTabs) — baaki pages pe event aata hi nahi, restaurant hi rehta hai
+  useEffect(() => {
+    const onTab = (e: Event) => setBusiness((e as CustomEvent).detail === "hotel" ? "hotel" : "restaurant");
+    window.addEventListener(BUSINESS_TAB_EVENT, onTab);
+    // aadant28.in/#hotel link se seedha aaye — tab ka event chhoot bhi jaaye toh bhi
+    if (window.location.pathname === "/" && window.location.hash === "#hotel") setBusiness("hotel");
+    return () => window.removeEventListener(BUSINESS_TAB_EVENT, onTab);
+  }, []);
+
+  const auth = AUTH_LINKS[business];
+  const AuthLink = business === "hotel" ? "a" : Link;
 
   return (
     <header className="sticky top-0 z-40 bg-[#0F2E57] text-white shadow-[0_6px_20px_-12px_rgba(11,37,69,0.8)]">
@@ -40,15 +60,15 @@ export function LandingHeader() {
         </Link>
 
         <div className="col-start-3 justify-self-end flex items-center gap-1 sm:gap-2">
-          <Link href="/login" className="hidden sm:inline-block px-3 py-2 text-sm font-medium text-white/90 hover:text-white">
+          <AuthLink href={auth.login} className="hidden sm:inline-block px-3 py-2 text-sm font-medium text-white/90 hover:text-white">
             Log in
-          </Link>
-          <Link
-            href="/register"
+          </AuthLink>
+          <AuthLink
+            href={auth.register}
             className="hidden sm:inline-block px-4 py-2 text-sm font-semibold bg-white text-[#0F2E57] hover:bg-[#E8F3FE] rounded-lg transition"
           >
             Register
-          </Link>
+          </AuthLink>
           <button
             onClick={() => { setOpen(false); setContact(true); }}
             className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg text-sm font-semibold text-white border border-white/30 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7DB8F5]"
@@ -81,12 +101,12 @@ export function LandingHeader() {
               </a>
             ))}
             <div className="border-t border-[#E3EDF7] my-2" />
-            <Link href="/login" className="block px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-[#E8F3FE]">
+            <AuthLink href={auth.login} className="block px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-[#E8F3FE]">
               Log in
-            </Link>
-            <Link href="/register" className="block mt-1 px-4 py-2.5 rounded-lg text-sm font-semibold text-center text-white bg-[#1E6FD9] hover:bg-[#1558B0]">
-              Register your restaurant
-            </Link>
+            </AuthLink>
+            <AuthLink href={auth.register} className="block mt-1 px-4 py-2.5 rounded-lg text-sm font-semibold text-center text-white bg-[#1E6FD9] hover:bg-[#1558B0]">
+              {auth.registerLong}
+            </AuthLink>
           </nav>
         </>
       )}

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BedDouble, UtensilsCrossed } from "lucide-react";
 
 type Tab = "restaurant" | "hotel";
+export const BUSINESS_TAB_EVENT = "aadant28:business-tab";
 
 // Header ke neeche do bade option — Restaurant (yahi app) / Hotel (alag app hotel-os, aadant28.in/hotel; landing HotelSection)
 export function BusinessTabs({ restaurant, hotel }: { restaurant: React.ReactNode; hotel: React.ReactNode }) {
@@ -19,6 +20,11 @@ export function BusinessTabs({ restaurant, hotel }: { restaurant: React.ReactNod
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
+
+  // Header ko batao — Hotel tab pe uska Log in / Register hotel wala ho jaata hai (LandingHeader)
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(BUSINESS_TAB_EVENT, { detail: tab }));
+  }, [tab]);
 
   const choose = (t: Tab) => {
     setTab(t);
