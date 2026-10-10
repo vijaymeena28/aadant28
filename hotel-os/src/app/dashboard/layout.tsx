@@ -84,8 +84,8 @@ export default async function DashboardLayout({
         select: { id: true },
       });
       if (has) redirect("/api/auth/refresh-session");
-      const me2 = await db.user.findUnique({ where: { id: session.userId }, select: { isSaasAdmin: true } });
-      if (!me2?.isSaasAdmin) redirect("/dashboard/setup");
+      // Hotel nahi hai — sabko (admin ko bhi) "Naya hotel banao"; admin panel ka link setup page pe
+      redirect("/dashboard/setup");
     }
   }
 

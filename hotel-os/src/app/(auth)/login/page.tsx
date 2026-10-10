@@ -41,10 +41,9 @@ export default function LoginPage() {
         return;
       }
 
-      // AADANT28 admin (bina hotel ke) — admin panel restaurant site (restro-os) pe hai
+      // Hotel se login = hotel hi khule (admin bhi). Hotel nahi hai toh dashboard setup pe bhejta hai; admin panel ka link wahan
       clearPageCache();
-      if (data.data.isAdmin && !data.data.hasRestaurant) window.location.href = "/admin";
-      else router.push("/dashboard");
+      router.push("/dashboard");
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);

@@ -2,7 +2,7 @@
 
 // Naya hotel banao — plan lene ke baad pehli baar
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BedDouble } from "lucide-react";
 
@@ -10,6 +10,15 @@ export default function SetupPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // AADANT28 admin bina hotel ke bhi yahin aata hai — admin panel (restaurant site) ka rasta
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    fetch("/hotel/api/auth/me")
+      .then((r) => r.json())
+      .then((j) => setIsAdmin(!!j?.data?.isSaasAdmin))
+      .catch(() => {});
+  }, []);
 
   const [form, setForm] = useState({
     name: "",
@@ -66,6 +75,11 @@ export default function SetupPage() {
         <p className="text-gray-500">
           Fill in your hotel details to get started. You can update these later.
         </p>
+        {isAdmin && (
+          <a href="/admin" className="inline-block mt-3 text-sm font-medium text-[#1E6FD9] hover:underline">
+            Admin panel →
+          </a>
+        )}
       </div>
 
       {error && (
