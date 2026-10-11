@@ -22,18 +22,22 @@ interface Invoice {
   subtotal: number;
   discount: number;
   serviceCharge: number;
+  deliveryCharge?: number;
   taxLabel: string;
   taxPercent: number;
   taxAmount: number;
   total: number;
   paidOnline: number;
   paymentMethod: string;
+  // Split ho toh "Cash ₹500 + UPI ₹700"
+  paymentLabel?: string;
 }
 
 interface Draft {
   subtotal: number;
   discount: number;
   serviceCharge: number;
+  deliveryCharge?: number;
   taxAmount: number;
   paidOnline: number;
   due: number;
@@ -44,6 +48,10 @@ interface Draft {
 interface BillData {
   tableLabel: string;
   customerName: string | null;
+  customerPhone?: string | null;
+  // Parcel / Delivery
+  orderType?: string;
+  deliveryAddress?: string | null;
   items: BillItem[];
   invoice: Invoice | null;
   draft: Draft | null;
@@ -100,7 +108,7 @@ export default function PrintBillPage() {
   if (!inv && !draft) return <p className="p-6 text-center text-gray-500">No bill has been generated for this table yet.</p>;
 
   const amounts = inv
-    ? { subtotal: inv.subtotal, discount: inv.discount, serviceCharge: inv.serviceCharge, taxAmount: inv.taxAmount, total: inv.total }
+    ? { subtotal: inv.subtotal, discount: inv.discount, serviceCharge: inv.serviceCharge, deliveryCharge: inv.deliveryCharge ?? 0, taxAmount: inv.taxAmount, total: inv.total }
     : draft!;
   const taxLabel = inv?.taxLabel ?? r.taxLabel;
   const taxPercent = inv?.taxPercent ?? r.taxPercent;
@@ -136,10 +144,16 @@ export default function PrintBillPage() {
         <div className="border-t border-dashed border-black my-1" />
         <div className="flex justify-between gap-2">
           <span>{inv ? `Bill: ${inv.invoiceNumber}` : "Bill (unpaid)"}</span>
-          <span>Table: {inv?.tableLabel ?? data.tableLabel}</span>
+          <span>{data.orderType && data.orderType !== "DINE_IN" ? "" : "Table: "}{inv?.tableLabel ?? data.tableLabel}</span>
         </div>
         <p>{dt}</p>
         {(inv?.customerName ?? data.customerName) && <p>Customer: {inv?.customerName ?? data.customerName}</p>}
+        {data.orderType === "DELIVERY" && (
+          <>
+            {data.customerPhone && <p>Phone: {data.customerPhone}</p>}
+            {data.deliveryAddress && <p>Deliver to: {data.deliveryAddress}</p>}
+          </>
+        )}
         <div className="border-t border-dashed border-black my-1" />
 
         {data.items.map((item, i) => (
@@ -159,6 +173,7 @@ export default function PrintBillPage() {
         <div className="flex justify-between"><span>Subtotal</span><span>{money(amounts.subtotal)}</span></div>
         {amounts.discount > 0 && <div className="flex justify-between"><span>Discount</span><span>-{money(amounts.discount)}</span></div>}
         {amounts.serviceCharge > 0 && <div className="flex justify-between"><span>Service Charge</span><span>{money(amounts.serviceCharge)}</span></div>}
+        {(amounts.deliveryCharge ?? 0) > 0 && <div className="flex justify-between"><span>Delivery Charge</span><span>{money(amounts.deliveryCharge ?? 0)}</span></div>}
         {amounts.taxAmount > 0 && (
           <>
             <div className="flex justify-between"><span>C{taxLabel} ({taxPercent / 2}%)</span><span>{money(amounts.taxAmount / 2)}</span></div>
@@ -172,10 +187,10 @@ export default function PrintBillPage() {
           inv.paidOnline > 0 && inv.paidOnline < inv.total ? (
             <>
               <p>Paid online: Rs. {money(inv.paidOnline)}</p>
-              <p>Paid at counter ({PAY_LABEL[inv.paymentMethod] ?? inv.paymentMethod}): Rs. {money(inv.total - inv.paidOnline)}</p>
+              <p>Paid at counter ({inv.paymentLabel ?? PAY_LABEL[inv.paymentMethod] ?? inv.paymentMethod}): Rs. {money(inv.total - inv.paidOnline)}</p>
             </>
           ) : (
-            <p>Paid via {PAY_LABEL[inv.paymentMethod] ?? inv.paymentMethod}</p>
+            <p>Paid via {inv.paymentMethod === "ONLINE" ? PAY_LABEL.ONLINE : inv.paymentLabel ?? PAY_LABEL[inv.paymentMethod] ?? inv.paymentMethod}</p>
           )
         ) : (
           <>

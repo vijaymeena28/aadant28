@@ -6,7 +6,7 @@ import { Wrench, X } from "lucide-react";
 import { promptDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, btnPrimary, btnSoft, inr, input } from "@/lib/hotel/ui";
+import { api, btnPrimary, btnSoft, inr, input, peekApi } from "@/lib/hotel/ui";
 import { DateFilter, rangeQuery, type DateRange } from "../date-filter";
 
 // Maintenance tickets — "AC kharab · Room 204" → kisko diya → kaam shuru → theek (kharcha). Room ko block kar sakte hain
@@ -42,7 +42,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "nume
 export default function MaintenancePage() {
   const [view, setView] = useState<"open" | "done">("open");
   const [range, setRange] = useState<DateRange>(null);
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<Data | null>(() => peekApi<Data>("/hotel/api/maintenance?view=open"));
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 

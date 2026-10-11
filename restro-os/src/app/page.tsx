@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChefHat, QrCode, Receipt, Smartphone } from "lucide-react";
 import { LandingHeader } from "@/components/landing/LandingHeader";
@@ -7,6 +8,8 @@ import { FeatureShowcase } from "@/components/landing/FeatureShowcase";
 import { HotelSection } from "@/components/landing/HotelSection";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { publicFontVars } from "@/lib/fonts";
+import { organizationJsonLd } from "@/lib/site";
+import { getSocialLinks } from "@/lib/site-settings";
 
 // Hero ke neeche "What's new" — id = FeatureShowcase card ka id
 const WHATS_NEW = [
@@ -23,6 +26,8 @@ const WHATS_NEW = [
 import { getPublicPlans, type PlanCard } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 
 // Palette — white + light blue, dark blue sirf header/footer mein
@@ -227,10 +232,12 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
 }
 
 export default async function HomePage() {
-  const plans = await getPublicPlans();
+  const [plans, social] = await Promise.all([getPublicPlans(), getSocialLinks()]);
 
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
+      {/* Google/Bing — business ki pehchaan ("Aadant" naam bhi) */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd([social.instagramHref].filter((x): x is string => !!x))) }} />
       <LandingHeader />
       <BusinessTabs restaurant={<RestaurantSection plans={plans} />} hotel={<HotelSection plans={plans} />} />
       <SiteFooter />

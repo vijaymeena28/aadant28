@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Wallet } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, btnPrimary, inr, input } from "@/lib/hotel/ui";
+import { api, btnPrimary, inr, input, peekApi } from "@/lib/hotel/ui";
 
 // Cash drawer — shift shuru (drawer ka cash) → beech ke payment apne aap → band (gina hua cash, kam / zyada)
 type Totals = Record<string, number>;
@@ -36,7 +36,7 @@ const METHODS: [string, string][] = [["CASH", "Cash"], ["UPI", "UPI"], ["CARD", 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export default function CashDrawerPage() {
-  const [data, setData] = useState<{ current: Current | null; history: Past[] } | null>(null);
+  const [data, setData] = useState<{ current: Current | null; history: Past[] } | null>(() => peekApi("/hotel/api/cash-shift"));
   const [opening, setOpening] = useState("");
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");

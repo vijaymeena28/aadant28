@@ -10,6 +10,7 @@ import { OrderError, insertOrder, orderItemsSchema, priceItems } from "@/lib/cre
 import { notifyNewOrder } from "@/lib/payments";
 import { getRoundInfo } from "@/lib/order-rounds";
 import { getTiers, tierFor, visitsOf } from "@/lib/loyalty-tiers";
+import { ORDER_SOURCES, ORDER_TYPES, nextTokenTable } from "@/lib/takeaway";
 
 const ORDER_STATUSES: OrderStatus[] = ["AWAITING_PAYMENT", "NEW", "ACCEPTED", "PREPARING", "READY", "COMPLETED", "CANCELLED"];
 
@@ -229,7 +230,16 @@ export async function PATCH(request: Request) {
 }
 
 const createSchema = z.object({
-  tableId: z.string().min(1).max(100),
+  // Dine-in: table; Parcel / Delivery: takeaway (token apne aap)
+  tableId: z.string().min(1).max(100).optional(),
+  takeaway: z
+    .object({
+      type: z.enum(ORDER_TYPES),
+      source: z.enum(ORDER_SOURCES).default("WALK_IN"),
+      address: z.string().trim().max(300).optional(),
+      deliveryCharge: z.number().min(0).max(5000).default(0),
+    })
+    .optional(),
   customerName: z.string().trim().max(80).optional(),
   customerPhone: z
     .string()
@@ -250,14 +260,21 @@ export async function POST(request: Request) {
 
     const parsed = createSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid order", 400);
-    const { tableId, customerName, customerPhone, specialInstruction, items } = parsed.data;
+    const { tableId, takeaway, customerName, customerPhone, specialInstruction, items } = parsed.data;
+    if (!tableId && !takeaway) return jsonError("Please choose a table", 400);
+    if (takeaway?.type === "DELIVERY" && !takeaway.address) return jsonError("Please enter the delivery address", 400);
+
+    // Parcel / Delivery — naya token (chhupi table)
+    const token = takeaway ? await nextTokenTable(ctx.outletId, takeaway.type, takeaway.source) : null;
 
     // Table isi restaurant ka hona chahiye
     const table = await db.table.findFirst({
-      where: { id: tableId, isActive: true, outletId: ctx.outletId, outlet: { restaurantId: ctx.restaurantId, isActive: true } },
+      where: { id: token?.id ?? tableId, isActive: true, outletId: ctx.outletId, outlet: { restaurantId: ctx.restaurantId, isActive: true } },
       include: { outlet: { include: { restaurant: { select: { id: true, taxPercent: true } } } } },
     });
     if (!table) return jsonError("Table not found", 404);
+    // Token table pe seedha dine-in order nahi (galti se purana token id aaya)
+    if (!takeaway && table.kind !== "DINE_IN") return jsonError("Table not found", 404);
 
     const priced = await priceItems(table.outletId, items, Number(table.outlet.restaurant.taxPercent) || 0, table.outlet.restaurant.id, customerPhone || undefined);
     const order = await insertOrder({
@@ -270,6 +287,9 @@ export async function POST(request: Request) {
       customerPhone,
       specialInstruction,
       createdBy: ctx.userId,
+      session: takeaway
+        ? { orderType: takeaway.type, source: takeaway.source, deliveryAddress: takeaway.type === "DELIVERY" ? takeaway.address : null, deliveryCharge: takeaway.type === "DELIVERY" ? takeaway.deliveryCharge : 0 }
+        : undefined,
     });
 
     await notifyNewOrder(order.id);

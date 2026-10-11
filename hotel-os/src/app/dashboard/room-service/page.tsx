@@ -7,6 +7,7 @@ import { Printer, Settings2, Star } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { peekCache, putCache } from "@/lib/page-cache";
+import { usePendingPatches } from "@/lib/optimistic";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { api, btnPrimary, btnSoft, inr } from "@/lib/hotel/ui";
 import { STAFF_TYPES, lineText, type ServiceLine } from "@/lib/hotel/services";
@@ -61,10 +62,12 @@ export default function RoomServicePage() {
   const [find, setFind] = useState("");
   const [range, setRange] = useState<DateRange>(null);
 
+  const pendingPatches = usePendingPatches<Req>();
+
   const load = async () => {
     const r = await api<Req[]>(`/hotel/api/service-requests?view=${view}${rangeQuery(range)}`);
     if (r.ok) {
-      setRows(r.data);
+      setRows(pendingPatches.apply(r.data));
       if (!range) putCache(`hotel-rs:${view}`, r.data);
     }
   };
@@ -72,8 +75,12 @@ export default function RoomServicePage() {
 
   const act = async (r: Req, action: "accept" | "done" | "cancel") => {
     if (action === "cancel" && !(await confirmDialog(`Cancel this request from room ${r.roomNumber}?`))) return;
+    // Turant badle — "On the way" pe status, Done/Cancel pe khuli list se hate; galti pe wapas
     setBusyId(r.id);
+    pendingPatches.begin(r.id, action === "accept" ? ({ status: "ACCEPTED" } as Partial<Req>) : view === "open" ? null : ({ status: action === "done" ? "DONE" : "CANCELLED" } as Partial<Req>));
+    setRows((rows) => (rows ? pendingPatches.apply(rows) : rows));
     const res = await api(`/hotel/api/service-requests/${r.id}`, "PATCH", { action });
+    pendingPatches.end(r.id);
     setBusyId(null);
     if (!res.ok) toast.error(res.error);
     load();

@@ -10,6 +10,7 @@ import { usePolling } from "@/lib/use-polling";
 import { disablePush, enablePush, getPushSubscription, pushSupported } from "@/lib/push-client";
 import { Bell, BellOff, Smartphone, Volume2, VolumeX } from "lucide-react";
 import { NewOrderPopups, type PendingOrder, type TableCallAlert } from "./new-order-popup";
+import { PrinterControl } from "./printer-control";
 
 // Orders/KOT page status badle toh ye event bhejte hain — ring turant band ho
 export const ORDERS_CHANGED_EVENT = "restroos:orders-changed";
@@ -138,6 +139,8 @@ export function OrderAlerts() {
         </Link>
       )}
       <div className="flex gap-2">
+        {/* Kitchen ko gaye orders (NEW) — Bluetooth printer pe KOT apne aap */}
+        <PrinterControl newOrderIds={pendingOrders.filter((o) => o.status === "NEW").map((o) => o.id)} loaded={loaded} />
         {canPush && (
           <button
             onClick={togglePush}

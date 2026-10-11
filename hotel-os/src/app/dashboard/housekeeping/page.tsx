@@ -6,6 +6,7 @@ import { CheckCircle2, Sparkle, Wrench } from "lucide-react";
 import { promptDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { peekCache, putCache } from "@/lib/page-cache";
+import { usePendingPatches } from "@/lib/optimistic";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { ROOM_STATUS, api, type RoomStatus } from "@/lib/hotel/ui";
 
@@ -34,11 +35,12 @@ function since(iso: string) {
 export default function HousekeepingPage() {
   const [data, setData] = useState<Data | null>(() => peekCache<Data>("hotel-hk") ?? null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const pendingPatches = usePendingPatches<Room>();
 
   const load = async () => {
     const r = await api<Data>("/hotel/api/rooms");
     if (r.ok) {
-      setData(r.data);
+      setData({ ...r.data, rooms: pendingPatches.apply(r.data.rooms) });
       putCache("hotel-hk", r.data);
     }
   };
@@ -54,11 +56,15 @@ export default function HousekeepingPage() {
       );
       if (note === null) return;
     }
+    // Room turant sahi list mein chala jaaye — server peeche se; galti pe wapas
     setBusyId(room.id);
+    pendingPatches.begin(room.id, { status, statusUpdatedAt: new Date().toISOString(), ...(note !== undefined ? { note } : {}) } as Partial<Room>);
+    setData((d) => (d ? { ...d, rooms: pendingPatches.apply(d.rooms) } : d));
     const r = await api("/hotel/api/rooms/status", "POST", { roomId: room.id, status, note });
+    pendingPatches.end(room.id);
     setBusyId(null);
-    if (!r.ok) return toast.error(r.error);
-    toast.success(`Room ${room.number}: ${ROOM_STATUS[status].label}`);
+    if (!r.ok) toast.error(r.error);
+    else toast.success(`Room ${room.number}: ${ROOM_STATUS[status].label}`);
     load();
   };
 

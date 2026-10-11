@@ -7,7 +7,7 @@ import { Camera, Check, PackageSearch, X } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
+import { api, btnPrimary, btnSoft, input, peekApi } from "@/lib/hotel/ui";
 import { idPhotoDataUrl } from "@/lib/hotel/photo";
 import { DateFilter, rangeQuery, type DateRange } from "../date-filter";
 
@@ -33,7 +33,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "nume
 export default function LostFoundPage() {
   const [view, setView] = useState<"kept" | "closed">("kept");
   const [range, setRange] = useState<DateRange>(null);
-  const [data, setData] = useState<{ items: Item[]; rooms: { id: string; number: string }[] } | null>(null);
+  const [data, setData] = useState<{ items: Item[]; rooms: { id: string; number: string }[] } | null>(() => peekApi("/hotel/api/lost-found?view=kept"));
   const [adding, setAdding] = useState(false);
 
   const load = async () => {

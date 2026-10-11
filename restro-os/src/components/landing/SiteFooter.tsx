@@ -8,6 +8,8 @@ const columns = [
   {
     title: "Product",
     links: [
+      { label: "Restaurant software", href: "/" },
+      { label: "Hotel software", href: "/hotel-software" },
       { label: "Features", href: "/#features" },
       { label: "Features guide", href: "/features" },
       { label: "Pricing", href: "/pricing" },

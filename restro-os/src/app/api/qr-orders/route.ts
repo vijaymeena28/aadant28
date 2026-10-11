@@ -23,7 +23,7 @@ export async function GET() {
       db.qrProduct.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
       outlet
         ? db.table.findMany({
-            where: { outletId: outlet.id, isActive: true },
+            where: { outletId: outlet.id, isActive: true, kind: "DINE_IN" },
             include: { diningArea: { select: { name: true } } },
             orderBy: { label: "asc" },
           })
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     if (!restaurant || !outlet) return jsonError("Restaurant not found", 404);
 
     const tables = await db.table.findMany({
-      where: { id: { in: Array.from(new Set(body.tableIds)) }, outletId: outlet.id, isActive: true },
+      where: { id: { in: Array.from(new Set(body.tableIds)) }, outletId: outlet.id, isActive: true, kind: "DINE_IN" },
       include: { diningArea: { select: { name: true } } },
     });
     if (tables.length === 0) return jsonError("Choose at least one table", 400);

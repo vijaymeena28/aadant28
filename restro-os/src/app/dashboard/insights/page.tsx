@@ -7,6 +7,7 @@ import { PageSkeleton } from "../page-skeleton";
 import { RoiCard } from "@/components/roi-card";
 import { ComboIdeas } from "@/components/combo-ideas";
 import type { Insights, RoiStats } from "@/lib/insights";
+import { peekCache, putCache } from "@/lib/page-cache";
 
 // Sales Insights — pichhle 60 din ke orders se seedhi baatein + chhote charts
 
@@ -97,13 +98,19 @@ function Bars({ data, label }: { data: { key: string; short: string; value: numb
 }
 
 export default function InsightsPage() {
-  const [data, setData] = useState<{ insights: Insights; roi: RoiStats } | null>(null);
+  // Pichhli baar ka data turant (isi tab mein), naya peeche se
+  const [data, setData] = useState<{ insights: Insights; roi: RoiStats } | null>(() => peekCache("insights") ?? null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     fetch("/api/insights")
       .then((r) => r.json())
-      .then((j) => (j.success ? setData(j.data) : setError(j.error || "Could not load insights")))
+      .then((j) => {
+        if (j.success) {
+          setData(j.data);
+          putCache("insights", j.data);
+        } else setError(j.error || "Could not load insights");
+      })
       .catch(() => setError("Network problem — please refresh"));
   }, []);
 

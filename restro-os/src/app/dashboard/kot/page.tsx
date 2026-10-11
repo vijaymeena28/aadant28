@@ -6,15 +6,17 @@ import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
+import { usePendingPatches } from "@/lib/optimistic";
 import { RoundBadge, EarlierItems } from "@/components/order-round";
 import { KitchenTimer, isLate, useNow } from "@/components/kitchen-timer";
 import { Armchair, ChefHat, CircleCheck, CookingPot, PartyPopper, Printer, StickyNote, TriangleAlert } from "lucide-react";
+import { printKot, printerName } from "@/lib/bt-printer";
 
 export default function KOTPage() {
   const [orders, setOrders] = useState<any[]>(() => peekCache<any[]>("kot") ?? []);
   const [loading, setLoading] = useState(() => !peekCache("kot"));
-  // Jis order ka button chal raha hai — double tap se do request na jaayein
-  const [busyId, setBusyId] = useState<string | null>(null);
+  // Button dabate hi card badle (server ka intezaar nahi)
+  const pendingPatches = usePendingPatches<any>();
   // Last list ka version — server "unchanged" bole toh kuch update nahi
   const versionRef = useRef("");
   // Kitchen der alert — itne minute ke baad card laal (Settings se)
@@ -32,7 +34,7 @@ export default function KOTPage() {
         const active = data.data.filter((o: any) =>
           ["NEW", "ACCEPTED", "PREPARING"].includes(o.status)
         );
-        setOrders(active);
+        setOrders(pendingPatches.apply(active));
         putCache("kot", active);
       }
     } catch (err) {
@@ -45,9 +47,11 @@ export default function KOTPage() {
   // Har 5 sec — tab chhupa ho toh band
   usePolling(fetchOrders, 5000);
 
+  // Card turant badle / hate (Ready) — server peeche se; galti pe card wapas. Doosre card ke button chalte rahein
   const updateStatus = async (orderId: string, status: string) => {
-    if (busyId) return;
-    setBusyId(orderId);
+    if (pendingPatches.isPending(orderId)) return;
+    pendingPatches.begin(orderId, status === "READY" ? null : { status });
+    setOrders((prev) => pendingPatches.apply(prev));
     try {
       const res = await fetch("/api/orders", {
         method: "PATCH",
@@ -56,14 +60,13 @@ export default function KOTPage() {
       });
       const data = await res.json();
       if (!data.success) toast.error(data.error || "Could not update the order");
-      else if (status === "READY") setOrders((prev) => prev.filter((o) => o.id !== orderId));
-      else setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
       window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
-      fetchOrders();
     } catch {
       toast.error("Network problem — please try again");
     } finally {
-      setBusyId(null);
+      pendingPatches.end(orderId);
+      versionRef.current = "";
+      fetchOrders();
     }
   };
 
@@ -134,9 +137,15 @@ export default function KOTPage() {
               )}
 
               {/* Actions */}
-              <div className={`flex gap-2 ${busyId === order.id ? "opacity-60 pointer-events-none" : ""}`}>
+              <div className="flex gap-2">
                 <a
                   href={`/print/kot/${order.id}`}
+                  onClick={(e) => {
+                        if (printerName()) {
+                          e.preventDefault();
+                          printKot(order.id);
+                        }
+                      }}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Print KOT"

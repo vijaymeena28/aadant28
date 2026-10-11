@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { notifyRestaurant } from "@/lib/push";
+import { placeLabel } from "@/lib/place-label";
 
 // Kitchen der alert — order X minute se kitchen mein pada hai toh owner/staff ko EK baar notification.
 // Dashboard ki pending polling (har 5 sec) se chalta hai; delayAlertedAt se dobara nahi jaata.
@@ -31,7 +32,7 @@ export async function checkKitchenDelays(restaurantId: string) {
     const claimed = await db.order.updateMany({ where: { id: o.id, delayAlertedAt: null }, data: { delayAlertedAt: new Date() } });
     if (!claimed.count) continue;
     await notifyRestaurant(restaurantId, {
-      title: `Table ${o.session.table.label} — order #${o.orderNumber} waiting ${minutes}+ min`,
+      title: `${placeLabel(o.session.table.label)} — order #${o.orderNumber} waiting ${minutes}+ min`,
       body: "This order is still not ready. Please check the kitchen.",
       url: "/dashboard/kot",
       tag: `late-${o.id}`,

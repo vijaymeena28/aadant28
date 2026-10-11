@@ -1,3 +1,5 @@
+import { counterParts, paymentLabel } from "@/lib/invoice-payments";
+import { SOURCE_LABEL, TYPE_LABEL } from "@/lib/takeaway";
 import ExcelJS from "exceljs";
 import { db } from "@/lib/db";
 
@@ -24,7 +26,7 @@ export async function buildGstWorkbook(restaurantId: string, from: string, to: s
       select: {
         invoiceNumber: true, paidAt: true, createdAt: true, tableLabel: true, customerName: true, customerPhone: true,
         subtotal: true, discount: true, serviceCharge: true, taxPercent: true, taxAmount: true, total: true,
-        paidOnline: true, paymentMethod: true, sessionId: true,
+        paidOnline: true, paymentMethod: true, payments: true, sessionId: true, deliveryCharge: true, orderType: true, source: true,
       },
     }),
   ]);
@@ -43,6 +45,8 @@ export async function buildGstWorkbook(restaurantId: string, from: string, to: s
     const sub = Number(v.subtotal);
     const disc = Number(v.discount);
     const sc = Number(v.serviceCharge);
+    // Delivery charge pe bhi GST laga (service charge jaisa)
+    const dc = Number(v.deliveryCharge ?? 0);
     const tax = Number(v.taxAmount);
     const total = Number(v.total);
     const online = Number(v.paidOnline);
@@ -51,24 +55,26 @@ export async function buildGstWorkbook(restaurantId: string, from: string, to: s
       date: istDate(v.paidAt ?? v.createdAt),
       time: istTime(v.paidAt ?? v.createdAt),
       table: v.tableLabel ?? "",
+      type: v.source === "ZOMATO" || v.source === "SWIGGY" ? SOURCE_LABEL[v.source] : TYPE_LABEL[v.orderType] ?? v.orderType,
       customer: v.customerName ?? "",
       phone: v.customerPhone ?? "",
-      sub, disc, sc,
-      taxable: r2(sub - disc + sc),
+      sub, disc, sc, dc,
+      taxable: r2(sub - disc + sc + dc),
       rate: Number(v.taxPercent),
       cgst: r2(tax / 2),
       sgst: r2(tax - r2(tax / 2)),
       tax, total, online,
-      method: v.paymentMethod ?? "",
+      method: paymentLabel(v),
+      parts: counterParts(v),
     };
   });
 
-  const sum = (k: "sub" | "disc" | "sc" | "taxable" | "cgst" | "sgst" | "tax" | "total" | "online") => r2(bills.reduce((a, b) => a + b[k], 0));
+  const sum = (k: "sub" | "disc" | "sc" | "dc" | "taxable" | "cgst" | "sgst" | "tax" | "total" | "online") => r2(bills.reduce((a, b) => a + b[k], 0));
   const pay = { CASH: 0, UPI: 0, CARD: 0, OTHER: 0, ONLINE: 0 } as Record<string, number>;
   for (const b of bills) {
     pay.ONLINE += b.online;
-    const rest = b.total - b.online;
-    if (rest > 0) pay[b.method in pay ? b.method : "OTHER"] += rest;
+    // Split bill — har hissa apne tareeke mein
+    for (const p of b.parts) pay[p.method in pay ? p.method : "OTHER"] += p.amount;
   }
 
   const wb = new ExcelJS.Workbook();
@@ -94,6 +100,7 @@ export async function buildGstWorkbook(restaurantId: string, from: string, to: s
     ["Items total (before discount)", sum("sub")],
     ["Discount", sum("disc")],
     ["Service charge", sum("sc")],
+    ["Delivery charge", sum("dc")],
     ["Taxable value", sum("taxable")],
     ["CGST", sum("cgst")],
     ["SGST", sum("sgst")],
@@ -120,22 +127,24 @@ export async function buildGstWorkbook(restaurantId: string, from: string, to: s
     { header: "Bill no.", key: "no", width: 13 },
     { header: "Date", key: "date", width: 12 },
     { header: "Time", key: "time", width: 8 },
-    { header: "Table", key: "table", width: 9 },
+    { header: "Table / token", key: "table", width: 13 },
+    { header: "Type", key: "type", width: 10 },
     { header: "Customer", key: "customer", width: 18 },
     { header: "Phone", key: "phone", width: 13 },
     { header: "Items total", key: "sub", width: 13, style: { numFmt: money } },
     { header: "Discount", key: "disc", width: 11, style: { numFmt: money } },
     { header: "Service charge", key: "sc", width: 14, style: { numFmt: money } },
+    { header: "Delivery charge", key: "dc", width: 14, style: { numFmt: money } },
     { header: "Taxable value", key: "taxable", width: 14, style: { numFmt: money } },
     { header: "GST %", key: "rate", width: 7 },
     { header: "CGST", key: "cgst", width: 11, style: { numFmt: money } },
     { header: "SGST", key: "sgst", width: 11, style: { numFmt: money } },
     { header: "Total", key: "total", width: 13, style: { numFmt: money } },
     { header: "Paid online", key: "online", width: 12, style: { numFmt: money } },
-    { header: "Payment", key: "method", width: 10 },
+    { header: "Payment", key: "method", width: 22 },
   ];
   bills.forEach((x) => b.addRow(x));
-  const tot = b.addRow({ no: "TOTAL", sub: sum("sub"), disc: sum("disc"), sc: sum("sc"), taxable: sum("taxable"), cgst: sum("cgst"), sgst: sum("sgst"), total: sum("total"), online: sum("online") });
+  const tot = b.addRow({ no: "TOTAL", sub: sum("sub"), disc: sum("disc"), sc: sum("sc"), dc: sum("dc"), taxable: sum("taxable"), cgst: sum("cgst"), sgst: sum("sgst"), total: sum("total"), online: sum("online") });
   tot.font = { bold: true };
   head(b);
 

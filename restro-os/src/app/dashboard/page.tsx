@@ -6,6 +6,7 @@ import { startOfToday } from "@/lib/time";
 import { canAccess, homeFor } from "@/lib/permissions";
 import { isLow } from "@/lib/inventory";
 import Link from "next/link";
+import { Suspense } from "react";
 import { StatCards, type Stat } from "./stat-cards";
 import { RoiCard } from "@/components/roi-card";
 import { PrepCard } from "@/components/prep-card";
@@ -15,6 +16,16 @@ import { resolveOutlet } from "@/lib/outlets";
 import { ArrowRight, BellRing, BookOpen, QrCode, ReceiptText, Settings, TriangleAlert } from "lucide-react";
 
 export const dynamic = "force-dynamic";
+
+async function PrepSlot({ restaurantId }: { restaurantId: string }) {
+  const f = await getPrepForecast(restaurantId).catch(() => null);
+  return f ? <PrepCard f={f} /> : null;
+}
+
+async function RoiSlot({ restaurantId }: { restaurantId: string }) {
+  const roi = await getRoiStats(restaurantId).catch(() => null);
+  return roi ? <RoiCard roi={roi} /> : null;
+}
 
 export default async function DashboardPage() {
   const session = await getSession();
@@ -54,10 +65,8 @@ export default async function DashboardPage() {
   const since = startOfToday();
   // Sab ek saath — kam stock wali query bhi isi batch mein (pehle alag se baad mein chalti thi)
   const showStock = canAccess(restaurantUser.role, "inventory");
-  // ROI card — owner/manager ko; baaki queries ke saath saath chale
-  const roiPromise = canAccess(restaurantUser.role, "insights") ? getRoiStats(restaurant.id) : Promise.resolve(null);
-  // Kal ki tayari — owner/manager ko
-  const prepPromise = canAccess(restaurantUser.role, "insights") ? getPrepForecast(restaurant.id) : Promise.resolve(null);
+  // ROI + kal ki tayari (bhaari) — owner/manager ko; page inka intezaar nahi karta (Suspense se baad mein aate hain)
+  const showInsights = canAccess(restaurantUser.role, "insights");
   const [statusCounts, orderTotals, invoiceTotals, openTables, stockItems] = await Promise.all([
     db.order.groupBy({
       by: ["status"],
@@ -81,8 +90,6 @@ export default async function DashboardPage() {
         })
       : Promise.resolve([]),
   ]);
-
-  const [roi, prep] = await Promise.all([roiPromise.catch(() => null), prepPromise.catch(() => null)]);
 
   const countOf = (...statuses: string[]) =>
     statusCounts.filter((s) => statuses.includes(s.status)).reduce((sum, s) => sum + s._count, 0);
@@ -113,8 +120,16 @@ export default async function DashboardPage() {
       {/* Card dabao toh side panel mein poori list */}
       <StatCards stats={stats} />
 
-      {prep && <PrepCard f={prep} />}
-      {roi && <RoiCard roi={roi} />}
+      {showInsights && (
+        <Suspense fallback={null}>
+          <PrepSlot restaurantId={restaurant.id} />
+        </Suspense>
+      )}
+      {showInsights && (
+        <Suspense fallback={null}>
+          <RoiSlot restaurantId={restaurant.id} />
+        </Suspense>
+      )}
 
       {lowStock.length > 0 && (
         <Link href="/dashboard/inventory" className="block bg-red-50 border border-red-200 rounded-xl p-4 mb-6 hover:bg-red-100 transition">

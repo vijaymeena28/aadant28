@@ -25,8 +25,8 @@ export async function GET() {
       id: string; name: string; city: string | null; rooms: number; occupied: number; occupancy: number; arrivals: number; departures: number;
       todayIncome: number; todayReceived: number; monthIncome: number; monthOccupancy: number; pendingDue: number; requests: number; service: number; tickets: number;
     };
-    const rows: Row[] = [];
-    for (const o of outlets) {
+    // Sab properties ek saath (pehle ek ke baad ek)
+    const rows: Row[] = await Promise.all(outlets.map(async (o): Promise<Row> => {
       const [todayR, monthR, arrivals, departures, requests, service, tickets] = await Promise.all([
         hotelReport(o.id, { from: key, to: key }),
         hotelReport(o.id, { from: monthFrom, to: key }),
@@ -36,7 +36,7 @@ export async function GET() {
         db.serviceRequest.count({ where: { outletId: o.id, status: { in: ["NEW", "ACCEPTED"] } } }),
         db.maintenanceTicket.count({ where: { outletId: o.id, status: { in: ["OPEN", "IN_PROGRESS"] } } }),
       ]);
-      rows.push({
+      return {
         id: o.id,
         name: o.name,
         city: o.city,
@@ -53,8 +53,8 @@ export async function GET() {
         requests,
         service,
         tickets,
-      });
-    }
+      };
+    }));
     const sum = (k: "rooms" | "occupied" | "arrivals" | "departures" | "todayIncome" | "todayReceived" | "monthIncome" | "requests" | "service" | "tickets") =>
       rows.reduce((s, r) => s + r[k], 0);
     const rooms = sum("rooms");

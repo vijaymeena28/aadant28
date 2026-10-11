@@ -6,6 +6,7 @@ import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ClipboardList 
 import { PageSkeleton } from "../page-skeleton";
 import { WhatsAppIcon } from "@/components/landing/SocialButtons";
 import type { DailyReport } from "@/lib/daily-report";
+import { peekCache, putCache } from "@/lib/page-cache";
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const shift = (date: string, days: number) => new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
@@ -13,10 +14,12 @@ const nice = (date: string) => new Date(date + "T00:00:00Z").toLocaleDateString(
 
 // Din ka hisaab — sale, payment ka tareeka, top dishes, pichhle hafte se tulna; WhatsApp pe share
 export default function DailyReportPage() {
-  const [date, setDate] = useState<string | null>(null);
-  const [today, setToday] = useState("");
-  const [data, setData] = useState<{ report: DailyReport; shareText: string } | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Aaj ki report pichhli baar ki (isi tab mein) turant — naya peeche se
+  const [cached] = useState(() => peekCache<{ report: DailyReport; shareText: string; today: string }>("daily-report"));
+  const [date, setDate] = useState<string | null>(cached?.report.date ?? null);
+  const [today, setToday] = useState(cached?.today ?? "");
+  const [data, setData] = useState<{ report: DailyReport; shareText: string } | null>(cached ? { report: cached.report, shareText: cached.shareText } : null);
+  const [loading, setLoading] = useState(!cached);
 
   const load = useCallback(async (d: string | null) => {
     setLoading(true);
@@ -26,6 +29,7 @@ export default function DailyReportPage() {
         setData({ report: j.data.report, shareText: j.data.shareText });
         setToday(j.data.today);
         setDate(j.data.report.date);
+        if (!d) putCache("daily-report", { report: j.data.report, shareText: j.data.shareText, today: j.data.today });
       } else toast.error(j.error);
     } catch {
       toast.error("Could not load the report");
@@ -129,6 +133,19 @@ export default function DailyReportPage() {
                 </li>
               ))}
             </ul>
+            {(r.channels?.length ?? 0) > 1 && (
+              <div className="mt-4 pt-3 border-t">
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Where the sales came from</p>
+                <ul className="space-y-1">
+                  {r.channels.map((c) => (
+                    <li key={c.key} className="flex justify-between text-sm">
+                      <span className="text-gray-700">{c.label} <span className="text-gray-400">· {c.bills} bills</span></span>
+                      <span className="font-semibold text-gray-900">{inr(c.sales)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {(r.offerDiscount > 0 || r.otherDiscount > 0) && (
               <p className="text-xs text-gray-500 mt-4">
                 Discounts given: offers {inr(r.offerDiscount)} · other {inr(r.otherDiscount)}

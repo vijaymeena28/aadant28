@@ -7,6 +7,7 @@ import { BedDouble, CalendarDays, LogIn, LogOut, Phone, Search, Sparkle, Users, 
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { peekCache, putCache } from "@/lib/page-cache";
+import { usePendingPatches } from "@/lib/optimistic";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { WhatsAppTodo } from "./whatsapp-todo";
 import { ROOM_STATUS, api, btnPrimary, btnSoft, shortDate, type RoomStatus } from "@/lib/hotel/ui";
@@ -38,13 +39,16 @@ export default function RoomBoardPage() {
   // Room number se dhoondo
   const [find, setFind] = useState("");
 
+  const pendingPatches = usePendingPatches<BoardRoom>();
+
   const load = async () => {
     const r = await api<Board>("/hotel/api/board");
     if (r.ok) {
-      setBoard(r.data);
+      const rooms = pendingPatches.apply(r.data.rooms);
+      setBoard({ ...r.data, rooms });
       putCache("hotel-board", r.data);
       // Khule popup ka room bhi taaza karo
-      setSelected((s) => (s ? r.data.rooms.find((x) => x.id === s.id) ?? null : s));
+      setSelected((s) => (s ? rooms.find((x) => x.id === s.id) ?? null : s));
     }
   };
   usePolling(load, 20000);
@@ -55,11 +59,15 @@ export default function RoomBoardPage() {
       note = await promptDialog(`What is wrong in room ${room.number}?`, room.note ?? "", { confirmLabel: "Mark maintenance" });
       if (note === null) return;
     }
-    setBusy(true);
+    // Board pe turant rang badle — server peeche se; galti pe wapas
+    const patch = { status, ...(note !== undefined ? { note } : {}) } as Partial<BoardRoom>;
+    pendingPatches.begin(room.id, patch);
+    setBoard((b) => (b ? { ...b, rooms: pendingPatches.apply(b.rooms) } : b));
+    setSelected((s) => (s && s.id === room.id ? { ...s, ...patch } : s));
     const r = await api("/hotel/api/rooms/status", "POST", { roomId: room.id, status, note });
-    setBusy(false);
-    if (!r.ok) return toast.error(r.error);
-    toast.success(`Room ${room.number}: ${ROOM_STATUS[status].label}`);
+    pendingPatches.end(room.id);
+    if (!r.ok) toast.error(r.error);
+    else toast.success(`Room ${room.number}: ${ROOM_STATUS[status].label}`);
     load();
   };
 

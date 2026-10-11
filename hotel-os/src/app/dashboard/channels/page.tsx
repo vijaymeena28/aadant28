@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Copy, Globe, RefreshCw, Trash2 } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
+import { api, btnPrimary, btnSoft, input, peekApi } from "@/lib/hotel/ui";
 import { OtaEmails } from "./ota-emails";
 
 // OTA calendar sync (iCal) — Airbnb / Booking.com / Agoda. Ek room do jagah se book na ho.
@@ -29,7 +29,7 @@ const SITES = ["Airbnb", "Booking.com", "Agoda", "Expedia", "Other"];
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export default function ChannelsPage() {
-  const [rooms, setRooms] = useState<Room[] | null>(null);
+  const [rooms, setRooms] = useState<Room[] | null>(() => peekApi<Room[]>("/hotel/api/channels"));
   const [adding, setAdding] = useState<{ roomId: string; name: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
 

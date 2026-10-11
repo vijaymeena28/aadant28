@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Building2 } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, inr, shortDate } from "@/lib/hotel/ui";
+import { api, inr, shortDate, peekApi } from "@/lib/hotel/ui";
 
 // Saari properties ek screen par — owner ke liye. Kisi property pe kaam karna ho toh "Open" (branch badalti hai)
 interface Prop {
@@ -35,7 +35,7 @@ interface Data {
 }
 
 export default function OverviewPage() {
-  const [d, setD] = useState<Data | null>(null);
+  const [d, setD] = useState<Data | null>(() => peekApi<Data>("/hotel/api/overview"));
 
   const load = async () => {
     const r = await api<Data>("/hotel/api/overview");

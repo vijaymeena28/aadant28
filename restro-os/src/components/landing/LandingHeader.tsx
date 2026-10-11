@@ -9,7 +9,7 @@ import { BUSINESS_TAB_EVENT } from "./BusinessTabs";
 
 const menuLinks = [
   { label: "For Restaurants", href: "/#restaurant" },
-  { label: "For Hotels", href: "/#hotel" },
+  { label: "For Hotels", href: "/hotel-software" },
   { label: "Features", href: "/#features" },
   { label: "Features guide", href: "/features" },
   { label: "Pricing", href: "/pricing" },
@@ -24,10 +24,11 @@ const AUTH_LINKS = {
 };
 
 // Dark blue header — logo left, naam center, login/register + menu right
-export function LandingHeader() {
+// initialBusiness = "hotel" — /hotel-software page pe Log in / Register hotel wala
+export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusiness?: "restaurant" | "hotel" } = {}) {
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(false);
-  const [business, setBusiness] = useState<"restaurant" | "hotel">("restaurant");
+  const [business, setBusiness] = useState<"restaurant" | "hotel">(initialBusiness);
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);

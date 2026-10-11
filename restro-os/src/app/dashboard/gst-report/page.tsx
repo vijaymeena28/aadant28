@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileCode2, FileSpreadsheet } from "lucide-react";
 
 // GST / CA report — mahina ya tareekh chuno, Excel download (Summary, Bills, Items)
 
@@ -29,11 +29,11 @@ export default function GstReportPage() {
 
   const range = mode === "month" ? monthRange(month) : { from, to };
 
-  const download = () => {
+  // Seedha file download — browser khud save karta hai (Excel ya Tally XML)
+  const download = (kind: "gst" | "tally" = "gst") => {
     setError("");
     if (!range.from || !range.to || range.from > range.to) return setError("Pick a valid date range");
-    // Seedha file download — browser khud save karta hai
-    window.location.href = `/api/reports/gst?from=${range.from}&to=${range.to}`;
+    window.location.href = `/api/reports/${kind}?from=${range.from}&to=${range.to}`;
   };
 
   return (
@@ -69,9 +69,14 @@ export default function GstReportPage() {
         )}
 
         {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
-        <button onClick={download} className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-2">
+        <button onClick={() => download()} className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-2">
           <Download className="w-5 h-5" aria-hidden="true" /> Download Excel ({range.from} to {range.to})
         </button>
+        {/* Accountant ke liye — Tally mein seedha import */}
+        <button onClick={() => download("tally")} className="h-11 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-800 font-semibold flex items-center justify-center gap-2">
+          <FileCode2 className="w-5 h-5" aria-hidden="true" /> Download for Tally (XML)
+        </button>
+        <p className="text-xs text-gray-500 -mt-2">In Tally: Gateway of Tally → Import → Vouchers → choose this file. Ledgers (Restaurant Sales, Output CGST / SGST, Cash, UPI Collections…) are created automatically.</p>
 
         <div className="text-sm text-gray-600 bg-gray-50 rounded-lg p-3">
           <p className="font-semibold text-gray-800 mb-1">The file has 3 sheets</p>

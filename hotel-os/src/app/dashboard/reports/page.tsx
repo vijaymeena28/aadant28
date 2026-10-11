@@ -5,7 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ClipboardList, FileSpreadsheet } from "lucide-react";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, btnPrimary, btnSoft, inr, shortDate } from "@/lib/hotel/ui";
+import { api, btnPrimary, btnSoft, inr, shortDate, peekApi } from "@/lib/hotel/ui";
 import { DateFilter, type DateRange } from "../date-filter";
 
 // Reports — kamai (check-out hue bills), occupancy, average rate, source, payment ka tareeka, roz ka hisaab, GST Excel
@@ -35,7 +35,7 @@ const METHOD: Record<string, string> = { CASH: "Cash", UPI: "UPI", CARD: "Card",
 
 export default function ReportsPage() {
   const [range, setRange] = useState<DateRange>(null);
-  const [r, setR] = useState<Report | null>(null);
+  const [r, setR] = useState<Report | null>(() => peekApi<Report>("/hotel/api/reports"));
 
   useEffect(() => {
     setR(null);

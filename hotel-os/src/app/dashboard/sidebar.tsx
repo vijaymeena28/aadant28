@@ -15,6 +15,25 @@ import type { NavItem } from "./nav-types";
 import { HOTEL_NAV, HOTEL_ROLE_BADGE } from "./nav";
 import { BASE_PATH } from "@/lib/base-path";
 import { REQUESTS_EVENT, type RequestCounts } from "./request-alerts";
+import { prefetchApi } from "@/lib/hotel/ui";
+
+// Link pe ungli/mouse aate hi us page ka pehla data (wahi URL jo page mangta hai)
+const PAGE_DATA: Record<string, string> = {
+  "/dashboard": "/hotel/api/board",
+  "/dashboard/bookings": "/hotel/api/bookings?view=arrivals&q=",
+  "/dashboard/room-service": "/hotel/api/service-requests?view=open",
+  "/dashboard/groups": "/hotel/api/groups",
+  "/dashboard/approvals": "/hotel/api/discount-requests?view=open",
+  "/dashboard/cash": "/hotel/api/cash-shift",
+  "/dashboard/housekeeping": "/hotel/api/rooms",
+  "/dashboard/maintenance": "/hotel/api/maintenance?view=open",
+  "/dashboard/lost-found": "/hotel/api/lost-found?view=kept",
+  "/dashboard/stock": "/hotel/api/stock",
+  "/dashboard/overview": "/hotel/api/overview",
+  "/dashboard/reports": "/hotel/api/reports",
+  "/dashboard/rooms": "/hotel/api/rooms",
+  "/dashboard/channels": "/hotel/api/channels",
+};
 
 // Menu items nav.ts se aate hain; yahan sirf dhaancha.
 // Sidebar — safed, groups mein, har link ka rangeen icon dabba. Computer pe chhota (sirf icons) bhi ho sakta hai.
@@ -115,6 +134,14 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
   const [clickedHref, setClickedHref] = useState<string | null>(null);
   useEffect(() => setClickedHref(null), [pathname]);
 
+  // Page ka code + data pehle se — click pe intezaar kam
+  const warm = (href: string) => {
+    if (href === pathname) return;
+    router.prefetch(href);
+    const url = PAGE_DATA[href];
+    if (url) prefetchApi(url);
+  };
+
   const handleLogout = async () => {
     await fetch(`${BASE_PATH}/api/auth/logout`, { method: "POST" });
     clearPageCache();
@@ -138,6 +165,10 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
         src={`${BASE_PATH}/api/restaurant/logo?v=${logoVer}`}
         alt=""
         onError={() => setLogoOk(false)}
+        // Hydrate se pehle hi fail ho chuki image pe onError nahi chalta — tab bhi initials
+        ref={(el) => {
+          if (el?.complete && el.naturalWidth === 0) setLogoOk(false);
+        }}
         className={`${size} rounded-xl object-cover border border-gray-200 bg-white shrink-0`}
       />
     ) : (
@@ -183,7 +214,7 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
         } ${mini ? "w-20" : "w-[17rem]"}`}
       >
         {/* Brand + chhota/bada */}
-        <div className={`flex items-center gap-2 px-4 pt-4 pb-3 ${mini ? "flex-col" : ""}`}>
+        <div className={`flex items-center gap-2 px-4 pt-3 pb-2 ${mini ? "flex-col" : ""}`}>
           <Link href={home} onClick={() => setOpen(false)} aria-label="Go to home" className="flex items-center gap-2.5 min-w-0 flex-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`${BASE_PATH}/logo-icon.png`} alt="" className="w-10 h-10 rounded-xl bg-[#F6FAFF] shrink-0" />
@@ -235,11 +266,11 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
               onClick={() => setOpen(false)}
               title="New Booking"
               className={`flex items-center rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold shadow-[0_10px_24px_-12px_rgba(30,111,217,0.9)] transition ${
-                mini ? "justify-center h-11" : "justify-between pl-4 pr-1.5 h-12"
+                mini ? "justify-center h-10" : "justify-between pl-4 pr-1.5 h-10"
               }`}
             >
               {!mini && <span>New Booking</span>}
-              <span className={`flex items-center justify-center rounded-lg ${mini ? "" : "w-9 h-9 bg-white/20"}`}>
+              <span className={`flex items-center justify-center rounded-lg ${mini ? "" : "w-8 h-8 bg-white/20"}`}>
                 <Plus className="w-5 h-5" />
               </span>
             </Link>
@@ -263,6 +294,9 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
                     key={item.href}
                     href={item.href}
                     title={mini ? item.name : undefined}
+                    onMouseEnter={() => warm(item.href)}
+                    onFocus={() => warm(item.href)}
+                    onTouchStart={() => warm(item.href)}
                     onClick={() => {
                       if (item.href !== pathname) setClickedHref(item.href);
                       setOpen(false);
@@ -290,14 +324,15 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
               })}
             </div>
           ))}
+          {/* Bhasha + app — list ke saath scroll (neeche jagah na ghere) */}
+          <div className="mt-4 pt-3 border-t border-gray-100 space-y-2.5">
+            <DashLanguageSwitch compact={mini} />
+            {!mini && <AppCard />}
+          </div>
         </nav>
 
-        {/* App card + user */}
-        <div className="border-t border-gray-200 p-3 space-y-3">
-          <DashLanguageSwitch compact={mini} />
-          {!mini && (
-            <AppCard />
-          )}
+        {/* User */}
+        <div className="border-t border-gray-200 p-3">
           <div className={`flex items-center gap-2 ${mini ? "flex-col" : ""}`}>
             <span className="w-9 h-9 rounded-full bg-[#E8F3FE] text-[#1558B0] text-xs font-bold flex items-center justify-center shrink-0" title={userName}>
               {initials(userName)}
@@ -339,17 +374,10 @@ function AppCard() {
   }, []);
   if (installed) return null;
   return (
-    <div className="rounded-2xl bg-[#0F2E57] text-white p-3">
-      <div className="flex items-center gap-2.5 mb-2.5">
-        <span className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center">
-          <Smartphone className="w-4 h-4" />
-        </span>
-        <span>
-          <span className="block text-sm font-semibold">AADANT28 app</span>
-          <span className="block text-xs text-white/60">Manage rooms on the go</span>
-        </span>
-      </div>
-      <InstallAppButton variant="card" />
+    <div className="flex items-center gap-2.5 rounded-xl border border-[#D5E7FB] bg-[#F6FAFF] px-2.5 py-2">
+      <Smartphone className="w-4 h-4 text-[#1558B0] shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1 text-xs font-semibold text-[#0B2545] truncate">AADANT28 app</span>
+      <InstallAppButton variant="compact" />
     </div>
   );
 }

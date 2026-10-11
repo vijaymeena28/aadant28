@@ -8,6 +8,7 @@ import { SuppliersTab } from "./suppliers-tab";
 import { ReportTab } from "./report-tab";
 import { PageSkeleton } from "../page-skeleton";
 import { BarChart3, CookingPot, Package, Truck } from "lucide-react";
+import { peekCache, putCache } from "@/lib/page-cache";
 
 interface Settings {
   autoDeduct: boolean;
@@ -16,12 +17,14 @@ interface Settings {
 
 export default function InventoryPage() {
   const [tab, setTab] = useState("stock");
-  const [items, setItems] = useState<StockItem[]>([]);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [settings, setSettings] = useState<Settings>({ autoDeduct: false, deductAt: "KITCHEN" });
-  const [canManage, setCanManage] = useState(false);
-  const [stockValue, setStockValue] = useState(0);
-  const [loading, setLoading] = useState(true);
+  // Pichhli baar ka stock turant (isi tab mein), naya peeche se
+  const [cached] = useState(() => peekCache<{ items: StockItem[]; suppliers: Supplier[]; settings: Settings; canManage: boolean; stockValue: number }>("inventory"));
+  const [items, setItems] = useState<StockItem[]>(cached?.items ?? []);
+  const [suppliers, setSuppliers] = useState<Supplier[]>(cached?.suppliers ?? []);
+  const [settings, setSettings] = useState<Settings>(cached?.settings ?? { autoDeduct: false, deductAt: "KITCHEN" });
+  const [canManage, setCanManage] = useState(cached?.canManage ?? false);
+  const [stockValue, setStockValue] = useState(cached?.stockValue ?? 0);
+  const [loading, setLoading] = useState(!cached);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -32,6 +35,7 @@ export default function InventoryPage() {
       setSettings(d.data.settings);
       setCanManage(d.data.canManage);
       setStockValue(d.data.stockValue);
+      putCache("inventory", d.data);
     }
     setLoading(false);
   }, []);

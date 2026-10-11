@@ -53,9 +53,8 @@ export async function POST(request: Request) {
       select: { id: true },
     });
     if (!targets.length) return jsonError("roomId" in parsed.data ? "This room already has a QR" : "Every room already has a QR", 400);
-    for (const r of targets) {
-      await db.room.update({ where: { id: r.id }, data: { qrToken: newToken(9) } });
-    }
+    // Ek transaction mein — 200 rooms pe bhi jaldi
+    await db.$transaction(targets.map((r) => db.room.update({ where: { id: r.id }, data: { qrToken: newToken(9) } })));
     return NextResponse.json({ success: true, data: { created: targets.length } });
   } catch (error) {
     console.error("Room QR create error:", error);

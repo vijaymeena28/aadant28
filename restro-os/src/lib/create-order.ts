@@ -148,6 +148,8 @@ export async function insertOrder(params: {
   specialInstruction?: string;
   // Staff ne order liya — history mein uska naam
   createdBy?: string;
+  // Parcel / Delivery — naya session in details ke saath
+  session?: { orderType: string; source: string; deliveryAddress?: string | null; deliveryCharge?: number };
 }) {
   const { restaurantId, outletId, tableId, priced, paymentMode, customerName, customerPhone, consentGiven } = params;
   const isOnline = paymentMode !== "COUNTER";
@@ -185,7 +187,20 @@ export async function insertOrder(params: {
     });
     if (!session) {
       session = await tx.diningSession.create({
-        data: { tableId, outletId, restaurantId, customerId },
+        data: {
+          tableId,
+          outletId,
+          restaurantId,
+          customerId,
+          ...(params.session
+            ? {
+                orderType: params.session.orderType,
+                source: params.session.source,
+                deliveryAddress: params.session.deliveryAddress || null,
+                deliveryCharge: params.session.deliveryCharge ?? 0,
+              }
+            : {}),
+        },
       });
     } else if (!session.customerId && customerId) {
       session = await tx.diningSession.update({
@@ -234,5 +249,6 @@ export async function insertOrder(params: {
     if (!isOnline) await activateOrderSideEffects(tx, order.id);
 
     return order;
-  });
+    // Bade order + inventory (har recipe item ki entry) — 5 sec ki default seema kam padti thi
+  }, { timeout: 15_000, maxWait: 10_000 });
 }

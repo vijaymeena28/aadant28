@@ -4,8 +4,8 @@ import { DialogHost } from "@/components/dialogs";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AADANT28 Hotel — Hotel Management",
-  description: "Rooms, bookings, check-in/out, GST bills and housekeeping",
+  title: "AADANT28 Hotel (Aadant) — Hotel Management Software",
+  description: "AADANT28 (Aadant) hotel software — rooms, bookings, check-in/out, room QR service, housekeeping and GST bills",
   icons: { icon: "/hotel/logo-icon.png", apple: "/hotel/apple-touch-icon.png" },
 };
 

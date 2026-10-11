@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { canAccess } from "@/lib/permissions";
 import { PrintControls } from "./print-controls";
+import { placeLabel } from "@/lib/place-label";
 
 type KotItem = { name: string; variant: string | null; qty: number; addons: string[]; instruction: string | null; parts?: string | null };
 
@@ -46,7 +47,7 @@ export default async function PrintKotPage({
       <div className="mx-auto p-3 font-mono text-[13px] leading-snug text-black" style={{ maxWidth: width }}>
         <p className="text-center font-bold text-base">KOT #{kot.kotNumber}</p>
         <div className="flex justify-between font-bold text-lg mt-1">
-          <span>Table {kot.tableLabel}</span>
+          <span>{placeLabel(kot.tableLabel)}</span>
           <span>Ord #{order.orderNumber}</span>
         </div>
         <p>{time}{order.roundNumber > 1 ? ` · Round ${order.roundNumber}` : ""}</p>

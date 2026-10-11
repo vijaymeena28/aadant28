@@ -41,7 +41,7 @@ function isIOS() {
   return /iphone|ipad|ipod/i.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
 }
 
-export function InstallAppButton({ variant = "light" }: { variant?: "light" | "dark" | "card" }) {
+export function InstallAppButton({ variant = "light" }: { variant?: "light" | "dark" | "card" | "compact" }) {
   const prompt = useSyncExternalStore(subscribe, () => deferred, () => null);
   const [ready, setReady] = useState(false);
   const [installed, setInstalled] = useState(false);
@@ -70,7 +70,9 @@ export function InstallAppButton({ variant = "light" }: { variant?: "light" | "d
   };
 
   const cls =
-    variant === "card"
+    variant === "compact"
+      ? "shrink-0 flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-lg bg-[#1E6FD9] text-white hover:bg-[#1558B0] transition"
+      : variant === "card"
       ? "w-full flex items-center justify-center gap-2 h-10 text-sm font-semibold rounded-lg bg-white text-[#0F2E57] hover:bg-[#E8F3FE] transition"
       : variant === "dark"
       ? "w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg bg-white/10 text-white hover:bg-white/15 transition"
@@ -79,7 +81,7 @@ export function InstallAppButton({ variant = "light" }: { variant?: "light" | "d
   return (
     <>
       <button type="button" onClick={onClick} className={cls}>
-        <Download className="w-4 h-4" aria-hidden="true" /> Download app
+        <Download className="w-4 h-4" aria-hidden="true" /> {variant === "compact" ? "Download" : "Download app"}
       </button>
 
       {help && (

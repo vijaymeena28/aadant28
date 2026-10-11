@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { BellRing, CircleCheck, CreditCard, Droplet, Hand, IndianRupee, ReceiptText, Smartphone, X, type LucideIcon } from "lucide-react";
 import { CALL_LABEL, type CallType } from "@/lib/table-calls";
+import { placeLabel } from "@/lib/place-label";
 
 // Customer ke QR order ka popup — dashboard ke har page pe, payment ka tareeka saaf.
 // Accept / ✕ dabane tak rehta hai. Staff ke apne (New Order screen) orders pe nahi.
@@ -81,10 +82,20 @@ export function NewOrderPopups({
   const visible = shown.slice(-MAX_SHOWN).reverse(); // naya sabse upar
 
   const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id));
+  // Galti pe popup wapas
+  const undismiss = (id: string) =>
+    setDismissed((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
 
   const act = async (o: PendingOrder, kind: "accept" | "received" | "rejected") => {
     if (busy) return;
-    setBusy(o.id);
+    // Accept — popup turant hate (server peeche se). Paise wale (UPI confirm) — jawab ka intezaar
+    const instant = kind === "accept";
+    if (instant) dismiss(o.id);
+    else setBusy(o.id);
     try {
       const res =
         kind === "accept"
@@ -99,8 +110,10 @@ export function NewOrderPopups({
               body: JSON.stringify({ orderId: o.id, received: kind === "received" }),
             });
       const data = await res.json();
-      if (!data.success) toast.error(data.error || "Could not update the order");
-      else {
+      if (!data.success) {
+        toast.error(data.error || "Could not update the order");
+        if (instant) undismiss(o.id);
+      } else {
         toast.success(
           kind === "accept" ? `Order #${o.orderNumber} accepted` : kind === "received" ? "Payment confirmed — order sent to kitchen" : "Order cancelled"
         );
@@ -110,25 +123,27 @@ export function NewOrderPopups({
       onChanged();
     } catch {
       toast.error("Network problem — please try again");
+      if (instant) undismiss(o.id);
     } finally {
       setBusy(null);
     }
   };
 
   // Table call "Done" — sab staff ki screen se hat jaati hai, customer ko "Staff aa raha hai ✓"
+  // Turant hate — galti pe wapas
   const callDone = async (c: TableCallAlert) => {
-    if (busy) return;
-    setBusy(c.id);
+    dismiss(c.id);
     try {
       const res = await fetch("/api/table-calls", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id }) });
       const data = await res.json();
-      if (!data.success) toast.error(data.error || "Could not update");
-      else dismiss(c.id);
+      if (!data.success) {
+        toast.error(data.error || "Could not update");
+        undismiss(c.id);
+      }
       onChanged();
     } catch {
       toast.error("Network problem — please try again");
-    } finally {
-      setBusy(null);
+      undismiss(c.id);
     }
   };
 
@@ -137,17 +152,16 @@ export function NewOrderPopups({
       {openCalls.slice(0, 4).map((c) => {
         const Icon = CALL_ICON[c.type] ?? Hand;
         return (
-          <div key={c.id} role="alertdialog" aria-label={`Table ${c.tableLabel}: ${CALL_LABEL[c.type]}`} className="rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-2xl p-3 flex items-center gap-3 animate-[pop_.2s_ease-out]">
+          <div key={c.id} role="alertdialog" aria-label={`${placeLabel(c.tableLabel)}: ${CALL_LABEL[c.type]}`} className="rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-2xl p-3 flex items-center gap-3 animate-[pop_.2s_ease-out]">
             <span className="w-10 h-10 rounded-xl bg-amber-400 text-white flex items-center justify-center shrink-0">
               <Icon className="w-5 h-5" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-bold text-gray-900">Table {c.tableLabel} — {CALL_LABEL[c.type] ?? "Needs attention"}</p>
+              <p className="font-bold text-gray-900">{placeLabel(c.tableLabel)} — {CALL_LABEL[c.type] ?? "Needs attention"}</p>
               <p className="text-xs text-gray-600">{ago(c.createdAt)}</p>
             </div>
             <button
               onClick={() => callDone(c)}
-              disabled={busy === c.id}
               className="h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold shrink-0"
             >
               Done
@@ -166,7 +180,7 @@ export function NewOrderPopups({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-gray-900">
-                  {(o.round ?? 1) > 1 ? `Table ${o.tableLabel} — extra order (Round ${o.round})` : `New order #${o.orderNumber} · Table ${o.tableLabel}`}
+                  {(o.round ?? 1) > 1 ? `${placeLabel(o.tableLabel)} — extra order (Round ${o.round})` : `New order #${o.orderNumber} · ${placeLabel(o.tableLabel)}`}
                 </p>
                 <p className="text-xs text-gray-500">
                   {o.customerName ? `${o.customerName} · ` : ""}

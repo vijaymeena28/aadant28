@@ -219,6 +219,8 @@ model DiningArea {
   name      String
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
+  // DINE_IN = asli area; TAKEAWAY = parcel/delivery tokens ka chhupa area (apne aap banta hai, list mein nahi aata)
+  kind      String   @default("DINE_IN")
   createdAt DateTime @default(now())
 
   outlet Outlet  @relation(fields: [outletId], references: [id], onDelete: Cascade)
@@ -235,6 +237,8 @@ model Table {
   label        String
   qrCodeId     String   @unique @default(uuid())
   qrActive     Boolean  @default(true)
+  // DINE_IN = asli table; TAKEAWAY / DELIVERY = token ("Parcel #12") — apne aap bante, roz dobara kaam aate, chhupe rehte
+  kind         String   @default("DINE_IN")
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 
@@ -359,14 +363,20 @@ model Customer {
 }
 
 model DiningSession {
-  id           String        @id @default(uuid())
-  tableId      String
-  outletId     String
-  restaurantId String
-  customerId   String?
-  status       SessionStatus @default(ACTIVE)
-  startedAt    DateTime      @default(now())
-  closedAt     DateTime?
+  id              String        @id @default(uuid())
+  tableId         String
+  outletId        String
+  restaurantId    String
+  customerId      String?
+  status          SessionStatus @default(ACTIVE)
+  startedAt       DateTime      @default(now())
+  closedAt        DateTime?
+  // DINE_IN / TAKEAWAY / DELIVERY
+  orderType       String        @default("DINE_IN")
+  // Order kahan se — WALK_IN / PHONE / ZOMATO / SWIGGY / OTHER (parcel/delivery pe)
+  source          String?
+  deliveryAddress String?
+  deliveryCharge  Decimal       @default(0) @db.Decimal(10, 2)
 
   table    Table     @relation(fields: [tableId], references: [id])
   outlet   Outlet    @relation(fields: [outletId], references: [id])
@@ -512,6 +522,12 @@ model Invoice {
   customerPhone  String?
   paidAt         DateTime?
   paidOnline     Decimal        @default(0) @db.Decimal(12, 2)
+  // Counter ka paisa kai tareeke se (split) — [{ method: "CASH", amount: 500 }, ...]; khaali = poora paymentMethod se
+  payments       Json?
+  // Session se — reports mein dine-in / parcel / delivery / Zomato / Swiggy alag
+  orderType      String         @default("DINE_IN")
+  source         String?
+  deliveryCharge Decimal        @default(0) @db.Decimal(10, 2)
   // Customer ko WhatsApp pe bheja jaane wala bill link — lamba random code
   shareToken     String?
   createdBy      String?
@@ -1946,20 +1962,20 @@ model OtaEmailInbox {
 
 // Aaya hua har email — samajh aaya toh booking, warna "review karo"
 model OtaEmail {
-  id           String   @id @default(uuid())
+  id           String    @id @default(uuid())
   restaurantId String
   outletId     String
   // Resend ka received email id — ek email ek hi baar
-  resendId     String   @unique
+  resendId     String    @unique
   fromAddress  String
   subject      String
   text         String
   // NEEDS_REVIEW | BOOKED | CANCELLED | DONE | IGNORED | FORWARD_CONFIRM
-  status       String   @default("NEEDS_REVIEW")
+  status       String    @default("NEEDS_REVIEW")
   parsed       Json?
   bookingId    String?
   note         String?
-  receivedAt   DateTime @default(now())
+  receivedAt   DateTime  @default(now())
   handledAt    DateTime?
   handledById  String?
 

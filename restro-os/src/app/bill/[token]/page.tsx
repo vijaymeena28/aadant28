@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { paymentLabel } from "@/lib/invoice-payments";
 import { PrintButton } from "./print-button";
 
 export const dynamic = "force-dynamic";
@@ -86,7 +87,7 @@ export default async function SharedBillPage({ params }: { params: Promise<{ tok
           )}
           <div className="flex justify-between text-lg font-bold pt-2 border-t mt-2"><span>Total</span><span>{money(inv.total)}</span></div>
           <p className="text-xs text-gray-500 text-right">
-            {inv.paymentStatus === "PAID" ? `Paid${inv.paymentMethod ? ` · ${inv.paymentMethod}` : ""}` : "Payment pending"}
+            {inv.paymentStatus === "PAID" ? `Paid${inv.paymentMethod ? ` · ${paymentLabel(inv)}` : ""}` : "Payment pending"}
           </p>
         </div>
 

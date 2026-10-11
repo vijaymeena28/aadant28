@@ -1,4 +1,5 @@
 // Hotel pages ke common types / rang / labels
+import { clearPrefetched, peekCache, putCache, rememberPrefetch, takePrefetched } from "@/lib/page-cache";
 
 export type RoomStatus = "AVAILABLE" | "OCCUPIED" | "CLEANING" | "MAINTENANCE";
 export type BookingStatus = "RESERVED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED" | "NO_SHOW";
@@ -62,7 +63,9 @@ export const btnPrimary =
 export const btnSoft = "px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg text-sm transition";
 
 // fetch + JSON — galti ho toh error message
-export async function api<T = unknown>(url: string, method = "GET", body?: unknown): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
+
+async function send<T>(url: string, method: string, body?: unknown): Promise<ApiResult<T>> {
   try {
     const res = await fetch(url, {
       method,
@@ -74,4 +77,26 @@ export async function api<T = unknown>(url: string, method = "GET", body?: unkno
   } catch {
     return { ok: false, error: "Something went wrong. Check your internet." };
   }
+}
+
+// GET ka jawab yaad (page dobara khule toh peekApi se turant dikhe). Pehle se mangwaya (prefetchApi) ho toh wahi —
+// sirf ek baar, taaza (20 sec) ho tab. Kuch bhi badla (POST/PATCH...) toh pehle se mangwaya sab hata do.
+export async function api<T = unknown>(url: string, method = "GET", body?: unknown): Promise<ApiResult<T>> {
+  if (method !== "GET") {
+    clearPrefetched();
+    return send<T>(url, method, body);
+  }
+  const r = (await takePrefetched<ApiResult<T>>(url)) ?? (await send<T>(url, method));
+  if (r.ok) putCache(`api:${url}`, r.data);
+  return r;
+}
+
+// Sidebar link pe ungli/mouse aate hi us page ka data mangwa lo — click tak aadha raasta ho chuka
+export function prefetchApi(url: string) {
+  rememberPrefetch(url, () => send(url, "GET"));
+}
+
+// Pichhli baar ka data (isi tab mein) — page skeleton ki jagah turant dikhao, naya peeche se
+export function peekApi<T>(url: string): T | null {
+  return peekCache<T>(`api:${url}`) ?? null;
 }

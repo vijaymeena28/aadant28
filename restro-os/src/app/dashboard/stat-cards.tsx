@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Armchair, ArrowRight, ChefHat, IndianRupee, Printer, ShoppingBag, X, type LucideIcon } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
+import { placeLabel } from "@/lib/place-label";
 
 // Dashboard ke 4 stat cards — dabao toh side panel mein poori list (phone pe neeche se)
 
@@ -49,6 +50,9 @@ interface Invoice {
   customerName: string | null;
   total: number;
   paymentMethod: string | null;
+  // Split bill ke hisse + "Cash ₹500 + UPI ₹700"
+  parts?: { method: string; amount: number }[];
+  paymentLabel?: string;
   createdAt: string;
 }
 
@@ -219,7 +223,7 @@ function OrdersList({
               <div key={o.id} className="rounded-xl border p-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-semibold text-sm">
-                    #{o.orderNumber} · Table {o.tableLabel}
+                    #{o.orderNumber} · {placeLabel(o.tableLabel)}
                   </p>
                   <span className={`text-[11px] font-semibold rounded-full px-2 py-0.5 ${st.cls}`}>{st.label}</span>
                 </div>
@@ -247,7 +251,7 @@ function KitchenList({ orders }: { orders: OrderRow[] }) {
       <div key={o.id} className="rounded-xl border p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="font-semibold text-sm">
-            Table {o.tableLabel} · #{o.orderNumber}
+            {placeLabel(o.tableLabel)} · #{o.orderNumber}
           </p>
           <span className={`text-[11px] font-semibold rounded-full px-2 py-0.5 ${st.cls}`}>{st.label}</span>
         </div>
@@ -271,8 +275,14 @@ function KitchenList({ orders }: { orders: OrderRow[] }) {
 function CollectedList({ invoices }: { invoices: Invoice[] }) {
   const sums: Record<string, number> = {};
   for (const i of invoices) {
-    const k = PAY_LABEL[i.paymentMethod ?? "OTHER"] ?? "Other";
-    sums[k] = (sums[k] || 0) + i.total;
+    // Split bill — har hissa apne tareeke mein (online wala hissa "Online")
+    const parts = i.parts ?? [{ method: i.paymentMethod ?? "OTHER", amount: i.total }];
+    const counter = parts.reduce((a, p) => a + p.amount, 0);
+    for (const p of parts) {
+      const k = PAY_LABEL[p.method] ?? "Other";
+      sums[k] = (sums[k] || 0) + p.amount;
+    }
+    if (i.total - counter > 0.5) sums.Online = (sums.Online || 0) + (i.total - counter);
   }
   const total = invoices.reduce((a, i) => a + i.total, 0);
   return (
@@ -296,10 +306,10 @@ function CollectedList({ invoices }: { invoices: Invoice[] }) {
             <div key={inv.id} className="rounded-xl border p-3 flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-sm">
-                  {inv.invoiceNumber} · Table {inv.tableLabel || "—"}
+                  {inv.invoiceNumber} · {placeLabel(inv.tableLabel)}
                 </p>
                 <p className="text-xs text-gray-500">
-                  {time(inv.createdAt)} · {PAY_LABEL[inv.paymentMethod ?? ""] ?? "—"}
+                  {time(inv.createdAt)} · {inv.paymentLabel ?? PAY_LABEL[inv.paymentMethod ?? ""] ?? "—"}
                   {inv.customerName ? ` · ${inv.customerName}` : ""}
                 </p>
               </div>
@@ -324,7 +334,7 @@ function TablesList({ tables }: { tables: OpenTable[] }) {
         return (
           <div key={t.sessionId} className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-semibold">Table {t.tableLabel}</p>
+              <p className="font-semibold">{placeLabel(t.tableLabel)}</p>
               <p className="font-bold">{inr(t.preview.total)}</p>
             </div>
             <p className="text-xs text-gray-600 mt-0.5">

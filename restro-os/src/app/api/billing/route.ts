@@ -8,6 +8,7 @@ import { lockTable } from "@/lib/locks";
 import { getPaymentSettings, upiPaymentInfo } from "@/lib/payments";
 import { startOfToday } from "@/lib/time";
 import { onBillSettled } from "@/lib/inventory";
+import { counterParts, mainMethod, paymentLabel } from "@/lib/invoice-payments";
 import {
   addStamp,
   cardState,
@@ -32,18 +33,21 @@ const ordersFingerprint = (orders: { id: string; status: string; paidOnline: boo
     .join("|");
 
 // Bill ka hisaab — ek hi jagah, taaki preview aur final invoice same rahein
+// Delivery charge (delivery order) — service charge jaisa: GST uspe bhi
 function computeBill(
   subtotal: number,
   discount: number,
   taxPercent: number,
-  serviceChargePercent: number
+  serviceChargePercent: number,
+  deliveryCharge = 0
 ) {
   const safeDiscount = Math.min(Math.max(discount, 0), subtotal);
   const taxable = subtotal - safeDiscount;
   const serviceCharge = round2((taxable * serviceChargePercent) / 100);
-  const taxAmount = round2(((taxable + serviceCharge) * taxPercent) / 100);
-  const total = round2(taxable + serviceCharge + taxAmount);
-  return { subtotal: round2(subtotal), discount: round2(safeDiscount), serviceCharge, taxAmount, total };
+  const delivery = round2(Math.max(0, deliveryCharge));
+  const taxAmount = round2(((taxable + serviceCharge + delivery) * taxPercent) / 100);
+  const total = round2(taxable + serviceCharge + delivery + taxAmount);
+  return { subtotal: round2(subtotal), discount: round2(safeDiscount), serviceCharge, deliveryCharge: delivery, taxAmount, total };
 }
 
 type BillOrder = {
@@ -78,16 +82,18 @@ function computeInvoice(
   orders: BillOrder[],
   discount: number,
   taxPercent: number,
-  serviceChargePercent: number
+  serviceChargePercent: number,
+  deliveryCharge = 0
 ) {
   const a = splitAmounts(orders);
-  // Baaki hissa = items − offer ki chhoot; staff ka discount/service charge/tax uske upar
-  const due = computeBill(round2(a.unpaidSubtotal - a.unpaidOffer), discount, taxPercent, serviceChargePercent);
+  // Baaki hissa = items − offer ki chhoot; staff ka discount/service charge/delivery/tax uske upar
+  const due = computeBill(round2(a.unpaidSubtotal - a.unpaidOffer), discount, taxPercent, serviceChargePercent, deliveryCharge);
   return {
     subtotal: round2(a.paidSubtotal + a.unpaidSubtotal),
     // Invoice ka discount = offer + staff/reward ka discount
     discount: round2(due.discount + a.offerDiscount),
     serviceCharge: due.serviceCharge,
+    deliveryCharge: due.deliveryCharge,
     taxAmount: round2(a.paidTax + due.taxAmount),
     paidOnline: a.paidTotal,
     due: due.total,
@@ -126,6 +132,11 @@ function formatSession(
     sessionId: s.id,
     status: s.status,
     tableLabel: s.table.label,
+    // Parcel / Delivery
+    orderType: s.orderType,
+    source: s.source,
+    deliveryAddress: s.deliveryAddress,
+    deliveryCharge: Number(s.deliveryCharge),
     customerName: s.customer?.name || null,
     customerPhone: s.customer?.phone || null,
     startedAt: s.startedAt,
@@ -168,7 +179,8 @@ function formatSession(
       s.orders,
       0,
       Number(restaurant.taxPercent) || 0,
-      Number(restaurant.serviceChargePercent) || 0
+      Number(restaurant.serviceChargePercent) || 0,
+      Number(s.deliveryCharge)
     ),
     invoice: s.invoice
       ? {
@@ -180,6 +192,7 @@ function formatSession(
           serviceCharge: Number(s.invoice.serviceCharge),
           paidOnline: Number(s.invoice.paidOnline),
           total: Number(s.invoice.total),
+          paymentLabel: paymentLabel(s.invoice),
         }
       : null,
   };
@@ -212,7 +225,8 @@ export async function GET(request: Request) {
           s.orders,
           discount,
           Number(restaurant.taxPercent) || 0,
-          Number(restaurant.serviceChargePercent) || 0
+          Number(restaurant.serviceChargePercent) || 0,
+          Number(s.deliveryCharge)
         );
         const pay = await getPaymentSettings(ctx.restaurantId);
         const upi =
@@ -279,6 +293,8 @@ export async function GET(request: Request) {
           customerPhone: inv.customerPhone,
           total: Number(inv.total),
           paymentMethod: inv.paymentMethod,
+          paymentLabel: paymentLabel(inv),
+          parts: counterParts(inv),
           paymentStatus: inv.paymentStatus,
           createdAt: inv.createdAt,
         })),
@@ -294,6 +310,12 @@ const settleSchema = z.object({
   sessionId: z.string().min(1),
   discount: z.number().min(0).max(10_000_000).default(0),
   paymentMethod: z.enum(["CASH", "UPI", "CARD", "OTHER"]),
+  // Split — kai tareeke se (₹500 cash + ₹700 UPI); jod = baaki rakam
+  payments: z
+    .array(z.object({ method: z.enum(["CASH", "UPI", "CARD", "OTHER"]), amount: z.number().positive().max(10_000_000) }))
+    .min(2)
+    .max(12)
+    .optional(),
   notes: z.string().trim().max(300).optional(),
   rewardId: z.string().min(1).optional(),
   // Kitchen mein pending orders served ho chuke — settle ke saath hi unhe complete kar do
@@ -311,7 +333,7 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
     }
-    const { sessionId, discount, paymentMethod, notes, rewardId, markServed } = parsed.data;
+    const { sessionId, discount, paymentMethod, notes, rewardId, markServed, payments } = parsed.data;
 
     const restaurant = await db.restaurant.findUnique({ where: { id: ctx.restaurantId } });
     if (!restaurant) return jsonError("Restaurant not found", 404);
@@ -350,8 +372,18 @@ export async function POST(request: Request) {
       s.orders,
       discount + (reward?.discount ?? 0),
       taxPercent,
-      Number(restaurant.serviceChargePercent) || 0
+      Number(restaurant.serviceChargePercent) || 0,
+      Number(s.deliveryCharge)
     );
+
+    // Split ke hisson ka jod = baaki rakam (galat jod pe bill nahi banta)
+    const splitPay = payments && bill.due > 0 ? payments.map((p) => ({ method: p.method, amount: round2(p.amount) })) : null;
+    if (splitPay) {
+      const sum = round2(splitPay.reduce((a, p) => a + p.amount, 0));
+      if (Math.abs(sum - bill.due) > 0.5) {
+        return jsonError(`Split amounts add up to ₹${sum.toFixed(2)} but the bill is ₹${bill.due.toFixed(2)}`, 400);
+      }
+    }
 
     const result = await db.$transaction(async (tx) => {
       // Customer ka naya order isi table pe ek saath na bane — lock ke baad orders dobara check
@@ -373,10 +405,11 @@ export async function POST(request: Request) {
       const ready = s.orders.filter(
         (o) => o.status === "READY" || (markServed && KITCHEN_PENDING.includes(o.status))
       );
-      for (const o of ready) {
-        await tx.order.update({ where: { id: o.id }, data: { status: "COMPLETED" } });
-        await tx.orderStatusHistory.create({
-          data: { orderId: o.id, fromStatus: o.status, toStatus: "COMPLETED", changedBy: ctx.userId },
+      // Ek saath (pehle har order ke 2 alag round-trip)
+      if (ready.length > 0) {
+        await tx.order.updateMany({ where: { id: { in: ready.map((o) => o.id) } }, data: { status: "COMPLETED" } });
+        await tx.orderStatusHistory.createMany({
+          data: ready.map((o) => ({ orderId: o.id, fromStatus: o.status, toStatus: "COMPLETED" as const, changedBy: ctx.userId })),
         });
       }
       if (markServed && pending.length > 0) {
@@ -388,10 +421,11 @@ export async function POST(request: Request) {
 
       // Adhoore online payment wale orders (customer ne pay nahi kiya) — cancel
       const abandoned = s.orders.filter((o) => o.status === "AWAITING_PAYMENT");
-      for (const o of abandoned) {
-        await tx.order.update({ where: { id: o.id }, data: { status: "CANCELLED" } });
+      if (abandoned.length > 0) {
+        const ids = abandoned.map((o) => o.id);
+        await tx.order.updateMany({ where: { id: { in: ids } }, data: { status: "CANCELLED" } });
         await tx.onlinePayment.updateMany({
-          where: { orderId: o.id, status: { in: ["CREATED", "FAILED"] } },
+          where: { orderId: { in: ids }, status: { in: ["CREATED", "FAILED"] } },
           data: { status: "CANCELLED" },
         });
       }
@@ -412,11 +446,15 @@ export async function POST(request: Request) {
           taxPercent,
           taxAmount: bill.taxAmount,
           serviceCharge: bill.serviceCharge,
+          deliveryCharge: bill.deliveryCharge,
+          orderType: s.orderType,
+          source: s.source,
           total: bill.total,
           paidOnline: bill.paidOnline,
           paymentStatus: "PAID",
           // Poora bill online pay ho chuka toh ONLINE, warna counter pe liya gaya method
-          paymentMethod: bill.due > 0 ? paymentMethod : "ONLINE",
+          paymentMethod: bill.due > 0 ? (splitPay ? mainMethod(splitPay) : paymentMethod) : "ONLINE",
+          ...(splitPay ? { payments: splitPay } : {}),
           paidAt: new Date(),
           restaurantName: restaurant.name,
           restaurantGst: restaurant.gstNumber,

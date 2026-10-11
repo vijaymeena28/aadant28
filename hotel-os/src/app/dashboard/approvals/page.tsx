@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { BadgePercent } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, btnPrimary, inr } from "@/lib/hotel/ui";
+import { api, btnPrimary, inr, peekApi } from "@/lib/hotel/ui";
 
 // Discount ki manzoori — owner aur jinhe Staff page pe "Can give discount" mila hai
 interface Req {
@@ -38,7 +38,7 @@ function what(r: Req) {
 
 export default function ApprovalsPage() {
   const [view, setView] = useState<"open" | "done">("open");
-  const [rows, setRows] = useState<Req[] | null>(null);
+  const [rows, setRows] = useState<Req[] | null>(() => peekApi<Req[]>("/hotel/api/discount-requests?view=open"));
   const [denied, setDenied] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 

@@ -11,6 +11,7 @@ import { onOrderToKitchen } from "@/lib/inventory";
 import { afterResponse } from "@/lib/after-response";
 import { getRoundInfo } from "@/lib/order-rounds";
 import { lockTable } from "@/lib/locks";
+import { placeLabel } from "@/lib/place-label";
 
 export type PaymentSettingsRow = NonNullable<Awaited<ReturnType<typeof db.paymentSettings.findUnique>>>;
 
@@ -216,7 +217,7 @@ export async function notifyNewOrder(orderId: string) {
     const table = order.session.table.label;
     await notifyRestaurant(order.restaurantId, {
       // Payment ka tareeka bhi — owner ko notification se hi pata chale
-      title: `${round > 1 ? `Table ${table} — extra order (Round ${round})` : `New order #${order.orderNumber} · Table ${table}`} · ${
+      title: `${round > 1 ? `${placeLabel(table)} — extra order (Round ${round})` : `New order #${order.orderNumber} · ${placeLabel(table)}`} · ${
         order.paidOnline ? "Paid online ✓" : order.paymentMode === "COUNTER" ? "Pay at counter" : "Online payment"
       }`,
       body: `${order.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} • ₹${Number(order.total).toFixed(0)}`,

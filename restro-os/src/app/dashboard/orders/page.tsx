@@ -11,7 +11,9 @@ import { KitchenTimer, isLate, useNow } from "@/components/kitchen-timer";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
+import { usePendingPatches } from "@/lib/optimistic";
 import { Armchair, Ban, BellRing, Check, CheckCheck, CircleCheck, CookingPot, CreditCard, Inbox, Printer, RefreshCw, Sparkles, StickyNote, UserRound, X, type LucideIcon } from "lucide-react";
+import { printKot, printerName } from "@/lib/bt-printer";
 
 interface OrderItem {
   name: string;
@@ -76,6 +78,7 @@ export default function LiveOrdersPage() {
   const now = useNow();
   const [search, setSearch] = useState("");
   const [tableFilter, setTableFilter] = useState("ALL");
+  const pendingPatches = usePendingPatches<Order>();
 
   const fetchOrders = async () => {
     try {
@@ -88,7 +91,7 @@ export default function LiveOrdersPage() {
       if (typeof data.alertMinutes === "number") setAlertMinutes(data.alertMinutes);
       if (data.success && !data.unchanged) {
         versionRef.current = data.version || "";
-        setOrders(data.data);
+        setOrders(pendingPatches.apply(data.data));
         putCache("orders", data.data);
       }
       const pay = payRes ? await payRes.json() : null;
@@ -107,7 +110,10 @@ export default function LiveOrdersPage() {
   // Auto-refresh har 5 seconds — tab chhupa ho toh band
   usePolling(fetchOrders, 5000);
 
+  // Screen turant badle — server peeche se; galti pe asli haalat wapas
   const updateStatus = async (orderId: string, status: string) => {
+    pendingPatches.begin(orderId, { status } as Partial<Order>);
+    setOrders((prev) => pendingPatches.apply(prev));
     try {
       const res = await fetch("/api/orders", {
         method: "PATCH",
@@ -116,13 +122,13 @@ export default function LiveOrdersPage() {
       });
       const data = await res.json();
       window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
-      if (data.success) fetchOrders();
-      else {
-        toast.error(data.error);
-        fetchOrders();
-      }
+      if (!data.success) toast.error(data.error || "Could not update the order");
     } catch {
-      toast.error("Failed to update");
+      toast.error("Network problem — please try again");
+    } finally {
+      pendingPatches.end(orderId);
+      versionRef.current = "";
+      fetchOrders();
     }
   };
 
@@ -379,6 +385,12 @@ export default function LiveOrdersPage() {
                   {order.status !== "AWAITING_PAYMENT" && order.status !== "CANCELLED" && (
                     <a
                       href={`/print/kot/${order.id}`}
+                      onClick={(e) => {
+                        if (printerName()) {
+                          e.preventDefault();
+                          printKot(order.id);
+                        }
+                      }}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label="Print KOT"

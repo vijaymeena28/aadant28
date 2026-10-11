@@ -1,3 +1,5 @@
+import { counterParts } from "@/lib/invoice-payments";
+import { SOURCE_LABEL, TYPE_LABEL } from "@/lib/takeaway";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { istNow } from "@/lib/offers";
@@ -19,12 +21,20 @@ export interface DailyReport {
   orders: number;
   cancelled: number;
   payments: { cash: number; upi: number; card: number; other: number; online: number };
+  // Kahan se bika — Dine-in / Parcel / Delivery / Zomato / Swiggy (sirf jo hua)
+  channels: { key: string; label: string; sales: number; bills: number }[];
   offerDiscount: number;
   otherDiscount: number;
   topItems: { name: string; qty: number; revenue: number }[];
   lastWeekSales: number;
   changePct: number | null; // pichhle hafte ke isi din se
   openTables: number; // abhi bhi khuli tables (bill baaki)
+}
+
+// Bill kahan se — Zomato/Swiggy alag, warna order ka type (Dine-in / Parcel / Delivery)
+function channelOf(inv: { orderType: string; source: string | null }) {
+  if (inv.source === "ZOMATO" || inv.source === "SWIGGY") return { key: inv.source, label: SOURCE_LABEL[inv.source] };
+  return { key: inv.orderType, label: TYPE_LABEL[inv.orderType] ?? inv.orderType };
 }
 
 // IST tareekh ka UTC shuru/ant
@@ -52,7 +62,7 @@ export async function getDailyReport(restaurantId: string, date: string = istNow
   const [invoices, orders, topRows, lastWeekSales, openTables] = await Promise.all([
     db.invoice.findMany({
       where: { restaurantId, ...branch, paymentStatus: "PAID", paidAt: { gte: start, lt: end } },
-      select: { total: true, paidOnline: true, paymentMethod: true, discount: true },
+      select: { total: true, paidOnline: true, paymentMethod: true, payments: true, discount: true, orderType: true, source: true },
     }),
     db.order.findMany({
       where: { restaurantId, ...branch, createdAt: { gte: start, lt: end }, status: { not: "AWAITING_PAYMENT" } },
@@ -71,20 +81,25 @@ export async function getDailyReport(restaurantId: string, date: string = istNow
   const payments = { cash: 0, upi: 0, card: 0, other: 0, online: 0 };
   let sales = 0;
   let discountTotal = 0;
+  const channels = new Map<string, { key: string; label: string; sales: number; bills: number }>();
   for (const inv of invoices) {
     const total = Number(inv.total);
+    const ch = channelOf(inv);
+    const c = channels.get(ch.key) ?? { ...ch, sales: 0, bills: 0 };
+    c.sales += total;
+    c.bills += 1;
+    channels.set(ch.key, c);
     const online = Number(inv.paidOnline);
     sales += total;
     discountTotal += Number(inv.discount);
     payments.online += online;
-    const rest = total - online;
-    if (rest > 0) {
-      const m = inv.paymentMethod;
-      if (m === "CASH") payments.cash += rest;
-      else if (m === "UPI") payments.upi += rest;
-      else if (m === "CARD") payments.card += rest;
-      else if (m === "ONLINE") payments.online += rest;
-      else payments.other += rest;
+    // Split bill — har hissa apne tareeke mein
+    for (const p of counterParts(inv)) {
+      if (p.method === "CASH") payments.cash += p.amount;
+      else if (p.method === "UPI") payments.upi += p.amount;
+      else if (p.method === "CARD") payments.card += p.amount;
+      else if (p.method === "ONLINE") payments.online += p.amount;
+      else payments.other += p.amount;
     }
   }
 
@@ -106,6 +121,7 @@ export async function getDailyReport(restaurantId: string, date: string = istNow
       other: round2(payments.other),
       online: round2(payments.online),
     },
+    channels: [...channels.values()].map((c) => ({ ...c, sales: round2(c.sales) })).sort((a, b) => b.sales - a.sales),
     offerDiscount,
     // Invoice ke discount mein offer bhi juda hai — baaki staff/reward ka
     otherDiscount: Math.max(0, round2(discountTotal - offerDiscount)),

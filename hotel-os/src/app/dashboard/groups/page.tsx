@@ -8,7 +8,7 @@ import { Users, X } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
 import { sendWhatsApp } from "@/lib/hotel/wa-share";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { PAY_METHODS, addDaysKey, api, btnPrimary, btnSoft, input, shortDate } from "@/lib/hotel/ui";
+import { PAY_METHODS, addDaysKey, api, btnPrimary, btnSoft, input, shortDate, peekApi } from "@/lib/hotel/ui";
 
 // Group / company booking — shaadi, tour, company: ek group mein kai rooms, company ke naam GST bill
 interface Group {
@@ -33,7 +33,7 @@ const STATUS: Record<Group["status"], { label: string; cls: string }> = {
 };
 
 export default function GroupsPage() {
-  const [rows, setRows] = useState<Group[] | null>(null);
+  const [rows, setRows] = useState<Group[] | null>(() => peekApi<Group[]>("/hotel/api/groups"));
   const [creating, setCreating] = useState(false);
 
   const load = async () => {

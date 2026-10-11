@@ -5,7 +5,18 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { PageSkeleton } from "../../page-skeleton";
 import { ORDERS_CHANGED_EVENT } from "../../order-alerts";
-import { X } from "lucide-react";
+import { Bike, Package, X } from "lucide-react";
+import { printKot } from "@/lib/bt-printer";
+
+type Mode = "DINE_IN" | "TAKEAWAY" | "DELIVERY";
+// Parcel / Delivery ka order kahan se aaya
+const SOURCES = [
+  { key: "WALK_IN", label: "Walk-in" },
+  { key: "PHONE", label: "Phone" },
+  { key: "ZOMATO", label: "Zomato" },
+  { key: "SWIGGY", label: "Swiggy" },
+  { key: "OTHER", label: "Other" },
+];
 
 interface Option {
   id: string;
@@ -88,6 +99,11 @@ export default function NewOrderPage() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [instruction, setInstruction] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Dine-in (table) / Parcel / Delivery — parcel-delivery pe token apne aap
+  const [mode, setMode] = useState<Mode>("DINE_IN");
+  const [source, setSource] = useState("WALK_IN");
+  const [address, setAddress] = useState("");
+  const [deliveryCharge, setDeliveryCharge] = useState("");
 
   const load = async () => {
     setLoadError("");
@@ -122,7 +138,9 @@ export default function NewOrderPage() {
 
   const itemCount = cart.reduce((a, l) => a + l.quantity, 0);
   const subtotal = cart.reduce((a, l) => a + linePrice(l), 0);
-  const tax = data ? Math.round(subtotal * data.taxPercent) / 100 : 0;
+  const delivery = mode === "DELIVERY" ? Math.max(0, parseFloat(deliveryCharge) || 0) : 0;
+  // Delivery charge pe bhi GST (bill jaisa)
+  const tax = data ? Math.round((subtotal + delivery) * data.taxPercent) / 100 : 0;
 
   const addLine = (item: MenuItem, variant: Option | null, addons: Option[]) => {
     const key = [item.id, variant?.id ?? "", ...addons.map((a) => a.id).sort()].join("|");
@@ -157,17 +175,39 @@ export default function NewOrderPage() {
     setInstruction("");
     setCartOpen(false);
     setSearch("");
+    setMode("DINE_IN");
+    setSource("WALK_IN");
+    setAddress("");
+    setDeliveryCharge("");
   };
+
+  // Parcel / Delivery — table ki jagah token (server banata hai)
+  const startTakeaway = (m: Exclude<Mode, "DINE_IN">) => {
+    setMode(m);
+    setTable({ id: m, label: m === "DELIVERY" ? "Delivery" : "Parcel", occupiedSince: null });
+  };
+  const pickTable = (t: TableRow) => {
+    setMode("DINE_IN");
+    setTable(t);
+  };
+  // "Table T4" / "Parcel" / "Delivery"
+  const placeName = table ? (mode === "DINE_IN" ? `Table ${table.label}` : table.label) : "";
 
   const submit = async () => {
     if (!table || cart.length === 0 || submitting) return;
+    if (mode === "DELIVERY" && !address.trim()) {
+      toast.error("Please enter the delivery address");
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tableId: table.id,
+          ...(mode === "DINE_IN"
+            ? { tableId: table.id }
+            : { takeaway: { type: mode, source, address: mode === "DELIVERY" ? address.trim() : undefined, deliveryCharge: delivery } }),
           customerName: customerName.trim() || undefined,
           customerPhone: customerPhone.replace(/\D/g, "").slice(-10) || undefined,
           specialInstruction: instruction.trim() || undefined,
@@ -187,7 +227,7 @@ export default function NewOrderPage() {
       }
       const { orderId, orderNumber, tableLabel } = json.data;
       toast.success(`Order #${orderNumber} sent to kitchen — ${tableLabel}`, {
-        action: { label: "Print KOT", onClick: () => window.open(`/print/kot/${orderId}`, "_blank") },
+        action: { label: "Print KOT", onClick: () => printKot(orderId) },
         duration: 8000,
       });
       window.dispatchEvent(new Event(ORDERS_CHANGED_EVENT));
@@ -218,7 +258,15 @@ export default function NewOrderPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold mb-1">New Order</h1>
-        <p className="text-gray-500 text-sm mb-6">Pick a table. Busy tables add to the running bill.</p>
+        <p className="text-gray-500 text-sm mb-4">Pick a table, or take a parcel / delivery order. Busy tables add to the running bill.</p>
+        <div className="grid grid-cols-2 gap-3 mb-6 max-w-md">
+          <button onClick={() => startTakeaway("TAKEAWAY")} className="min-h-[64px] rounded-xl border-2 border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold flex items-center justify-center gap-2 hover:border-emerald-500 active:scale-95 transition">
+            <Package className="w-5 h-5" aria-hidden="true" /> Parcel / Takeaway
+          </button>
+          <button onClick={() => startTakeaway("DELIVERY")} className="min-h-[64px] rounded-xl border-2 border-violet-300 bg-violet-50 text-violet-900 font-semibold flex items-center justify-center gap-2 hover:border-violet-500 active:scale-95 transition">
+            <Bike className="w-5 h-5" aria-hidden="true" /> Delivery
+          </button>
+        </div>
         {noTables ? (
           <div className="bg-white rounded-xl border p-8 text-center">
             <p className="text-gray-600 mb-4">No tables yet.</p>
@@ -234,7 +282,7 @@ export default function NewOrderPage() {
                   {area.tables.map((t) => (
                     <button
                       key={t.id}
-                      onClick={() => setTable(t)}
+                      onClick={() => pickTable(t)}
                       className={`min-h-[72px] rounded-xl border-2 p-2 text-center font-semibold transition active:scale-95 ${
                         t.occupiedSince
                           ? "bg-amber-50 border-amber-300 text-amber-900"
@@ -258,7 +306,7 @@ export default function NewOrderPage() {
   const cartPanel = (
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
-        <h2 className="font-bold text-lg">Table {table.label}</h2>
+        <h2 className="font-bold text-lg">{placeName}</h2>
         <button onClick={() => setTable(null)} className="text-sm text-[#1E6FD9] px-2 py-1">Change</button>
       </div>
       {cart.length === 0 ? (
@@ -299,6 +347,25 @@ export default function NewOrderPage() {
       )}
 
       <div className="pt-3 space-y-2">
+        {mode !== "DINE_IN" && (
+          <div>
+            <p className="text-xs text-gray-500 mb-1">Order from</p>
+            <div className="flex flex-wrap gap-1.5">
+              {SOURCES.map((x) => (
+                <button key={x.key} type="button" onClick={() => setSource(x.key)}
+                  className={`px-3 h-8 rounded-full border text-xs font-medium ${source === x.key ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}>
+                  {x.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {mode === "DELIVERY" && (
+          <div className="grid grid-cols-[1fr_7rem] gap-2">
+            <textarea value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Delivery address" rows={2} maxLength={300} aria-label="Delivery address" className="border rounded-lg px-3 py-2 text-sm resize-none" />
+            <input value={deliveryCharge} onChange={(e) => setDeliveryCharge(e.target.value)} placeholder="Charge ₹" inputMode="decimal" aria-label="Delivery charge" className="border rounded-lg px-3 h-10 text-sm self-start" />
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <input
             value={customerName}
@@ -328,6 +395,12 @@ export default function NewOrderPage() {
             <span>Subtotal</span>
             <span>{money(subtotal)}</span>
           </div>
+          {delivery > 0 && (
+            <div className="flex flex-wrap justify-between text-gray-500 gap-2">
+              <span>Delivery charge</span>
+              <span>{money(delivery)}</span>
+            </div>
+          )}
           {data.taxPercent > 0 && (
             <div className="flex flex-wrap justify-between text-gray-500 gap-2">
               <span>{data.taxLabel} ({data.taxPercent}%)</span>
@@ -336,7 +409,7 @@ export default function NewOrderPage() {
           )}
           <div className="flex flex-wrap justify-between font-bold text-base gap-2">
             <span>Total</span>
-            <span>{money(subtotal + tax)}</span>
+            <span>{money(subtotal + delivery + tax)}</span>
           </div>
         </div>
         <button
@@ -358,7 +431,7 @@ export default function NewOrderPage() {
           <button onClick={() => setTable(null)} className="text-sm text-[#1E6FD9] shrink-0" aria-label="Back to tables">
             ← Tables
           </button>
-          <h1 className="text-xl font-bold truncate">New Order · Table {table.label}</h1>
+          <h1 className="text-xl font-bold truncate">New Order · {placeName}</h1>
         </div>
         <input
           value={search}
@@ -435,7 +508,7 @@ export default function NewOrderPage() {
           className="w-full h-12 rounded-xl bg-[#1E6FD9] text-white font-semibold flex flex-wrap items-center justify-between px-4 disabled:opacity-50 gap-2"
         >
           <span>{itemCount} item{itemCount === 1 ? "" : "s"}</span>
-          <span>View cart · {money(subtotal + tax)}</span>
+          <span>View cart · {money(subtotal + delivery + tax)}</span>
         </button>
       </div>
       {cartOpen && (

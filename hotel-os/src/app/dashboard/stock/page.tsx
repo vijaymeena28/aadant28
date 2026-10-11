@@ -6,7 +6,7 @@ import { Boxes, History, Trash2, TriangleAlert, X } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
+import { api, btnPrimary, btnSoft, input, peekApi } from "@/lib/hotel/ui";
 
 // Saaman ka stock — paani, soap, towel, minibar. Aaya (kharida) / Istemal / Gin ke sahi. Free item Done pe apne aap ghatta hai
 interface Stock {
@@ -30,7 +30,7 @@ const REASON: Record<string, string> = { IN: "Bought / received", USE: "Used", A
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
 export default function StockPage() {
-  const [data, setData] = useState<{ canEdit: boolean; items: Stock[] } | null>(null);
+  const [data, setData] = useState<{ canEdit: boolean; items: Stock[] } | null>(() => peekApi("/hotel/api/stock"));
   const [f, setF] = useState({ name: "", unit: "pcs", quantity: "", lowAt: "" });
   const [history, setHistory] = useState<{ item: Stock; moves: Move[] } | null>(null);
   const [busy, setBusy] = useState(false);

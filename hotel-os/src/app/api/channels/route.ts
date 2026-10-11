@@ -14,7 +14,8 @@ export async function GET(request: Request) {
 
     // Jin rooms ka export link nahi bana — bana do (ye link sirf OTA ko dena hai)
     const missing = await db.room.findMany({ where: { outletId: ctx.outletId, isActive: true, icalToken: null }, select: { id: true } });
-    for (const r of missing) await db.room.update({ where: { id: r.id }, data: { icalToken: newToken(12) } });
+    // Ek transaction mein (pehle har room ka alag round-trip — 200 rooms pe second lagte the)
+    if (missing.length) await db.$transaction(missing.map((r) => db.room.update({ where: { id: r.id }, data: { icalToken: newToken(12) } })));
 
     const [rooms, imports, blocks] = await Promise.all([
       db.room.findMany({ where: { outletId: ctx.outletId, isActive: true }, select: { id: true, number: true, icalToken: true, roomType: { select: { name: true } } } }),
