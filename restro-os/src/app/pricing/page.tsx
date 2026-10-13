@@ -3,17 +3,18 @@ import Link from "next/link";
 import { PublicPage } from "@/components/landing/PublicPage";
 import { PlansGrid } from "@/components/landing/PlansGrid";
 import { BUSINESS } from "@/lib/business";
-import { getPublicPlans } from "@/lib/plans";
+import { getPublicPlans, getWebsiteOffer } from "@/lib/plans";
+import { OfferBanner } from "@/components/landing/OfferBanner";
 import { platformFeePercent } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Pricing — Restaurant & Hotel Software Plans", alternates: { canonical: "/pricing" } };
 
 export default async function PricingPage() {
-  const [plans, hotelPlans] = await Promise.all([getPublicPlans("RESTAURANT"), getPublicPlans("HOTEL")]);
+  const [plans, hotelPlans, offer] = await Promise.all([getPublicPlans("RESTAURANT"), getPublicPlans("HOTEL"), getWebsiteOffer()]);
 
   return (
-    <PublicPage title="Pricing" intro="Simple subscriptions for restaurants and hotels. Every feature included, no setup fee.">
+    <PublicPage banner={offer && <OfferBanner offer={offer} />} title="Pricing" intro="Simple subscriptions for restaurants and hotels. Every feature included, no setup fee.">
       <h2>Restaurant plans</h2>
       <PlansGrid plans={plans} />
 

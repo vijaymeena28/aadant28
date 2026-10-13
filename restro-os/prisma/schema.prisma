@@ -684,24 +684,27 @@ model Plan {
 // ===========================================
 
 model Coupon {
-  id           String        @id @default(uuid())
-  code         String        @unique
+  id            String        @id @default(uuid())
+  code          String        @unique
   // null = restaurant aur hotel dono
-  product      BusinessType?
+  product       BusinessType?
   // Khaali = us product ke saare plans
-  planIds      String[]      @default([])
-  discountType String // PERCENT | FLAT
-  value        Decimal       @db.Decimal(10, 2)
-  maxDiscount  Decimal?      @db.Decimal(10, 2) // PERCENT ki upper limit
-  maxUses      Int? // null = unlimited
-  oncePerUser  Boolean       @default(true)
-  startsAt     DateTime?
-  endsAt       DateTime?
-  isActive     Boolean       @default(true)
-  note         String?
-  createdBy    String
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  planIds       String[]      @default([])
+  discountType  String // PERCENT | FLAT
+  value         Decimal       @db.Decimal(10, 2)
+  maxDiscount   Decimal?      @db.Decimal(10, 2) // PERCENT ki upper limit
+  maxUses       Int? // null = unlimited
+  oncePerUser   Boolean       @default(true)
+  // Website (landing / pricing) pe patti — event ka naam jaise "Diwali Offer"
+  showOnWebsite Boolean       @default(false)
+  bannerText    String?
+  startsAt      DateTime?
+  endsAt        DateTime?
+  isActive      Boolean       @default(true)
+  note          String?
+  createdBy     String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   subscriptions Subscription[]
 

@@ -14,7 +14,7 @@ import {
 import { getMembership } from "@/lib/api";
 import { resolveOutlet } from "@/lib/outlets";
 import { PRODUCT } from "@/lib/product";
-import { checkoutPrice, findUsableCoupon, planPrice } from "@/lib/plan-pricing";
+import { checkoutPrice, findUsableCoupon, getWebsiteOffer, planPrice } from "@/lib/plan-pricing";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -44,7 +44,10 @@ export async function GET() {
     if (!user) return jsonError("Not logged in", 401);
 
     // Sirf isi app (restaurant / hotel) ke plans — offer chalu ho toh offer price
-    const plans = await db.plan.findMany({ where: { isActive: true, product: PRODUCT }, orderBy: { sortOrder: "asc" } });
+    const [plans, websiteOffer] = await Promise.all([
+      db.plan.findMany({ where: { isActive: true, product: PRODUCT }, orderBy: { sortOrder: "asc" } }),
+      getWebsiteOffer(PRODUCT),
+    ]);
     const active =
       user.restaurantId && user.outlet && !user.outlet.isMain
         ? await activeSubscriptionForOutlet(user.outlet.id)
@@ -83,6 +86,8 @@ export async function GET() {
         // Doosri branch ho toh plan uske naam pe — page pe dikhane ke liye
         branch: user.outlet && !user.outlet.isMain ? { name: user.outlet.name } : null,
         paymentsAvailable: platformReady(),
+        // Website wala event offer — Subscribe page pe "ye code lagao" hint
+        websiteOffer: websiteOffer ? { code: websiteOffer.code, title: websiteOffer.title } : null,
       },
     });
   } catch (error) {

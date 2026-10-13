@@ -7,16 +7,20 @@ export function PublicPage({
   title,
   intro,
   updated,
+  banner,
   children,
 }: {
   title: string;
   intro?: string;
   updated?: string;
+  // Header ke neeche patti (event offer)
+  banner?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen flex flex-col`}>
       <LandingHeader />
+      {banner}
       <section className="bg-[#E8F3FE] border-b border-[#D5E7FB]">
         <div className="mx-auto max-w-3xl px-4 sm:px-6 py-12 sm:py-16">
           <h1 className="font-[family-name:var(--font-display)] font-extrabold tracking-tight text-4xl sm:text-5xl">{title}</h1>

@@ -4,7 +4,8 @@ import { LandingHeader } from "@/components/landing/LandingHeader";
 import { HotelSection } from "@/components/landing/HotelSection";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { publicFontVars } from "@/lib/fonts";
-import { getPublicPlans } from "@/lib/plans";
+import { getPublicPlans, getWebsiteOffer } from "@/lib/plans";
+import { OfferBanner } from "@/components/landing/OfferBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +23,11 @@ export const metadata: Metadata = {
 };
 
 export default async function HotelSoftwarePage() {
-  const plans = await getPublicPlans("HOTEL");
+  const [plans, offer] = await Promise.all([getPublicPlans("HOTEL"), getWebsiteOffer("HOTEL")]);
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
       <LandingHeader initialBusiness="hotel" />
+      {offer && <OfferBanner offer={offer} />}
       <div className="bg-[#E8F3FE] border-b border-[#D5E7FB] text-center text-sm py-2.5 px-4">
         Running a restaurant or café? <Link href="/" className="font-semibold text-[#1558B0] underline">See restaurant software</Link>
       </div>

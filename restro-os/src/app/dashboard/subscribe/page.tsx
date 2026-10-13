@@ -60,6 +60,8 @@ export default function SubscribePage() {
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [checkingCoupon, setCheckingCoupon] = useState(false);
+  // Website pe chal raha event offer (Diwali...) — ek tap mein lagao
+  const [websiteOffer, setWebsiteOffer] = useState<{ code: string; title: string } | null>(null);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -81,6 +83,7 @@ export default function SubscribePage() {
         setBranch(data.data.branch ?? null);
         setFreeAccess(data.data.freeAccess);
         setPaymentsAvailable(data.data.paymentsAvailable);
+        setWebsiteOffer(data.data.websiteOffer ?? null);
       }
     } finally {
       setLoading(false);
@@ -181,15 +184,17 @@ export default function SubscribePage() {
     }
   };
 
-  const applyCoupon = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!couponInput.trim() || checkingCoupon) return;
+  const applyCoupon = async (e?: React.FormEvent, codeArg?: string) => {
+    e?.preventDefault();
+    const code = codeArg ?? couponInput;
+    if (!code.trim() || checkingCoupon) return;
+    setCouponInput(code);
     setCheckingCoupon(true);
     try {
       const res = await fetch("/api/subscription/coupon", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: couponInput }),
+        body: JSON.stringify({ code }),
       });
       const data = await res.json();
       if (data.success) {
@@ -326,6 +331,16 @@ export default function SubscribePage() {
       {!freeAccess && plans.length > 0 && (
         <form onSubmit={applyCoupon} className="bg-white border border-[#D5E7FB] rounded-xl p-4 mb-6">
           <label htmlFor="coupon-code" className="block text-sm font-semibold text-[#0B2545] mb-2">Have a coupon code?</label>
+          {websiteOffer && !coupon && (
+            <button
+              type="button"
+              onClick={() => applyCoupon(undefined, websiteOffer.code)}
+              disabled={checkingCoupon}
+              className="mb-3 w-full text-left text-sm rounded-lg bg-orange-50 border border-orange-200 text-orange-900 px-3 py-2 hover:bg-orange-100"
+            >
+              🎉 <b>{websiteOffer.title}:</b> tap to apply code <b className="font-mono tracking-wider">{websiteOffer.code}</b>
+            </button>
+          )}
           {coupon ? (
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-mono font-bold tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">

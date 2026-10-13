@@ -26,5 +26,8 @@ export async function getPublicPlans(product: BusinessType = "RESTAURANT"): Prom
   });
 }
 
+// Event offer ki patti — logic shared file mein (Subscribe page bhi use karta hai)
+export { getWebsiteOffer, type WebsiteOffer } from "@/lib/plan-pricing";
+
 // Dikhane ka logic (discount, features) — client bhi use karta hai, isliye alag file mein
 export { periodLabel } from "@/lib/plan-display";

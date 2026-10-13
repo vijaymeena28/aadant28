@@ -24,7 +24,8 @@ const WHATS_NEW = [
   { id: "insights", label: "Daily report & insights" },
   { id: "win-back", label: "Win back customers" },
 ];
-import { getPublicPlans, type PlanCard } from "@/lib/plans";
+import { getPublicPlans, getWebsiteOffer, type PlanCard } from "@/lib/plans";
+import { OfferBanner } from "@/components/landing/OfferBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -264,13 +265,19 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
 }
 
 export default async function HomePage() {
-  const [plans, hotelPlans, social] = await Promise.all([getPublicPlans("RESTAURANT"), getPublicPlans("HOTEL"), getSocialLinks()]);
+  const [plans, hotelPlans, social, offer] = await Promise.all([
+    getPublicPlans("RESTAURANT"),
+    getPublicPlans("HOTEL"),
+    getSocialLinks(),
+    getWebsiteOffer(),
+  ]);
 
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
       {/* Google/Bing — business ki pehchaan ("Aadant" naam bhi) */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd([social.instagramHref].filter((x): x is string => !!x))) }} />
       <LandingHeader />
+      {offer && <OfferBanner offer={offer} />}
       <BusinessTabs restaurant={<RestaurantSection plans={plans} />} hotel={<HotelSection plans={hotelPlans} />} />
       <FaqSection faqs={HOME_FAQS} />
       <SiteFooter />

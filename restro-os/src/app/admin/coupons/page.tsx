@@ -16,6 +16,8 @@ interface Coupon {
   maxDiscount: number | null;
   maxUses: number | null;
   oncePerUser: boolean;
+  showOnWebsite: boolean;
+  bannerText: string | null;
   startsAt: string | null;
   endsAt: string | null;
   isActive: boolean;
@@ -42,6 +44,8 @@ interface CouponForm {
   maxDiscount: string;
   maxUses: string;
   oncePerUser: boolean;
+  showOnWebsite: boolean;
+  bannerText: string;
   startsAt: string; // YYYY-MM-DD
   endsAt: string;
   note: string;
@@ -65,6 +69,8 @@ const emptyForm: CouponForm = {
   maxDiscount: "",
   maxUses: "",
   oncePerUser: true,
+  showOnWebsite: false,
+  bannerText: "",
   startsAt: "",
   endsAt: "",
   note: "",
@@ -79,6 +85,8 @@ const toForm = (c: Coupon): CouponForm => ({
   maxDiscount: c.maxDiscount != null ? String(c.maxDiscount) : "",
   maxUses: c.maxUses != null ? String(c.maxUses) : "",
   oncePerUser: c.oncePerUser,
+  showOnWebsite: c.showOnWebsite,
+  bannerText: c.bannerText ?? "",
   startsAt: c.startsAt ? istDate(c.startsAt) : "",
   endsAt: c.endsAt ? istDate(c.endsAt) : "",
   note: c.note ?? "",
@@ -151,6 +159,8 @@ export default function AdminCoupons() {
       maxDiscount: form.discountType === "PERCENT" && form.maxDiscount ? Number(form.maxDiscount) : null,
       maxUses: form.maxUses ? parseInt(form.maxUses) : null,
       oncePerUser: form.oncePerUser,
+      showOnWebsite: form.showOnWebsite,
+      bannerText: form.bannerText || null,
       startsAt: form.startsAt ? startOfDayIst(form.startsAt) : null,
       endsAt: form.endsAt ? endOfDayIst(form.endsAt) : null,
       note: form.note || null,
@@ -275,6 +285,43 @@ export default function AdminCoupons() {
             </label>
           </div>
 
+          {/* Website pe patti — har event (Diwali, Holi...) ke liye naam badlo */}
+          <div className="rounded-lg border border-orange-200 bg-orange-50/50 p-4 space-y-3">
+            <label className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+              <input type="checkbox" checked={form.showOnWebsite} onChange={(e) => set("showOnWebsite", e.target.checked)} className="w-4 h-4" />
+              Show this offer on the website (home, pricing and hotel page)
+            </label>
+            {form.showOnWebsite && (
+              <>
+                <label className="text-sm block">
+                  <span className="block text-gray-600 mb-1">Event / offer name</span>
+                  <input
+                    value={form.bannerText}
+                    onChange={(e) => set("bannerText", e.target.value)}
+                    maxLength={60}
+                    placeholder="e.g. Diwali Offer, Holi Sale, New Year Deal"
+                    className={input}
+                  />
+                </label>
+                {form.code && Number(form.value) > 0 && (
+                  <p className="text-sm rounded-lg bg-[#0F2E57] text-white px-4 py-2.5">
+                    🎉 <b>{form.bannerText || "Special offer"}:</b> use code <b className="font-mono">{form.code}</b> for{" "}
+                    {discountText({
+                      discountType: form.discountType,
+                      value: Number(form.value),
+                      maxDiscount: form.discountType === "PERCENT" && form.maxDiscount ? Number(form.maxDiscount) : null,
+                    })}
+                    {form.endsAt && ` · till ${fmt(endOfDayIst(form.endsAt))}`}
+                  </p>
+                )}
+                <p className="text-xs text-gray-500">
+                  It shows only while the coupon is active and between its dates, and hides by itself when it ends or hits its
+                  limit. If several coupons are on the website, the newest one shows.
+                </p>
+              </>
+            )}
+          </div>
+
           <div className="text-sm">
             <span className="block text-gray-600 mb-1">Plans (none ticked = all plans)</span>
             <div className="flex flex-wrap gap-2">
@@ -330,6 +377,11 @@ export default function AdminCoupons() {
                         Copy
                       </button>
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${st.cls}`}>{st.label}</span>
+                      {c.showOnWebsite && (
+                        <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-orange-100 text-orange-800">
+                          On website{c.bannerText ? `: ${c.bannerText}` : ""}
+                        </span>
+                      )}
                     </div>
                     <p className="text-sm text-gray-800 mt-1 font-medium">
                       {discountText(c)} · {productLabel(c.product)}

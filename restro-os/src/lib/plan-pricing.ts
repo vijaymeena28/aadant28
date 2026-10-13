@@ -1,4 +1,4 @@
-import type { Coupon, Plan } from "@prisma/client";
+import type { BusinessType, Coupon, Plan } from "@prisma/client";
 import { db } from "@/lib/db";
 
 // SHARED (restro-os + hotel-os same copy) — plan ka asli price, sale offer aur coupon.
@@ -66,4 +66,49 @@ export function checkoutPrice(plan: Plan, coupon: Coupon | null) {
   const couponOff = coupon && couponFitsPlan(coupon, plan.id) ? couponDiscount(coupon, offer.price) : 0;
   const amount = round2(offer.price - couponOff);
   return { ...offer, couponOff, amount, discount: round2(offer.listPrice - amount) };
+}
+
+export type WebsiteOffer = {
+  code: string;
+  title: string;
+  discountType: string;
+  value: number;
+  maxDiscount: number | null;
+  endsAt: Date | null;
+  // null = restaurant + hotel dono
+  product: BusinessType | null;
+};
+
+// Landing / pricing pe event offer ki patti — admin ne "Show on website" kiya ho, chalu ho, dates ke andar,
+// limit baaki ho. Kai hon toh sabse naya. product diya ho toh us app ka (ya dono wala)
+export async function getWebsiteOffer(product?: BusinessType): Promise<WebsiteOffer | null> {
+  const now = new Date();
+  const rows = await db.coupon
+    .findMany({
+      where: {
+        isActive: true,
+        showOnWebsite: true,
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+          ...(product ? [{ OR: [{ product: null }, { product }] }] : []),
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    })
+    .catch(() => []);
+  for (const c of rows) {
+    if (c.maxUses != null && (await couponUses(c.id)) >= c.maxUses) continue;
+    return {
+      code: c.code,
+      title: c.bannerText || "Special offer",
+      discountType: c.discountType,
+      value: Number(c.value),
+      maxDiscount: c.maxDiscount == null ? null : Number(c.maxDiscount),
+      endsAt: c.endsAt,
+      product: c.product,
+    };
+  }
+  return null;
 }
