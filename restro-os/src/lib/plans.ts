@@ -1,28 +1,29 @@
+import type { BusinessType } from "@prisma/client";
 import { db } from "@/lib/db";
+import { planPrice } from "@/lib/plan-pricing";
+import type { PlanBasic } from "@/lib/plan-display";
 
-export type PlanCard = { id: string; displayName: string; price: number; duration: number; features: string[] };
+export type PlanCard = PlanBasic & { features: string[] };
 
-// Plan ke features — JSON array ho toh wahi, warna description ko comma se todo
-function planFeatures(features: unknown, description: string | null) {
-  if (Array.isArray(features)) return features.map(String).filter(Boolean);
-  return (description || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => (s.length <= 4 ? s.toUpperCase() : s.charAt(0).toUpperCase() + s.slice(1)));
-}
-
-export async function getPublicPlans(): Promise<PlanCard[]> {
+// Website pe dikhne wale plans — restaurant aur hotel alag (admin → Plans), offer chalu ho toh offer price
+export async function getPublicPlans(product: BusinessType = "RESTAURANT"): Promise<PlanCard[]> {
   const rows = await db.plan
-    .findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } })
+    .findMany({ where: { isActive: true, product }, orderBy: { sortOrder: "asc" } })
     .catch(() => []);
-  return rows.map((p) => ({
-    id: p.id,
-    displayName: p.displayName,
-    price: Number(p.price),
-    duration: p.duration,
-    features: planFeatures(p.features, p.description),
-  }));
+  return rows.map((p) => {
+    const offer = planPrice(p);
+    return {
+      id: p.id,
+      displayName: p.displayName,
+      description: p.description,
+      price: offer.price,
+      listPrice: offer.listPrice,
+      offerLabel: offer.offerLabel,
+      offerEndsAt: offer.offerEndsAt,
+      duration: p.duration,
+      features: Array.isArray(p.features) ? p.features.map(String) : [],
+    };
+  });
 }
 
 // Dikhane ka logic (discount, features) — client bhi use karta hai, isliye alag file mein

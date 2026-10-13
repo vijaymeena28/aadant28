@@ -47,6 +47,7 @@ export async function POST(request: Request) {
 
     // Plan usi product ka jo business hai — restaurant ko restaurant plan, hotel ko hotel plan
     const product = restaurant.businessType;
+    if (plan.product !== product) return NextResponse.json({ success: false, error: "This plan is for the other app" }, { status: 400 });
     const now = new Date();
     const current = await db.subscription.findFirst({
       where: {

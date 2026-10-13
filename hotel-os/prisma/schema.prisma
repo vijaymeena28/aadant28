@@ -654,22 +654,59 @@ model PaymentSettings {
 // ===========================================
 
 model Plan {
-  id          String   @id @default(uuid())
-  name        String   @unique
+  id          String       @id @default(uuid())
+  name        String       @unique
   displayName String
   description String?
-  price       Decimal  @db.Decimal(10, 2)
-  duration    Int      @default(30)
-  isActive    Boolean  @default(true)
+  price       Decimal      @db.Decimal(10, 2)
+  duration    Int          @default(30)
+  isActive    Boolean      @default(true)
   features    Json?
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  sortOrder   Int          @default(0)
+  // Kis app ka plan — restaurant aur hotel ke plans/price alag (admin → Plans)
+  product     BusinessType @default(RESTAURANT)
+  // Sale offer — offerPrice < price ho aur offerEndsAt nikla na ho tab tak yahi price lagta hai
+  offerPrice  Decimal?     @db.Decimal(10, 2)
+  offerLabel  String?
+  offerEndsAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   subscriptions Subscription[]
   trialCodes    TrialCode[]
 
+  @@index([product, isActive])
   @@map("plans")
+}
+
+// ===========================================
+// COUPON — admin code banata hai (DIWALI30), owner Subscribe page pe daal ke plan sasta leta hai.
+// Kitni baar use hua = coupon wali ACTIVE subscriptions ki ginti (alag counter nahi).
+// ===========================================
+
+model Coupon {
+  id           String        @id @default(uuid())
+  code         String        @unique
+  // null = restaurant aur hotel dono
+  product      BusinessType?
+  // Khaali = us product ke saare plans
+  planIds      String[]      @default([])
+  discountType String // PERCENT | FLAT
+  value        Decimal       @db.Decimal(10, 2)
+  maxDiscount  Decimal?      @db.Decimal(10, 2) // PERCENT ki upper limit
+  maxUses      Int? // null = unlimited
+  oncePerUser  Boolean       @default(true)
+  startsAt     DateTime?
+  endsAt       DateTime?
+  isActive     Boolean       @default(true)
+  note         String?
+  createdBy    String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  subscriptions Subscription[]
+
+  @@map("coupons")
 }
 
 // ===========================================
@@ -747,14 +784,20 @@ model Subscription {
   source            String       @default("PAYMENT") // PAYMENT | ADMIN_GRANT
   grantedBy         String?
   note              String?
+  // Payment ke waqt plan ka asli price aur kitni chhoot mili (offer + coupon)
+  listPrice         Decimal?     @db.Decimal(10, 2)
+  discount          Decimal?     @db.Decimal(10, 2)
+  couponId          String?
   startDate         DateTime?
   endDate           DateTime?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
-  plan Plan @relation(fields: [planId], references: [id])
+  plan   Plan    @relation(fields: [planId], references: [id])
+  coupon Coupon? @relation(fields: [couponId], references: [id])
 
   @@index([userId])
+  @@index([couponId])
   @@index([restaurantId])
   @@index([outletId])
   @@map("subscriptions")

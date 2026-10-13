@@ -20,11 +20,11 @@ export async function GET() {
         orderBy: { createdAt: "desc" },
         take: 200,
         include: {
-          plan: { select: { displayName: true } },
+          plan: { select: { displayName: true, product: true } },
           redemptions: { orderBy: { createdAt: "desc" }, select: { userId: true, createdAt: true } },
         },
       }),
-      db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, displayName: true } }),
+      db.plan.findMany({ where: { isActive: true }, orderBy: [{ product: "asc" }, { sortOrder: "asc" }], select: { id: true, displayName: true, product: true } }),
     ]);
 
     // Redeem karne walon ke naam/email ek query mein
@@ -37,11 +37,12 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       data: {
-        plans,
+        // Naam ke saath app — restaurant aur hotel ke plans alag
+        plans: plans.map((p) => ({ id: p.id, displayName: `${p.displayName} (${p.product === "HOTEL" ? "Hotel" : "Restaurant"})` })),
         codes: codes.map((c) => ({
           id: c.id,
           code: c.code,
-          planName: c.plan.displayName,
+          planName: `${c.plan.displayName} (${c.plan.product === "HOTEL" ? "Hotel" : "Restaurant"})`,
           days: c.days,
           maxUses: c.maxUses,
           expiresAt: c.expiresAt,

@@ -1,7 +1,20 @@
 // Plan dikhane ka common logic — landing, /pricing aur dashboard Subscription page sab yahi use karte hain.
 // Is file mein DB import mat karna (client component bhi import karta hai).
 
-export type PlanBasic = { id: string; displayName: string; price: number; duration: number };
+export type PlanBasic = {
+  id: string;
+  displayName: string;
+  // Abhi kitna lagega (offer chalu ho toh offer price)
+  price: number;
+  duration: number;
+  // Offer / coupon ho toh asli price (kata hua dikhta hai) + label
+  listPrice?: number;
+  offerLabel?: string | null;
+  offerEndsAt?: string | Date | null;
+  // Admin ki likhi chhoti line aur features (khaali ho toh default)
+  description?: string | null;
+  features?: unknown;
+};
 
 export type PlanOffer<T extends PlanBasic = PlanBasic> = T & {
   yearly: boolean;
@@ -11,6 +24,11 @@ export type PlanOffer<T extends PlanBasic = PlanBasic> = T & {
   saveAmount?: number;
   perMonth?: number;
 };
+
+// Admin ke features — JSON array (string) hi maana jaata hai
+export function planFeatureList(features: unknown): string[] {
+  return Array.isArray(features) ? features.map(String).map((f) => f.trim()).filter(Boolean) : [];
+}
 
 export function periodLabel(days: number) {
   return days === 30 ? "month" : days >= 360 && days <= 366 ? "year" : `${days} days`;
@@ -22,7 +40,8 @@ export function withSavings<T extends PlanBasic>(plans: T[]): PlanOffer<T>[] {
   return plans.map((p) => {
     const yearly = p.duration >= 360;
     if (!yearly || !monthly) return { ...p, yearly };
-    const fullPrice = Math.round(monthly.price * 12);
+    // Tulna monthly ke asli price se — monthly pe offer chal raha ho toh bhi
+    const fullPrice = Math.round((monthly.listPrice ?? monthly.price) * 12);
     const saveAmount = fullPrice - p.price;
     if (saveAmount <= 0) return { ...p, yearly };
     return {

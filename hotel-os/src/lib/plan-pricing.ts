@@ -1,0 +1,69 @@
+import type { Coupon, Plan } from "@prisma/client";
+import { db } from "@/lib/db";
+
+// SHARED (restro-os + hotel-os same copy) — plan ka asli price, sale offer aur coupon.
+// Payment ka amount hamesha yahin se banta hai — browser ka bheja price kabhi nahi.
+
+// Razorpay ₹1 se kam ka order nahi leta
+const MIN_PRICE = 1;
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export type OfferInfo = { listPrice: number; price: number; offerLabel: string | null; offerEndsAt: Date | null };
+
+// Offer chalu hai toh offer price, warna normal price
+export function planPrice(plan: Pick<Plan, "price" | "offerPrice" | "offerLabel" | "offerEndsAt">, now = new Date()): OfferInfo {
+  const listPrice = Number(plan.price);
+  const offer = plan.offerPrice == null ? null : Number(plan.offerPrice);
+  const live = offer != null && offer < listPrice && offer >= MIN_PRICE && (!plan.offerEndsAt || plan.offerEndsAt > now);
+  return live
+    ? { listPrice, price: offer, offerLabel: plan.offerLabel || "Offer", offerEndsAt: plan.offerEndsAt }
+    : { listPrice, price: listPrice, offerLabel: null, offerEndsAt: null };
+}
+
+export const normalizeCoupon = (code: string) => code.trim().toUpperCase().replace(/\s+/g, "");
+
+// Coupon ki chhoot — offer wale price pe lagti hai; poore rupaye mein, final kam se kam ₹1
+export function couponDiscount(coupon: Pick<Coupon, "discountType" | "value" | "maxDiscount">, price: number) {
+  const value = Number(coupon.value);
+  let off = coupon.discountType === "PERCENT" ? (price * value) / 100 : value;
+  if (coupon.discountType === "PERCENT" && coupon.maxDiscount != null) off = Math.min(off, Number(coupon.maxDiscount));
+  off = Math.round(Math.min(off, price - MIN_PRICE));
+  return Math.max(0, off);
+}
+
+// Kitni baar use hua — coupon wali paid (ACTIVE) subscriptions
+export function couponUses(couponId: string, userId?: string) {
+  return db.subscription.count({ where: { couponId, status: "ACTIVE", ...(userId ? { userId } : {}) } });
+}
+
+export type CouponCheck = { ok: true; coupon: Coupon } | { ok: false; error: string };
+
+// Code sahi, chalu, is app ka, limit ke andar aur is user ne pehle use nahi kiya — tab hi chalega
+export async function findUsableCoupon(code: string, product: Plan["product"], userId: string): Promise<CouponCheck> {
+  const coupon = await db.coupon.findUnique({ where: { code: normalizeCoupon(code) } });
+  const now = new Date();
+  if (!coupon || !coupon.isActive || (coupon.product && coupon.product !== product)) {
+    return { ok: false, error: "This coupon code is not valid" };
+  }
+  if (coupon.startsAt && coupon.startsAt > now) return { ok: false, error: "This coupon is not active yet" };
+  if (coupon.endsAt && coupon.endsAt < now) return { ok: false, error: "This coupon has expired" };
+  if (coupon.maxUses != null && (await couponUses(coupon.id)) >= coupon.maxUses) {
+    return { ok: false, error: "This coupon has reached its limit" };
+  }
+  if (coupon.oncePerUser && (await couponUses(coupon.id, userId)) > 0) {
+    return { ok: false, error: "You have already used this coupon" };
+  }
+  return { ok: true, coupon };
+}
+
+export const couponFitsPlan = (coupon: Pick<Coupon, "planIds">, planId: string) =>
+  coupon.planIds.length === 0 || coupon.planIds.includes(planId);
+
+// Plan + (optional) coupon → kitna lena hai
+export function checkoutPrice(plan: Plan, coupon: Coupon | null) {
+  const offer = planPrice(plan);
+  const couponOff = coupon && couponFitsPlan(coupon, plan.id) ? couponDiscount(coupon, offer.price) : 0;
+  const amount = round2(offer.price - couponOff);
+  return { ...offer, couponOff, amount, discount: round2(offer.listPrice - amount) };
+}

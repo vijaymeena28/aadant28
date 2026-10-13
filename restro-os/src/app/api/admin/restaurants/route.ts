@@ -29,7 +29,7 @@ export async function GET() {
           _count: { select: { orders: true } },
         },
       }),
-      db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, displayName: true } }),
+      db.plan.findMany({ where: { isActive: true, product: "RESTAURANT" }, orderBy: { sortOrder: "asc" }, select: { id: true, displayName: true } }),
     ]);
 
     const statuses = await planStatuses("RESTAURANT", restaurants.map((r) => ({ id: r.id, owners: r.restaurantUsers.map((u) => u.user) })));

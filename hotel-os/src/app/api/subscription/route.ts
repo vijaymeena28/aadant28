@@ -14,6 +14,7 @@ import {
 import { getMembership } from "@/lib/api";
 import { resolveOutlet } from "@/lib/outlets";
 import { PRODUCT } from "@/lib/product";
+import { checkoutPrice, findUsableCoupon, planPrice } from "@/lib/plan-pricing";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -42,7 +43,8 @@ export async function GET() {
     const user = await currentUser();
     if (!user) return jsonError("Not logged in", 401);
 
-    const plans = await db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } });
+    // Sirf isi app (restaurant / hotel) ke plans — offer chalu ho toh offer price
+    const plans = await db.plan.findMany({ where: { isActive: true, product: PRODUCT }, orderBy: { sortOrder: "asc" } });
     const active =
       user.restaurantId && user.outlet && !user.outlet.isMain
         ? await activeSubscriptionForOutlet(user.outlet.id)
@@ -53,7 +55,20 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       data: {
-        plans: plans.map((p) => ({ ...p, price: Number(p.price) })),
+        plans: plans.map((p) => {
+          const offer = planPrice(p);
+          return {
+            id: p.id,
+            displayName: p.displayName,
+            description: p.description,
+            duration: p.duration,
+            features: p.features,
+            price: offer.price,
+            listPrice: offer.listPrice,
+            offerLabel: offer.offerLabel,
+            offerEndsAt: offer.offerEndsAt,
+          };
+        }),
         activeSubscription: active
           ? {
               id: active.id,
@@ -85,16 +100,26 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}));
     const plan = body.planId
-      ? await db.plan.findFirst({ where: { id: String(body.planId), isActive: true } })
+      ? await db.plan.findFirst({ where: { id: String(body.planId), isActive: true, product: PRODUCT } })
       : null;
     if (!plan) return jsonError("Please select a plan", 400);
 
-    const amountInPaise = Math.round(Number(plan.price) * 100);
+    // Coupon dala ho toh dobara poori jaanch — price server pe hi banta hai
+    let coupon = null;
+    if (typeof body.couponCode === "string" && body.couponCode.trim()) {
+      const check = await findUsableCoupon(body.couponCode, PRODUCT, user.id);
+      if (!check.ok) return jsonError(check.error, 400);
+      coupon = check.coupon;
+    }
+    const price = checkoutPrice(plan, coupon);
+    if (coupon && price.couponOff === 0) return jsonError("This coupon does not apply to this plan", 400);
+
+    const amountInPaise = Math.round(price.amount * 100);
     const rzpOrder = await platformClient().orders.create({
       amount: amountInPaise,
       currency: "INR",
       receipt: `sub_${Date.now()}`,
-      notes: { type: "subscription", product: PRODUCT, userId: user.id, planId: plan.id, planName: plan.displayName },
+      notes: { type: "subscription", product: PRODUCT, userId: user.id, planId: plan.id, planName: plan.displayName, coupon: coupon?.code ?? "" },
     });
 
     const subscription = await db.subscription.create({
@@ -107,7 +132,11 @@ export async function POST(request: Request) {
         product: PRODUCT,
         status: "PENDING",
         razorpayOrderId: rzpOrder.id,
-        amount: Number(plan.price),
+        amount: price.amount,
+        listPrice: price.listPrice,
+        discount: price.discount,
+        couponId: coupon?.id ?? null,
+        note: [price.offerLabel, coupon && `Coupon ${coupon.code}`].filter(Boolean).join(" · ") || null,
       },
     });
 

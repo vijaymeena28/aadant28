@@ -26,7 +26,7 @@ export async function GET() {
           },
         },
       }),
-      db.plan.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, displayName: true } }),
+      db.plan.findMany({ where: { isActive: true, product: "HOTEL" }, orderBy: { sortOrder: "asc" }, select: { id: true, displayName: true } }),
     ]);
 
     const ids = hotels.map((h) => h.id);

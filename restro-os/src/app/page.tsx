@@ -264,14 +264,14 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
 }
 
 export default async function HomePage() {
-  const [plans, social] = await Promise.all([getPublicPlans(), getSocialLinks()]);
+  const [plans, hotelPlans, social] = await Promise.all([getPublicPlans("RESTAURANT"), getPublicPlans("HOTEL"), getSocialLinks()]);
 
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
       {/* Google/Bing — business ki pehchaan ("Aadant" naam bhi) */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd([social.instagramHref].filter((x): x is string => !!x))) }} />
       <LandingHeader />
-      <BusinessTabs restaurant={<RestaurantSection plans={plans} />} hotel={<HotelSection plans={plans} />} />
+      <BusinessTabs restaurant={<RestaurantSection plans={plans} />} hotel={<HotelSection plans={hotelPlans} />} />
       <FaqSection faqs={HOME_FAQS} />
       <SiteFooter />
     </div>

@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HotelSoftwarePage() {
-  const plans = await getPublicPlans();
+  const plans = await getPublicPlans("HOTEL");
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
       <LandingHeader initialBusiness="hotel" />

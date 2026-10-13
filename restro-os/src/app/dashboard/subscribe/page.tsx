@@ -12,9 +12,19 @@ interface Plan {
   id: string;
   displayName: string;
   description: string | null;
+  // Abhi ka price (offer ho toh offer price); listPrice = asli
   price: number;
+  listPrice: number;
+  offerLabel: string | null;
+  offerEndsAt: string | null;
   duration: number;
   features: unknown;
+}
+
+// Coupon lag gaya — har plan ka naya price (jis plan pe na lage woh list mein nahi)
+interface AppliedCoupon {
+  code: string;
+  prices: Record<string, { amount: number; couponOff: number }>;
 }
 
 interface ActiveSub {
@@ -47,6 +57,9 @@ export default function SubscribePage() {
   const [trialStarted, setTrialStarted] = useState(false);
   // Register pe code nahi chala — kaaran yahan dikhao
   const [trialError, setTrialError] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -89,7 +102,8 @@ export default function SubscribePage() {
       const res = await fetch("/api/subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId: plan.id }),
+        // Coupon sirf us plan pe bhejo jis pe lagta hai — price server dobara nikaalta hai
+        body: JSON.stringify({ planId: plan.id, couponCode: coupon?.prices[plan.id] ? coupon.code : undefined }),
       });
       const data = await res.json();
       if (!data.success) {
@@ -166,6 +180,37 @@ export default function SubscribePage() {
       setApplying(false);
     }
   };
+
+  const applyCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!couponInput.trim() || checkingCoupon) return;
+    setCheckingCoupon(true);
+    try {
+      const res = await fetch("/api/subscription/coupon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: couponInput }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCoupon(data.data);
+        toast.success(`Coupon ${data.data.code} applied`);
+      } else {
+        setCoupon(null);
+        toast.error(data.error || "Could not apply the coupon");
+      }
+    } catch {
+      toast.error("Network problem — please try again");
+    } finally {
+      setCheckingCoupon(false);
+    }
+  };
+
+  // Coupon laga ho toh card pe naya price, asli kata hua
+  const shownPlans = plans.map((p) => {
+    const c = coupon?.prices[p.id];
+    return c ? { ...p, price: c.amount, offerLabel: `Coupon ${coupon!.code}`, offerEndsAt: null } : p;
+  });
 
   if (loading) return <PageSkeleton />;
 
@@ -277,10 +322,53 @@ export default function SubscribePage() {
         </p>
       )}
 
+      {/* Coupon — admin ke banaye code (DIWALI30 jaise) */}
+      {!freeAccess && plans.length > 0 && (
+        <form onSubmit={applyCoupon} className="bg-white border border-[#D5E7FB] rounded-xl p-4 mb-6">
+          <label htmlFor="coupon-code" className="block text-sm font-semibold text-[#0B2545] mb-2">Have a coupon code?</label>
+          {coupon ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-mono font-bold tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                {coupon.code} applied
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setCoupon(null);
+                  setCouponInput("");
+                }}
+                className="text-sm text-red-600 underline"
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="coupon-code"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder="e.g. DIWALI30"
+                autoComplete="off"
+                maxLength={40}
+                className="flex-1 px-4 h-11 border border-gray-300 rounded-xl font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
+              />
+              <button
+                type="submit"
+                disabled={checkingCoupon || !couponInput.trim()}
+                className="px-6 h-11 bg-[#0F2E57] hover:bg-[#0B2545] disabled:opacity-50 text-white font-semibold rounded-xl"
+              >
+                {checkingCoupon ? "Checking…" : "Apply"}
+              </button>
+            </div>
+          )}
+        </form>
+      )}
+
       {/* Plans */}
       <h2 className="font-semibold text-gray-900 mb-3">{active ? "Renew or extend" : "Plans"}</h2>
       <PlanCards
-        plans={plans}
+        plans={shownPlans}
         cta={(plan) => (
           <button
             onClick={() => handlePayment(plan)}

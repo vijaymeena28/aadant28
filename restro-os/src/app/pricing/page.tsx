@@ -10,11 +10,23 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Pricing — Restaurant & Hotel Software Plans", alternates: { canonical: "/pricing" } };
 
 export default async function PricingPage() {
-  const plans = await getPublicPlans();
+  const [plans, hotelPlans] = await Promise.all([getPublicPlans("RESTAURANT"), getPublicPlans("HOTEL")]);
 
   return (
-    <PublicPage title="Pricing" intro="One simple subscription for your restaurant. No setup fee.">
+    <PublicPage title="Pricing" intro="Simple subscriptions for restaurants and hotels. Every feature included, no setup fee.">
+      <h2>Restaurant plans</h2>
       <PlansGrid plans={plans} />
+
+      {hotelPlans.length > 0 && (
+        <>
+          <h2 className="!mt-14">Hotel plans</h2>
+          <p>
+            For hotels and guest houses — see <Link href="/hotel-software">hotel software</Link>. Hotel and restaurant are
+            separate plans on the same login.
+          </p>
+          <PlansGrid plans={hotelPlans} hotel />
+        </>
+      )}
 
       <h2 className="!mt-14">How billing works</h2>
       <ul>
