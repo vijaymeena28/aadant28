@@ -10,12 +10,12 @@ export const dynamic = "force-dynamic";
 
 // Hotel ka alag public page — search mein "hotel software" ke liye (home page pe hotel tab sirf click pe khulta hai)
 export const metadata: Metadata = {
-  title: "AADANT28 Hotel (Aadant) — Hotel Management Software",
+  title: { absolute: "AADANT28 Hotel (Aadant 28) — Hotel Management Software for India" },
   description:
     "Hotel software by AADANT28 (Aadant): room booking calendar, check-in/out with ID, room QR service, housekeeping, stock, GST bills, reports and WhatsApp to guests. Made for Indian hotels and guest houses.",
   alternates: { canonical: "/hotel-software" },
   openGraph: {
-    title: "AADANT28 Hotel (Aadant) — Hotel Management Software",
+    title: "AADANT28 Hotel (Aadant 28) — Hotel Management Software for India",
     description: "Room booking, check-in/out, room QR service, housekeeping and GST bills — for hotels and guest houses.",
     url: "/hotel-software",
   },

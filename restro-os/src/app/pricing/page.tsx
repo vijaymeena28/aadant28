@@ -7,7 +7,7 @@ import { getPublicPlans } from "@/lib/plans";
 import { platformFeePercent } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: `Pricing — ${BUSINESS.brand}` };
+export const metadata: Metadata = { title: "Pricing — Restaurant & Hotel Software Plans", alternates: { canonical: "/pricing" } };
 
 export default async function PricingPage() {
   const plans = await getPublicPlans();

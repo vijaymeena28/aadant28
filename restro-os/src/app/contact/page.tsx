@@ -5,7 +5,7 @@ import { SocialButtons } from "@/components/landing/SocialButtons";
 import { getSocialLinks } from "@/lib/site-settings";
 import { BUSINESS } from "@/lib/business";
 
-export const metadata: Metadata = { title: `Contact Us — ${BUSINESS.brand}` };
+export const metadata: Metadata = { title: "Contact Us — Free Demo of Restaurant & Hotel Software" };
 
 export default async function ContactPage() {
   const links = await getSocialLinks();

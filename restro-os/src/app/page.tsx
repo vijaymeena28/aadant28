@@ -7,6 +7,7 @@ import { PlansGrid } from "@/components/landing/PlansGrid";
 import { FeatureShowcase } from "@/components/landing/FeatureShowcase";
 import { HotelSection } from "@/components/landing/HotelSection";
 import { SiteFooter } from "@/components/landing/SiteFooter";
+import { FaqSection } from "@/components/landing/FaqSection";
 import { publicFontVars } from "@/lib/fonts";
 import { organizationJsonLd } from "@/lib/site";
 import { getSocialLinks } from "@/lib/site-settings";
@@ -28,6 +29,34 @@ import { getPublicPlans, type PlanCard } from "@/lib/plans";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+// Home ke sawaal — brand naam ("Aadant 28") aur search wale shabd yahin visible text mein
+const HOME_FAQS = [
+  {
+    q: "What is AADANT28 (Aadant 28)?",
+    a: "AADANT28, also written Aadant 28 or Aadant, is restaurant and hotel management software made in Jaipur for Indian businesses. Restaurants get QR menu ordering, kitchen KOT, GST billing, offers, loyalty and reports. Hotels get room booking, check-in/out, room QR service, housekeeping and GST bills.",
+  },
+  {
+    q: "Is AADANT28 a restaurant POS and billing software?",
+    a: "Yes. You can take orders at the counter or let guests order from the table QR, send KOT to the kitchen screen or printer, and print or WhatsApp a GST bill with CGST and SGST shown separately. Split payment, parcel and delivery orders are supported too.",
+  },
+  {
+    q: "Do my guests need to download an app?",
+    a: "No. Guests scan the QR code on the table and the menu opens in their phone browser. They can order, call a waiter and pay by UPI or card without installing anything.",
+  },
+  {
+    q: "Does it work for hotels and guest houses?",
+    a: "Yes. AADANT28 Hotel is a separate plan for hotels and guest houses, with a room booking calendar, check-in/out with guest ID, room QR service, housekeeping, stock and GST bills. You use the same login for both.",
+  },
+  {
+    q: "Which devices does it run on?",
+    a: "Any phone, tablet or computer with a browser — Android, iPhone, Windows or Mac. You can also install it like an app and connect a Bluetooth thermal printer for KOT and bills.",
+  },
+  {
+    q: "How much does AADANT28 cost?",
+    a: "Every feature is included in every plan. You can pay monthly or save with a yearly plan, and there is no setup fee. See the pricing page for the current plans.",
+  },
+];
 
 
 // Palette — white + light blue, dark blue sirf header/footer mein
@@ -98,6 +127,9 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
         <div className="relative mx-auto max-w-6xl px-4 sm:px-6 py-14 sm:py-20 grid lg:grid-cols-[1.15fr_1fr] gap-12 items-center">
           <div>
             <h1 className="font-[family-name:var(--font-display)] font-extrabold tracking-[-0.03em] leading-[1.03] text-[2.5rem] sm:text-6xl">
+              <span className="block mb-4 font-[family-name:var(--font-body)] text-sm sm:text-base font-semibold tracking-normal leading-snug text-[#1558B0]">
+                AADANT28 · Restaurant Management Software
+              </span>
               Your tables take the order.
               <span className="block text-[#1E6FD9]">Your kitchen gets the ticket.</span>
             </h1>
@@ -240,6 +272,7 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd([social.instagramHref].filter((x): x is string => !!x))) }} />
       <LandingHeader />
       <BusinessTabs restaurant={<RestaurantSection plans={plans} />} hotel={<HotelSection plans={plans} />} />
+      <FaqSection faqs={HOME_FAQS} />
       <SiteFooter />
     </div>
   );

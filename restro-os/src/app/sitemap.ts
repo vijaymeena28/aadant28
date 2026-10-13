@@ -6,6 +6,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const pages: [string, number, MetadataRoute.Sitemap[number]["changeFrequency"]][] = [
     ["/", 1, "weekly"],
     ["/hotel-software", 0.9, "weekly"],
+    ["/restaurant-billing-software", 0.9, "monthly"],
+    ["/qr-menu-ordering", 0.9, "monthly"],
     ["/features", 0.8, "monthly"],
     ["/pricing", 0.8, "monthly"],
     ["/about", 0.5, "yearly"],

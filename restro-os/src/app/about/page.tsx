@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
 
-export const metadata: Metadata = { title: `About Us — ${BUSINESS.brand}` };
+export const metadata: Metadata = { title: "About Us — Restaurant & Hotel Software from Jaipur" };
 
 export default function AboutPage() {
   return (

@@ -4,7 +4,8 @@ import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = {
-  title: `Features guide — ${BUSINESS.brand}`,
+  title: "Features Guide — QR Menu, KOT, GST Billing, Loyalty & Reports",
+  alternates: { canonical: "/features" },
   description:
     "A simple guide to every AADANT28 feature: QR menu and ordering, kitchen tickets, GST billing, offers, combos, loyalty, daily reports and more.",
 };

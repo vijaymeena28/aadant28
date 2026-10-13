@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
 
-export const metadata: Metadata = { title: `Refund & Cancellation Policy — ${BUSINESS.brand}` };
+export const metadata: Metadata = { title: "Refund & Cancellation Policy" };
 
 export default function RefundPolicyPage() {
   const b = BUSINESS.brand;
