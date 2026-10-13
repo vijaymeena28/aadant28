@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 
 // WhatsApp / Instagram — admin panel ke Settings se badalte hain, website pe turant dikhte hain
 const TAG = "site-settings";
-const DEFAULT_WHATSAPP = "7340190458";
+const DEFAULT_WHATSAPP = "9057703502";
 
 export interface SocialLinks {
   whatsapp: string; // 10-digit

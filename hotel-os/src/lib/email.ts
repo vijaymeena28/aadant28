@@ -13,7 +13,7 @@ export function emailConfigured() {
   return !!(apiKey() && emailFrom());
 }
 
-// Jawab (Reply) seedha business Gmail pe aaye — no-reply pe nahi
+// Jawab (Reply) seedha business email pe aaye — no-reply pe nahi
 export async function sendEmail(to: string, subject: string, html: string, text: string): Promise<{ sent: boolean; error?: string }> {
   if (!emailConfigured()) {
     console.log(`\n[EMAIL NOT CONFIGURED] To: ${to}\nSubject: ${subject}\n${text}\n`);
