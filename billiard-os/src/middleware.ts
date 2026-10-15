@@ -1,0 +1,51 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { unsealData } from "iron-session";
+import { SESSION_COOKIE, sessionOptions } from "@/lib/session-config";
+
+// Safety net — har private page/API pe login check
+// (APIs apna role check khud bhi karti hain; ye sirf doosri layer hai)
+// basePath (/billiard) ke bina — Next middleware mein pathname "/billiard" hata ke deta hai
+// Cron Vercel se aata hai — route khud CRON_SECRET check karta hai
+const PUBLIC_API = ["/api/auth/", "/api/public/", "/api/cron/"];
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (PUBLIC_API.some((p) => pathname.startsWith(p))) {
+    return NextResponse.next();
+  }
+
+  let loggedIn = false;
+  const cookie = request.cookies.get(SESSION_COOKIE)?.value;
+  if (cookie) {
+    try {
+      const data = await unsealData<{ userId?: string }>(cookie, {
+        password: sessionOptions.password,
+      });
+      loggedIn = !!data.userId;
+    } catch {
+      loggedIn = false;
+    }
+  }
+
+  if (loggedIn) {
+    // Dashboard layout ko current page chahiye (subscription page ko block na kare)
+    const headers = new Headers(request.headers);
+    headers.set("x-pathname", pathname);
+    return NextResponse.next({ request: { headers } });
+  }
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });
+  }
+
+  // clone() basePath (/billiard) rakhta hai — seedha new URL("/login") restaurant ke login pe le jaata
+  const loginUrl = request.nextUrl.clone();
+  loginUrl.pathname = "/login";
+  loginUrl.search = "";
+  return NextResponse.redirect(loginUrl);
+}
+
+export const config = {
+  matcher: ["/dashboard/:path*", "/admin/:path*", "/print/:path*", "/change-password", "/api/:path*"],
+};

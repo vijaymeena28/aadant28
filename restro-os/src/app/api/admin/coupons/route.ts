@@ -83,7 +83,7 @@ const couponFields = z
       .max(30)
       .transform(normalizeCoupon)
       .refine((c) => /^[A-Z0-9_-]+$/.test(c), "Use only letters, numbers, - and _"),
-    product: z.enum(["RESTAURANT", "HOTEL"]).nullable(),
+    product: z.enum(["RESTAURANT", "HOTEL", "BILLIARD"]).nullable(),
     planIds: z.array(z.string().min(1)).max(50).default([]),
     discountType: z.enum(["PERCENT", "FLAT"]),
     value: z.number().positive("Enter the discount"),

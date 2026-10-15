@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 
-// SHARED — admin home ke numbers, Restaurant aur Hotel alag-alag
+// SHARED — admin home ke numbers, Restaurant, Hotel aur Billiard alag-alag
 export async function GET() {
   try {
     const auth = await requireAdmin();
@@ -41,7 +41,10 @@ export async function GET() {
         hotels: businesses.filter((b) => b.businessType === "HOTEL").length,
         activeHotels: activeBy("HOTEL"),
         expiringHotels: expiringBy("HOTEL"),
-        // Plan liya par restaurant/hotel abhi setup nahi kiya
+        billiards: businesses.filter((b) => b.businessType === "BILLIARD").length,
+        activeBilliards: activeBy("BILLIARD"),
+        expiringBilliards: expiringBy("BILLIARD"),
+        // Plan liya par restaurant/hotel/club abhi setup nahi kiya
         paidNotSetUp: activeBy("PENDING"),
         subscriptionRevenueThisMonth: Number(subRevenue._sum.amount || 0),
         qrOrdersToHandle: qrPending,

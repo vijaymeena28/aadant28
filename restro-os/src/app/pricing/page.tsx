@@ -8,13 +8,18 @@ import { OfferBanner } from "@/components/landing/OfferBanner";
 import { platformFeePercent } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Pricing — Restaurant & Hotel Software Plans", alternates: { canonical: "/pricing" } };
+export const metadata: Metadata = { title: "Pricing — Restaurant, Hotel & Billiard Software Plans", alternates: { canonical: "/pricing" } };
 
 export default async function PricingPage() {
-  const [plans, hotelPlans, offer] = await Promise.all([getPublicPlans("RESTAURANT"), getPublicPlans("HOTEL"), getWebsiteOffer()]);
+  const [plans, hotelPlans, billiardPlans, offer] = await Promise.all([
+    getPublicPlans("RESTAURANT"),
+    getPublicPlans("HOTEL"),
+    getPublicPlans("BILLIARD"),
+    getWebsiteOffer(),
+  ]);
 
   return (
-    <PublicPage banner={offer && <OfferBanner offer={offer} />} title="Pricing" intro="Simple subscriptions for restaurants and hotels. Every feature included, no setup fee.">
+    <PublicPage banner={offer && <OfferBanner offer={offer} />} title="Pricing" intro="Simple subscriptions for restaurants, hotels and billiard clubs. Every feature included, no setup fee.">
       <h2>Restaurant plans</h2>
       <PlansGrid plans={plans} />
 
@@ -25,7 +30,18 @@ export default async function PricingPage() {
             For hotels and guest houses — see <Link href="/hotel-software">hotel software</Link>. Hotel and restaurant are
             separate plans on the same login.
           </p>
-          <PlansGrid plans={hotelPlans} hotel />
+          <PlansGrid plans={hotelPlans} business="hotel" />
+        </>
+      )}
+
+      {billiardPlans.length > 0 && (
+        <>
+          <h2 className="!mt-14">Billiard plans</h2>
+          <p>
+            For snooker, pool and carom clubs — see <Link href="/billiard-software">billiard software</Link>. Billiard is a
+            separate plan on the same login.
+          </p>
+          <PlansGrid plans={billiardPlans} business="billiard" />
         </>
       )}
 

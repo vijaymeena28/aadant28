@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { generateTrialCode } from "@/lib/trial";
 
+const PRODUCT_NAME: Record<string, string> = { RESTAURANT: "Restaurant", HOTEL: "Hotel", BILLIARD: "Billiard" };
+
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
 }
@@ -38,11 +40,11 @@ export async function GET() {
       success: true,
       data: {
         // Naam ke saath app — restaurant aur hotel ke plans alag
-        plans: plans.map((p) => ({ id: p.id, displayName: `${p.displayName} (${p.product === "HOTEL" ? "Hotel" : "Restaurant"})` })),
+        plans: plans.map((p) => ({ id: p.id, displayName: `${p.displayName} (${PRODUCT_NAME[p.product]})` })),
         codes: codes.map((c) => ({
           id: c.id,
           code: c.code,
-          planName: `${c.plan.displayName} (${c.plan.product === "HOTEL" ? "Hotel" : "Restaurant"})`,
+          planName: `${c.plan.displayName} (${PRODUCT_NAME[c.plan.product]})`,
           days: c.days,
           maxUses: c.maxUses,
           expiresAt: c.expiresAt,

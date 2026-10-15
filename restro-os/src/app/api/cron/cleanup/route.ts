@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const days = Math.max(90, Number(process.env.DATA_RETENTION_DAYS) || 365);
     const cutoff = new Date(Date.now() - days * 86400000);
 
-    // Daily order/KOT counters (key ke end mein YYYY-MM-DD) — 2 din se purane kaam ke nahi
+    // Daily order/KOT/game counters (key ke end mein YYYY-MM-DD) — 2 din se purane kaam ke nahi
     const counterCutoff = todayKey(new Date(Date.now() - 2 * 86400000));
 
     const [auditLogs, statusHistory, stockMoves, resetTokens, rateKeys, dayCounters] = await Promise.all([
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       db.passwordResetToken.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
       // Rate limit windows — sab minutes/ghanton wale, raat ko sab hata do
       db.$executeRaw`DELETE FROM counters WHERE key LIKE 'rl:%'`,
-      db.$executeRaw`DELETE FROM counters WHERE key ~ '^(order|kot):.*:[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND right(key, 10) < ${counterCutoff}`,
+      db.$executeRaw`DELETE FROM counters WHERE key ~ '^(order|kot|game):.*:[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND right(key, 10) < ${counterCutoff}`,
     ]);
 
     return NextResponse.json({

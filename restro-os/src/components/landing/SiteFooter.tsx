@@ -10,6 +10,7 @@ const columns = [
     links: [
       { label: "Restaurant software", href: "/" },
       { label: "Hotel software", href: "/hotel-software" },
+      { label: "Billiard club software", href: "/billiard-software" },
       { label: "Billing & POS", href: "/restaurant-billing-software" },
       { label: "QR menu ordering", href: "/qr-menu-ordering" },
       { label: "Features", href: "/#features" },

@@ -6,6 +6,7 @@ import { BusinessTabs } from "@/components/landing/BusinessTabs";
 import { PlansGrid } from "@/components/landing/PlansGrid";
 import { FeatureShowcase } from "@/components/landing/FeatureShowcase";
 import { HotelSection } from "@/components/landing/HotelSection";
+import { BilliardSection } from "@/components/landing/BilliardSection";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { FaqSection } from "@/components/landing/FaqSection";
 import { publicFontVars } from "@/lib/fonts";
@@ -35,7 +36,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 const HOME_FAQS = [
   {
     q: "What is AADANT28 (Aadant 28)?",
-    a: "AADANT28, also written Aadant 28 or Aadant, is restaurant and hotel management software made in Jaipur for Indian businesses. Restaurants get QR menu ordering, kitchen KOT, GST billing, offers, loyalty and reports. Hotels get room booking, check-in/out, room QR service, housekeeping and GST bills.",
+    a: "AADANT28, also written Aadant 28 or Aadant, is restaurant, hotel and billiard club management software made in Jaipur for Indian businesses. Restaurants get QR menu ordering, kitchen KOT, GST billing, offers, loyalty and reports. Hotels get room booking, check-in/out, room QR service, housekeeping and GST bills. Billiard clubs get a timer for every table and player, QR start and pay, and fair bills when players join or leave.",
   },
   {
     q: "Is AADANT28 a restaurant POS and billing software?",
@@ -48,6 +49,10 @@ const HOME_FAQS = [
   {
     q: "Does it work for hotels and guest houses?",
     a: "Yes. AADANT28 Hotel is a separate plan for hotels and guest houses, with a room booking calendar, check-in/out with guest ID, room QR service, housekeeping, stock and GST bills. You use the same login for both.",
+  },
+  {
+    q: "Does it work for snooker and pool clubs?",
+    a: "Yes. AADANT28 Billiard is a separate plan for snooker, pool and carom clubs. Every table has a live timer, each player pays only for the time they played, players can start and pay from the table QR, and the same QR takes food orders. You use the same login as restaurant and hotel.",
   },
   {
     q: "Which devices does it run on?",
@@ -265,9 +270,10 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
 }
 
 export default async function HomePage() {
-  const [plans, hotelPlans, social, offer] = await Promise.all([
+  const [plans, hotelPlans, billiardPlans, social, offer] = await Promise.all([
     getPublicPlans("RESTAURANT"),
     getPublicPlans("HOTEL"),
+    getPublicPlans("BILLIARD"),
     getSocialLinks(),
     getWebsiteOffer(),
   ]);
@@ -278,7 +284,11 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd([social.instagramHref].filter((x): x is string => !!x))) }} />
       <LandingHeader />
       {offer && <OfferBanner offer={offer} />}
-      <BusinessTabs restaurant={<RestaurantSection plans={plans} />} hotel={<HotelSection plans={hotelPlans} />} />
+      <BusinessTabs
+        restaurant={<RestaurantSection plans={plans} />}
+        hotel={<HotelSection plans={hotelPlans} />}
+        billiard={<BilliardSection plans={billiardPlans} />}
+      />
       <FaqSection faqs={HOME_FAQS} />
       <SiteFooter />
     </div>

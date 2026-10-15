@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Restaurant / Hotel / Common — alag groups, taaki pata rahe kaunsa page kiska hai
+// Restaurant / Hotel / Billiard / Common — alag groups, taaki pata rahe kaunsa page kiska hai
 const groups: { title: string | null; tabs: { href: string; label: string }[] }[] = [
   { title: null, tabs: [{ href: "/admin", label: "Overview" }] },
   {
@@ -16,6 +16,7 @@ const groups: { title: string | null; tabs: { href: string; label: string }[] }[
     ],
   },
   { title: "Hotel", tabs: [{ href: "/admin/hotels", label: "Hotels" }] },
+  { title: "Billiard", tabs: [{ href: "/admin/billiards", label: "Billiard Clubs" }] },
   {
     title: "Common",
     tabs: [

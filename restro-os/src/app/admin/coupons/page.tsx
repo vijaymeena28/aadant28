@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
 
-type Product = "RESTAURANT" | "HOTEL";
+type Product = "RESTAURANT" | "HOTEL" | "BILLIARD";
 
 interface Coupon {
   id: string;
@@ -58,7 +58,7 @@ const fmt = (d: string) =>
 const startOfDayIst = (d: string) => new Date(`${d}T00:00:00+05:30`).toISOString();
 const endOfDayIst = (d: string) => new Date(`${d}T23:59:59+05:30`).toISOString();
 const istDate = (iso: string) => new Date(new Date(iso).getTime() + 5.5 * 3600000).toISOString().slice(0, 10);
-const productLabel = (p: Product | null) => (p === "RESTAURANT" ? "Restaurant" : p === "HOTEL" ? "Hotel" : "Restaurant + Hotel");
+const productLabel = (p: Product | null) => (p === "RESTAURANT" ? "Restaurant" : p === "HOTEL" ? "Hotel" : p === "BILLIARD" ? "Billiard" : "All apps");
 
 const emptyForm: CouponForm = {
   code: "",
@@ -235,9 +235,10 @@ export default function AdminCoupons() {
             <label className="text-sm">
               <span className="block text-gray-600 mb-1">Works on</span>
               <select value={form.product} onChange={(e) => pickProduct(e.target.value as CouponForm["product"])} className={input}>
-                <option value="">Restaurant + Hotel</option>
+                <option value="">All apps</option>
                 <option value="RESTAURANT">Restaurant only</option>
                 <option value="HOTEL">Hotel only</option>
+                <option value="BILLIARD">Billiard only</option>
               </select>
             </label>
             <div className="text-sm">

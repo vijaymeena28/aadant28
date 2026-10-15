@@ -1,0 +1,146 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { CircleCheck, Hourglass, X } from "lucide-react";
+import { confirmDialog } from "@/components/dialogs";
+import { GAME_PAY_LABEL, GAME_PAY_METHODS } from "@/lib/game-calc";
+import { gameApi, inr } from "./ui";
+
+export interface Due {
+  id: string;
+  // PENDING = customer ne QR se pay bola, owner ka OK baaki / UNPAID = paisa nahi mila, baad mein lena
+  status: string;
+  amount: number;
+  method: string;
+  createdAt: string;
+  gameId: string;
+  gameNumber: number;
+  tableLabel: string;
+  players: string[];
+  playerIds: string[];
+}
+
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+
+// QR se aaye payment — table turant free ho jaati hai, owner yahin paisa accept karta hai (staff sirf dekhta hai)
+export function DuesPanel({ dues, isOwner, onChange }: { dues: Due[]; isOwner: boolean; onChange: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [methodFor, setMethodFor] = useState<Record<string, string>>({});
+  if (dues.length === 0) return null;
+
+  const run = async (body: object, ok: string) => {
+    setBusy(true);
+    const d = await gameApi(body);
+    setBusy(false);
+    if (!d.success) return toast.error(d.error || "Something went wrong");
+    toast.success(ok);
+    onChange();
+  };
+
+  // Kisi ne galti/masti se QR pe "Pay" daba diya par group abhi khel raha hai — timer wapas (beech ka time bhi lagta hai)
+  const stillPlaying = async (d: Due) => {
+    if (!(await confirmDialog(`${d.tableLabel}: ${d.players.join(", ")} still playing? This QR payment is removed and their timers carry on.`))) return;
+    setBusy(true);
+    for (const playerId of d.playerIds) {
+      const r = await gameApi({ action: "resume", gameId: d.gameId, playerId });
+      if (!r.success) {
+        setBusy(false);
+        onChange();
+        return toast.error(r.error || "Could not resume");
+      }
+    }
+    setBusy(false);
+    toast.success("Timers running again");
+    onChange();
+  };
+
+  const waiting = dues.filter((d) => d.status === "PENDING");
+  const unpaid = dues.filter((d) => d.status === "UNPAID");
+  const who = (d: Due) => `${d.tableLabel} · #${d.gameNumber} · ${d.players.join(", ")}`;
+
+  return (
+    <div className="space-y-4 mb-5">
+      {waiting.length > 0 && (
+        <section className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4">
+          <h2 className="font-bold text-amber-900 flex items-center gap-2 mb-1">
+            <Hourglass className="w-4 h-4" aria-hidden="true" /> Payments to confirm ({waiting.length})
+          </h2>
+          <p className="text-xs text-amber-800 mb-3">
+            {isOwner ? "Customers paid from the table QR. Their timer is stopped. Check you got the money." : "Waiting for the owner to accept."}
+          </p>
+          <ul className="space-y-2">
+            {waiting.map((d) => (
+              <li key={d.id} className="bg-white rounded-xl border border-amber-200 p-3 flex flex-wrap items-center gap-3">
+                <div className="flex-1 min-w-[12rem]">
+                  <p className="font-semibold text-gray-900">
+                    {inr(d.amount)} · {GAME_PAY_LABEL[d.method] ?? d.method}
+                  </p>
+                  <p className="text-xs text-gray-500">{who(d)} · {timeOf(d.createdAt)}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button disabled={busy} onClick={() => stillPlaying(d)} className="h-10 px-3 rounded-lg border bg-white text-sm font-semibold disabled:opacity-50">
+                    Still playing
+                  </button>
+                {isOwner && (
+                  <div className="flex gap-2">
+                    <button disabled={busy} onClick={() => run({ action: "confirm", paymentId: d.id }, "Payment accepted")} className="h-10 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-1">
+                      <CircleCheck className="w-4 h-4" aria-hidden="true" /> Received
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={async () => (await confirmDialog("Not received? It moves to Unpaid — you can collect it later or write it off.", { confirmLabel: "Not received", danger: true })) && run({ action: "reject", paymentId: d.id }, "Moved to unpaid")}
+                      className="h-10 px-3 rounded-lg border bg-white text-sm font-semibold disabled:opacity-50 flex items-center gap-1"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" /> Not received
+                    </button>
+                  </div>
+                )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {unpaid.length > 0 && (
+        <section className="bg-white border-2 border-red-200 rounded-2xl p-4">
+          <h2 className="font-bold text-red-700 mb-1">Unpaid ({unpaid.length}) · {inr(unpaid.reduce((a, d) => a + d.amount, 0))}</h2>
+          <p className="text-xs text-gray-500 mb-3">Money not received. Collect it later, or write it off.</p>
+          <ul className="space-y-2">
+            {unpaid.map((d) => {
+              const m = methodFor[d.id] ?? d.method;
+              return (
+                <li key={d.id} className="rounded-xl border p-3 flex flex-wrap items-center gap-3">
+                  <div className="flex-1 min-w-[12rem]">
+                    <p className="font-semibold text-gray-900">{inr(d.amount)}</p>
+                    <p className="text-xs text-gray-500">{who(d)} · {new Date(d.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p>
+                  </div>
+                  {isOwner && (
+                    <div className="flex flex-wrap gap-2">
+                      <select value={m} onChange={(e) => setMethodFor((x) => ({ ...x, [d.id]: e.target.value }))} aria-label="Payment method" className="h-10 px-2 border rounded-lg text-sm">
+                        {GAME_PAY_METHODS.map((k) => (
+                          <option key={k} value={k}>{GAME_PAY_LABEL[k]}</option>
+                        ))}
+                      </select>
+                      <button disabled={busy} onClick={() => run({ action: "confirm", paymentId: d.id, method: m }, "Payment collected")} className="h-10 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50">
+                        Collected
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={async () => (await confirmDialog(`Write off ${inr(d.amount)}? It will not be collected.`, { confirmLabel: "Write off", danger: true })) && run({ action: "writeoff", paymentId: d.id }, "Written off")}
+                        className="h-10 px-3 rounded-lg border text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Write off
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

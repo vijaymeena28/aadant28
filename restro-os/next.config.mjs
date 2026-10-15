@@ -7,9 +7,13 @@ const nextConfig = {
   // Live pe HOTEL_OS_URL = hotel-os ke Vercel project ka URL; laptop pe hotel-os port 3001 pe.
   async rewrites() {
     const hotel = process.env.HOTEL_OS_URL || "http://localhost:3001";
+    // Billiard alag app (../billiard-os, basePath "/billiard") — live pe BILLIARD_OS_URL, laptop pe port 3002
+    const billiard = process.env.BILLIARD_OS_URL || "http://localhost:3002";
     return [
       { source: "/hotel", destination: `${hotel}/hotel` },
       { source: "/hotel/:path*", destination: `${hotel}/hotel/:path*` },
+      { source: "/billiard", destination: `${billiard}/billiard` },
+      { source: "/billiard/:path*", destination: `${billiard}/billiard/:path*` },
     ];
   },
 

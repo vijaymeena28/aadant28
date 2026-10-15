@@ -6,6 +6,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const pages: [string, number, MetadataRoute.Sitemap[number]["changeFrequency"]][] = [
     ["/", 1, "weekly"],
     ["/hotel-software", 0.9, "weekly"],
+    ["/billiard-software", 0.9, "weekly"],
     ["/restaurant-billing-software", 0.9, "monthly"],
     ["/qr-menu-ordering", 0.9, "monthly"],
     ["/features", 0.8, "monthly"],
@@ -16,6 +17,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/login", 0.4, "yearly"],
     ["/hotel/register", 0.5, "yearly"],
     ["/hotel/login", 0.4, "yearly"],
+    ["/billiard/register", 0.5, "yearly"],
+    ["/billiard/login", 0.4, "yearly"],
     ["/terms", 0.2, "yearly"],
     ["/privacy", 0.2, "yearly"],
     ["/refund-policy", 0.2, "yearly"],

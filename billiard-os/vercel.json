@@ -1,0 +1,6 @@
+{
+  "regions": ["sin1"],
+  "crons": [
+    { "path": "/billiard/api/cron/prep", "schedule": "30 16 * * *" }
+  ]
+}

@@ -5,11 +5,12 @@ import Link from "next/link";
 import { Menu, MessageSquare, X } from "lucide-react";
 import { FullLogo } from "@/components/Logo";
 import { ContactDialog } from "./ContactDialog";
-import { BUSINESS_TAB_EVENT } from "./BusinessTabs";
+import { BUSINESS_TAB_EVENT, type BusinessTab } from "./BusinessTabs";
 
 const menuLinks = [
   { label: "For Restaurants", href: "/#restaurant" },
   { label: "For Hotels", href: "/hotel-software" },
+  { label: "For Billiard Clubs", href: "/billiard-software" },
   { label: "Features", href: "/#features" },
   { label: "Features guide", href: "/features" },
   { label: "Pricing", href: "/pricing" },
@@ -17,18 +18,19 @@ const menuLinks = [
   { label: "Contact Us", href: "/contact" },
 ];
 
-// Log in / Register kahan le jaayein — home page pe Hotel tab chuna ho toh hotel app (alag app, isliye <a>)
+// Log in / Register kahan le jaayein — home page pe Hotel/Billiard tab chuna ho toh woh app (alag app, isliye <a>)
 const AUTH_LINKS = {
   restaurant: { login: "/login", register: "/register", registerLong: "Register your restaurant" },
   hotel: { login: "/hotel/login", register: "/hotel/register", registerLong: "Register your hotel" },
+  billiard: { login: "/billiard/login", register: "/billiard/register", registerLong: "Register your club" },
 };
 
 // Dark blue header — logo left, naam center, login/register + menu right
-// initialBusiness = "hotel" — /hotel-software page pe Log in / Register hotel wala
-export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusiness?: "restaurant" | "hotel" } = {}) {
+// initialBusiness = "hotel" / "billiard" — /hotel-software, /billiard-software page pe Log in / Register usi app wala
+export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusiness?: BusinessTab } = {}) {
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(false);
-  const [business, setBusiness] = useState<"restaurant" | "hotel">(initialBusiness);
+  const [business, setBusiness] = useState<BusinessTab>(initialBusiness);
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -38,15 +40,20 @@ export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusin
 
   // Home page ka tab (BusinessTabs) — baaki pages pe event aata hi nahi, restaurant hi rehta hai
   useEffect(() => {
-    const onTab = (e: Event) => setBusiness((e as CustomEvent).detail === "hotel" ? "hotel" : "restaurant");
+    const onTab = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      setBusiness(d === "hotel" || d === "billiard" ? d : "restaurant");
+    };
     window.addEventListener(BUSINESS_TAB_EVENT, onTab);
-    // aadant28.in/#hotel link se seedha aaye — tab ka event chhoot bhi jaaye toh bhi
-    if (window.location.pathname === "/" && window.location.hash === "#hotel") setBusiness("hotel");
+    // aadant28.in/#hotel ya #billiard link se seedha aaye — tab ka event chhoot bhi jaaye toh bhi
+    if (window.location.pathname === "/" && (window.location.hash === "#hotel" || window.location.hash === "#billiard")) {
+      setBusiness(window.location.hash.slice(1) as BusinessTab);
+    }
     return () => window.removeEventListener(BUSINESS_TAB_EVENT, onTab);
   }, []);
 
   const auth = AUTH_LINKS[business];
-  const AuthLink = business === "hotel" ? "a" : Link;
+  const AuthLink = business === "restaurant" ? Link : "a";
 
   return (
     <header className="sticky top-0 z-40 bg-[#0F2E57] text-white shadow-[0_6px_20px_-12px_rgba(11,37,69,0.8)]">

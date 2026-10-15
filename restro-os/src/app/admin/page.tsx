@@ -1,6 +1,6 @@
 "use client";
 
-// SHARED — admin home: Restaurant, Hotel aur Common numbers alag sections mein
+// SHARED — admin home: Restaurant, Hotel, Billiard aur Common numbers alag sections mein
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
@@ -11,6 +11,9 @@ interface Overview {
   hotels: number;
   activeHotels: number;
   expiringHotels: number;
+  billiards: number;
+  activeBilliards: number;
+  expiringBilliards: number;
   paidNotSetUp: number;
   subscriptionRevenueThisMonth: number;
   qrOrdersToHandle: number;
@@ -48,6 +51,14 @@ export default function AdminHome() {
         { label: "Registered hotels", value: d.hotels, href: "/admin/hotels" },
         { label: "Active plans", value: d.activeHotels, href: "/admin/hotels" },
         { label: "Plans ending in 7 days", value: d.expiringHotels, href: "/admin/hotels", warn: d.expiringHotels > 0 },
+      ],
+    },
+    {
+      title: "Billiard clubs",
+      cards: [
+        { label: "Registered clubs", value: d.billiards, href: "/admin/billiards" },
+        { label: "Active plans", value: d.activeBilliards, href: "/admin/billiards" },
+        { label: "Plans ending in 7 days", value: d.expiringBilliards, href: "/admin/billiards", warn: d.expiringBilliards > 0 },
       ],
     },
     {

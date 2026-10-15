@@ -159,15 +159,17 @@ export function PricingTrust() {
 }
 
 // Public pages (landing, /pricing) — button Register pe le jaata hai
-// hotel = true: hotel ke plans, button /hotel/register pe (features ki lambi list restaurant wali hai, isliye nahi)
-export function PlansGrid({ plans, hotel = false }: { plans: PlanBasic[]; hotel?: boolean }) {
+// business = hotel / billiard: unke plans, button unke register pe (features ki lambi list restaurant wali hai, isliye nahi)
+const REGISTER = { restaurant: "/register", hotel: "/hotel/register", billiard: "/billiard/register" };
+
+export function PlansGrid({ plans, business = "restaurant" }: { plans: PlanBasic[]; business?: keyof typeof REGISTER }) {
   return (
     <div className="mt-10">
       <PlanCards
         plans={plans}
         cta={(plan) => (
           <Link
-            href={hotel ? "/hotel/register" : "/register"}
+            href={REGISTER[business]}
             // ! — /pricing pe legal-prose ka link rang (neela + underline) button pe na chadhe
             className={`flex items-center justify-center gap-2 w-full px-6 py-3.5 font-semibold rounded-xl transition !no-underline ${
               plan.yearly ? "bg-white !text-[#0F2E57] hover:bg-[#E8F3FE]" : "bg-[#1E6FD9] !text-white hover:bg-[#1558B0]"
@@ -177,7 +179,7 @@ export function PlansGrid({ plans, hotel = false }: { plans: PlanBasic[]; hotel?
           </Link>
         )}
       />
-      {!hotel && <IncludedFeatures />}
+      {business === "restaurant" && <IncludedFeatures />}
       <PricingTrust />
       <p className="mt-8 text-center text-sm text-[#5B6B82]">
         Questions about the plans?{" "}
