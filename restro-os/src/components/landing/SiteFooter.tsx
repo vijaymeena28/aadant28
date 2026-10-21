@@ -45,7 +45,7 @@ export async function SiteFooter() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <Link href="/" aria-label="AADANT28 home" className="inline-block">
-            <FullLogo imgClassName="h-16 w-auto" />
+            <FullLogo iconClassName="h-14 w-14" textClassName="text-2xl" />
           </Link>
           <address className="not-italic mt-4 text-sm leading-relaxed">
             {BUSINESS.addressLines.map((l) => (

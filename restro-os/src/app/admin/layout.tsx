@@ -42,7 +42,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link href="/admin" aria-label="Admin overview" className="cursor-pointer">
-              <FullLogo imgClassName="h-10 w-auto" />
+              <FullLogo iconClassName="h-8 w-8" textClassName="text-xl" />
             </Link>
             <span className="text-xs font-bold tracking-widest bg-[#1E6FD9] rounded-md px-2 py-1">ADMIN</span>
           </div>

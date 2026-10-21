@@ -7,19 +7,28 @@ interface LogoProps {
   light?: boolean;
 }
 
-// Poori logo (icon + AADANT28 + smart service) — safed patti pe, taaki dark background pe bhi saaf dikhe
-// imgClassName se size: jaise "h-12 w-auto" ya "w-full h-auto"
-export function FullLogo({ imgClassName = "h-12 w-auto", padded = true }: { imgClassName?: string; padded?: boolean }) {
+// Poori logo (icon + AADANT28) — dark (navy) background ke liye, naam safed
+// iconClassName se icon ka size, textClassName se naam ka size
+export function FullLogo({
+  iconClassName = "h-10 w-10",
+  textClassName = "text-2xl",
+}: {
+  iconClassName?: string;
+  textClassName?: string;
+}) {
   return (
-    <span className={`inline-flex items-center justify-center bg-white rounded-2xl shadow-md ${padded ? "px-3 py-1.5" : ""}`}>
+    <span className="flex items-center gap-2.5">
       <Image
-        src="/logo-full.png"
-        alt={`${BUSINESS.brand} — smart service`}
-        width={1000}
-        height={423}
-        className={imgClassName}
+        src="/logo-icon.png"
+        alt={`${BUSINESS.brand} logo`}
+        width={512}
+        height={512}
+        className={`${iconClassName} shrink-0`}
         priority
       />
+      <span className={`font-extrabold tracking-tight leading-none text-white ${textClassName}`}>
+        AADANT<span className="text-[#7DB8F5]">28</span>
+      </span>
     </span>
   );
 }

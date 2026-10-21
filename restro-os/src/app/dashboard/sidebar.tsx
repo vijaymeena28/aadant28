@@ -205,7 +205,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked, outle
       <div className="md:hidden fixed top-0 inset-x-0 z-30 h-14 bg-white border-b border-gray-200 flex items-center justify-between px-4">
         <Link href={homeFor(role)} aria-label="Go to home" className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-icon.png" alt="" className="w-8 h-8 rounded-lg" />
+          <img src="/logo-icon.png" alt="" className="w-8 h-8 rounded-full" />
           <span className="font-extrabold tracking-tight text-[#0B2545]">AADANT<span className="text-[#1E6FD9]">28</span></span>
         </Link>
         <button onClick={() => setOpen(true)} className="p-2 -mr-2 text-gray-700" aria-label="Open menu">
@@ -224,13 +224,12 @@ export function DashboardSidebar({ userName, restaurantName, role, locked, outle
         <div className={`flex items-center gap-2 px-4 pt-3 pb-2 ${mini ? "flex-col" : ""}`}>
           <Link href={homeFor(role)} onClick={() => setOpen(false)} aria-label="Go to home" className="flex items-center gap-2.5 min-w-0 flex-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-icon.png" alt="" className="w-10 h-10 rounded-xl bg-[#F6FAFF] shrink-0" />
+            <img src="/logo-icon.png" alt="" className="w-10 h-10 rounded-full shrink-0" />
             {!mini && (
               <span className="min-w-0">
                 <span className="block font-extrabold text-lg leading-tight tracking-tight text-[#0B2545]">
                   AADANT<span className="text-[#1E6FD9]">28</span>
                 </span>
-                <span className="block text-xs text-gray-500">smart service</span>
               </span>
             )}
           </Link>

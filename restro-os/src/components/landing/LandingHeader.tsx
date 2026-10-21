@@ -59,7 +59,7 @@ export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusin
     <header className="sticky top-0 z-40 bg-[#0F2E57] text-white shadow-[0_6px_20px_-12px_rgba(11,37,69,0.8)]">
       <div className="mx-auto max-w-6xl h-20 md:h-24 px-4 sm:px-6 grid grid-cols-[1fr_auto_1fr] items-center">
         <Link href="/" className="justify-self-start rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7DB8F5]" aria-label="AADANT28 home">
-          <FullLogo imgClassName="h-12 sm:h-14 md:h-[72px] w-auto" />
+          <FullLogo iconClassName="h-11 w-11 sm:h-14 sm:w-14 md:h-[72px] md:w-[72px]" textClassName="text-xl sm:text-2xl md:text-[32px]" />
         </Link>
 
         {/* Logo mein naam hai — chhoti screen pe beech wala naam chhupa do */}
