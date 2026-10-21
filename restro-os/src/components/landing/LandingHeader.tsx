@@ -62,11 +62,6 @@ export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusin
           <FullLogo iconClassName="h-11 w-11 sm:h-14 sm:w-14 md:h-[72px] md:w-[72px]" textClassName="text-xl sm:text-2xl md:text-[32px]" />
         </Link>
 
-        {/* Logo mein naam hai — chhoti screen pe beech wala naam chhupa do */}
-        <Link href="/" className="hidden md:block font-[family-name:var(--font-display)] font-extrabold text-3xl tracking-wide">
-          AADANT28
-        </Link>
-
         <div className="col-start-3 justify-self-end flex items-center gap-1 sm:gap-2">
           <AuthLink href={auth.login} className="hidden sm:inline-block px-3 py-2 text-sm font-medium text-white/90 hover:text-white">
             Log in

@@ -19,16 +19,19 @@ export default function AuthLayout({
     <div className="min-h-screen bg-gradient-to-br from-[#E8F3FE] via-white to-[#F6FAFF] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          {/* Poori logo (icon + naam) — safed background pe saaf dikhti hai */}
-          <Link href="/" className="inline-block">
+          {/* Round logo + naam — bina box ke, light background pe dark naam */}
+          <Link href="/" className="inline-flex items-center gap-3">
             <Image
-              src="/logo-full.png"
-              alt={BUSINESS.brand}
-              width={1200}
-              height={360}
-              className="w-72 sm:w-80 h-auto"
+              src="/logo-icon.png"
+              alt={`${BUSINESS.brand} logo`}
+              width={512}
+              height={512}
+              className="h-16 w-16 sm:h-[72px] sm:w-[72px]"
               priority
             />
+            <span className="font-extrabold tracking-tight leading-none text-[32px] sm:text-4xl text-[#0B2545]">
+              AADANT<span className="text-[#1E6FD9]">28</span>
+            </span>
           </Link>
         </div>
         {children}
