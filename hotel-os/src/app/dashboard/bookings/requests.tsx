@@ -39,7 +39,7 @@ interface Detail extends Row {
   guestAddress: string | null;
   idType: string;
   idNumber: string;
-  hasIdPhoto: boolean;
+  idPhotoIds: string[];
   notes: string | null;
   roomTypeId: string;
   chosenRoomId: string | null;
@@ -239,17 +239,27 @@ function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => v
             {d.guestAddress && <><p className="text-gray-500">Address</p><p>{d.guestAddress}</p></>}
           </div>
           {d.notes && <p className="bg-amber-50 border border-amber-200 rounded-lg p-2">{d.notes}</p>}
-          {d.hasIdPhoto && (
-            <a href={`/hotel/api/booking-requests/${d.id}/id-photo`} target="_blank" rel="noreferrer" className="block rounded-xl border overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/hotel/api/booking-requests/${d.id}/id-photo`} alt="Guest ID" className="w-full max-h-64 object-contain bg-gray-50" />
-              <span className="flex items-center gap-1.5 justify-center py-1.5 text-xs text-[#1558B0] font-medium"><ImageIcon className="w-3.5 h-3.5" aria-hidden="true" /> Open full photo</span>
-            </a>
-          )}
-          {d.hasIdPhoto && (
-            <a href={`/hotel/api/booking-requests/${d.id}/id-photo?download=1`} className={`${btnSoft} inline-flex items-center gap-2`}>
-              <Download className="w-4 h-4" aria-hidden="true" /> Download ID to this computer
-            </a>
+          {/* Saath aaye sabhi guests ki ID photos */}
+          {d.idPhotoIds.length > 0 && (
+            <div className={d.idPhotoIds.length > 1 ? "grid grid-cols-2 gap-2" : ""}>
+              {d.idPhotoIds.map((doc, i) => {
+                const src = `/hotel/api/booking-requests/${d.id}/id-photo?doc=${doc}`;
+                return (
+                  <div key={doc} className="rounded-xl border overflow-hidden">
+                    <a href={src} target="_blank" rel="noreferrer" className="block">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={src} alt={`Guest ID ${i + 1}`} className={`w-full object-contain bg-gray-50 ${d.idPhotoIds.length > 1 ? "h-32" : "max-h-64"}`} />
+                      <span className="flex items-center gap-1.5 justify-center py-1.5 text-xs text-[#1558B0] font-medium">
+                        <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" /> {d.idPhotoIds.length > 1 ? `ID ${i + 1} · open` : "Open full photo"}
+                      </span>
+                    </a>
+                    <a href={`${src}&download=1`} className="flex items-center gap-1.5 justify-center py-1.5 border-t text-xs text-gray-700 font-medium hover:bg-gray-50">
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" /> Download
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
           )}
 
           {/* Accept / Reject */}

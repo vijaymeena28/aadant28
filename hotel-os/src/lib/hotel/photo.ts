@@ -2,7 +2,7 @@
 
 // ID ki photo — phone camera ki badi photo ko chhota karke (lambi side 1400px, JPEG) data URL.
 // Poori photo rehti hai (kaat-ti nahi), taaki ID ke saare akshar padhe ja sakein.
-export async function idPhotoDataUrl(file: File, maxSide = 1400): Promise<string> {
+export async function idPhotoDataUrl(file: File, maxSide = 1400, quality = 0.82): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -19,7 +19,7 @@ export async function idPhotoDataUrl(file: File, maxSide = 1400): Promise<string
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.82);
+    return canvas.toDataURL("image/jpeg", quality);
   } finally {
     URL.revokeObjectURL(url);
   }

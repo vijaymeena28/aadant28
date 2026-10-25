@@ -40,7 +40,7 @@ export async function GET(_request: Request, { params }: Params) {
       loadBooking(id, ctx.outletId),
       db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { roomGstEnabled: true } }),
       // QR se aayi booking — guest ka ID photo wahan hai
-      db.bookingRequest.findUnique({ where: { bookingId: id }, select: { id: true, idDocument: { select: { id: true } } } }),
+      db.bookingRequest.findUnique({ where: { bookingId: id }, select: { id: true, idDocuments: { select: { id: true }, orderBy: { createdAt: "asc" } } } }),
     ]);
     const pay = await getPaySettings(ctx.restaurantId);
     if (!b) return jsonError("Booking not found", 404);
@@ -82,7 +82,7 @@ export async function GET(_request: Request, { params }: Params) {
         payments: b.payments.map((p) => ({ id: p.id, amount: Number(p.amount), method: p.method, note: p.note, createdAt: p.createdAt })),
         bill,
         gstEnabled: !!settings?.roomGstEnabled,
-        qrRequest: qr ? { id: qr.id, hasIdPhoto: !!qr.idDocument } : null,
+        qrRequest: qr ? { id: qr.id, idPhotoIds: qr.idDocuments.map((x) => x.id) } : null,
         // Check-out pe guest ko dikhane ke liye UPI QR
         upi: pay && payOptions(pay).upi ? { upiId: pay.upiId!, payeeName: pay.upiPayeeName || "" } : null,
         today: dateKey(today()),

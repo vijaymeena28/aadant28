@@ -26,7 +26,7 @@ export async function GET(request: Request, { params }: Params) {
 
     const r = await db.bookingRequest.findFirst({
       where: { id, outletId: ctx.outletId },
-      include: { idDocument: { select: { id: true } } },
+      include: { idDocuments: { select: { id: true }, orderBy: { createdAt: "asc" } } },
     });
     if (!r) return jsonError("Request not found", 404);
 
@@ -49,7 +49,7 @@ export async function GET(request: Request, { params }: Params) {
         guestAddress: r.guestAddress,
         idType: r.idType,
         idNumber: r.idNumber,
-        hasIdPhoto: !!r.idDocument,
+        idPhotoIds: r.idDocuments.map((x) => x.id),
         notes: r.notes,
         roomTypeId: r.roomTypeId,
         roomType: types.find((t) => t.id === r.roomTypeId)?.name ?? "",

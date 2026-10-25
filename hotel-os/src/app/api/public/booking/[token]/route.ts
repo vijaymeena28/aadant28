@@ -8,6 +8,7 @@ import { ID_TYPES, addDays, cleanPhone, dateKey, nightsBetween, parseDateKey, to
 import { freeRooms, newToken, quote, resolveEntry } from "@/lib/hotel/requests";
 import { nightlyRates } from "@/lib/hotel/rates";
 import { notifyHotel } from "@/lib/push";
+import { MAX_ID_PHOTOS } from "@/lib/hotel/id-photos";
 
 // Booking QR / room ka QR (bina login) — GET: hotel + room types + in dates pe khaali rooms; POST: booking request
 type Params = { params: Promise<{ token: string }> };
@@ -90,6 +91,8 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
+const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024;
+
 const schema = z.object({
   checkIn: z.string(),
   checkOut: z.string(),
@@ -104,11 +107,9 @@ const schema = z.object({
   idType: z.enum(ID_TYPES, { errorMap: () => ({ message: "Please choose your ID type" }) }),
   idNumber: z.string().trim().min(4, "Please enter your ID number").max(40),
   notes: z.string().trim().max(300).optional(),
-  // Browser chhota karke bhejta hai — data:image/jpeg;base64,...
-  idPhoto: z.string().min(1, "Please upload a photo of your ID"),
+  // Browser chhota karke bhejta hai — data:image/jpeg;base64,... Saath aaye sabhi guests ki (10 tak)
+  idPhotos: z.array(z.string().min(1)).min(1, "Please upload a photo of your ID").max(MAX_ID_PHOTOS, `You can add up to ${MAX_ID_PHOTOS} ID photos`),
 });
-
-const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024;
 
 export async function POST(request: Request, { params }: Params) {
   try {
@@ -139,10 +140,14 @@ export async function POST(request: Request, { params }: Params) {
     const dateError = checkDates(checkIn, checkOut);
     if (dateError || !checkIn || !checkOut) return jsonError(dateError ?? "Please choose your dates", 400);
 
-    const photo = d.idPhoto.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-    if (!photo) return jsonError("ID photo must be a JPG, PNG or WebP image", 400);
-    const bytes = Buffer.from(photo[2], "base64");
-    if (bytes.length > MAX_PHOTO_BYTES) return jsonError("ID photo is too large. Please take a smaller photo.", 400);
+    const docs: { mimeType: string; data: Buffer }[] = [];
+    for (const p of d.idPhotos) {
+      const photo = p.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!photo) return jsonError("ID photo must be a JPG, PNG or WebP image", 400);
+      const data = Buffer.from(photo[2], "base64");
+      if (data.length > MAX_PHOTO_BYTES) return jsonError("An ID photo is too large. Please take a smaller photo.", 400);
+      docs.push({ mimeType: photo[1], data });
+    }
 
     const type = await db.roomType.findFirst({ where: { id: d.roomTypeId, outletId: outlet.id, isActive: true } });
     if (!type) return jsonError("This room type is not available", 400);
@@ -175,7 +180,7 @@ export async function POST(request: Request, { params }: Params) {
         notes: d.notes || null,
         qrLabel: entry.label,
         estimate: est.total,
-        idDocument: { create: { mimeType: photo[1], data: bytes } },
+        idDocuments: { create: docs },
       },
       select: { token: true },
     });

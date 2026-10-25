@@ -55,7 +55,7 @@ interface Booking {
   gstEnabled: boolean;
   today: string;
   canDeletePayments: boolean;
-  qrRequest: { id: string; hasIdPhoto: boolean } | null;
+  qrRequest: { id: string; idPhotoIds: string[] } | null;
   upi: { upiId: string; payeeName: string } | null;
 }
 
@@ -254,16 +254,21 @@ export default function BookingDetailPage() {
             <Contact className="w-4 h-4 text-gray-400" aria-hidden="true" />
             {b.guest.idNumber ? `${ID_TYPES.find((t) => t.value === b.guest.idType)?.label ?? b.guest.idType}: ${b.guest.idNumber}` : <span className="text-amber-700">ID proof not added</span>}
           </p>
-          {b.qrRequest?.hasIdPhoto && (
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
-              <a href={`/hotel/api/booking-requests/${b.qrRequest.id}/id-photo`} target="_blank" rel="noreferrer" className="text-[#1558B0] font-medium underline">
-                View ID photo (sent by guest)
-              </a>
-              <a href={`/hotel/api/booking-requests/${b.qrRequest.id}/id-photo?download=1`} className="text-[#1558B0] font-medium underline">
-                Download ID
-              </a>
-            </p>
-          )}
+          {/* Guest ne QR se bheji ID photos — ek ya kai */}
+          {b.qrRequest && b.qrRequest.idPhotoIds.map((doc, i, all) => {
+            const src = `/hotel/api/booking-requests/${b.qrRequest!.id}/id-photo?doc=${doc}`;
+            const n = all.length > 1 ? ` ${i + 1}` : "";
+            return (
+              <p key={doc} className="flex flex-wrap gap-x-4 gap-y-1">
+                <a href={src} target="_blank" rel="noreferrer" className="text-[#1558B0] font-medium underline">
+                  View ID photo{n} (sent by guest)
+                </a>
+                <a href={`${src}&download=1`} className="text-[#1558B0] font-medium underline">
+                  Download ID{n}
+                </a>
+              </p>
+            );
+          })}
           {b.guest.foreignInfo && (
             <p className="text-gray-700">
               {b.guest.foreignInfo.nationality} · Passport {b.guest.foreignInfo.passportNo} ·{" "}

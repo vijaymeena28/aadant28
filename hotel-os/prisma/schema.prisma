@@ -1607,8 +1607,9 @@ model BookingRequest {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  outlet     Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  idDocument GuestDocument?
+  outlet      Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  // Saath aaye guests ki ID photos — ek ya kai (10 tak)
+  idDocuments GuestDocument[]
 
   @@index([outletId, status])
   @@map("booking_requests")
@@ -1617,13 +1618,14 @@ model BookingRequest {
 // ID proof ki photo — alag table taaki booking padhte waqt bhaari data na aaye. Sirf hotel staff login se dekh sakta hai
 model GuestDocument {
   id        String   @id @default(uuid())
-  requestId String   @unique
+  requestId String
   mimeType  String
   data      Bytes
   createdAt DateTime @default(now())
 
   request BookingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 
+  @@index([requestId])
   @@map("guest_documents")
 }
 
