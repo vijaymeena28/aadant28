@@ -39,7 +39,9 @@ interface Detail extends Row {
   guestAddress: string | null;
   idType: string;
   idNumber: string;
-  idPhotoIds: string[];
+  // guest: 0 = main guest, 1.. = otherGuests[n-1]
+  idPhotos: { id: string; guest: number }[];
+  otherGuests: { name: string; idType: string; idNumber: string }[];
   notes: string | null;
   roomTypeId: string;
   chosenRoomId: string | null;
@@ -142,6 +144,32 @@ export function RequestsTab() {
   );
 }
 
+// Ek guest ki ID photos — dekhna + is computer mein download. Booking page bhi yahi use karta hai
+export function IdPhotos({ requestId, ids }: { requestId: string; ids: string[] }) {
+  if (!ids.length) return null;
+  return (
+    <div className={ids.length > 1 ? "grid grid-cols-2 gap-2" : ""}>
+      {ids.map((doc, i) => {
+        const src = `/hotel/api/booking-requests/${requestId}/id-photo?doc=${doc}`;
+        return (
+          <div key={doc} className="rounded-xl border overflow-hidden">
+            <a href={src} target="_blank" rel="noreferrer" className="block">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={src} alt={`Guest ID ${i + 1}`} className={`w-full object-contain bg-gray-50 ${ids.length > 1 ? "h-32" : "max-h-64"}`} />
+              <span className="flex items-center gap-1.5 justify-center py-1.5 text-xs text-[#1558B0] font-medium">
+                <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" /> {ids.length > 1 ? `Photo ${i + 1} · open` : "Open full photo"}
+              </span>
+            </a>
+            <a href={`${src}&download=1`} className="flex items-center gap-1.5 justify-center py-1.5 border-t text-xs text-gray-700 font-medium hover:bg-gray-50">
+              <Download className="w-3.5 h-3.5" aria-hidden="true" /> Download
+            </a>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [roomId, setRoomId] = useState("");
@@ -239,26 +267,19 @@ function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => v
             {d.guestAddress && <><p className="text-gray-500">Address</p><p>{d.guestAddress}</p></>}
           </div>
           {d.notes && <p className="bg-amber-50 border border-amber-200 rounded-lg p-2">{d.notes}</p>}
-          {/* Saath aaye sabhi guests ki ID photos */}
-          {d.idPhotoIds.length > 0 && (
-            <div className={d.idPhotoIds.length > 1 ? "grid grid-cols-2 gap-2" : ""}>
-              {d.idPhotoIds.map((doc, i) => {
-                const src = `/hotel/api/booking-requests/${d.id}/id-photo?doc=${doc}`;
-                return (
-                  <div key={doc} className="rounded-xl border overflow-hidden">
-                    <a href={src} target="_blank" rel="noreferrer" className="block">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={src} alt={`Guest ID ${i + 1}`} className={`w-full object-contain bg-gray-50 ${d.idPhotoIds.length > 1 ? "h-32" : "max-h-64"}`} />
-                      <span className="flex items-center gap-1.5 justify-center py-1.5 text-xs text-[#1558B0] font-medium">
-                        <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" /> {d.idPhotoIds.length > 1 ? `ID ${i + 1} · open` : "Open full photo"}
-                      </span>
-                    </a>
-                    <a href={`${src}&download=1`} className="flex items-center gap-1.5 justify-center py-1.5 border-t text-xs text-gray-700 font-medium hover:bg-gray-50">
-                      <Download className="w-3.5 h-3.5" aria-hidden="true" /> Download
-                    </a>
-                  </div>
-                );
-              })}
+          {/* Main guest ki ID photos */}
+          <IdPhotos requestId={d.id} ids={d.idPhotos.filter((p) => p.guest === 0).map((p) => p.id)} />
+
+          {/* Saath aaye baaki guests — naam, ID aur unki photos */}
+          {d.otherGuests.length > 0 && (
+            <div className="space-y-2">
+              <p className="font-semibold text-gray-900">Other guests ({d.otherGuests.length})</p>
+              {d.otherGuests.map((o, i) => (
+                <div key={i} className="rounded-xl border p-3 space-y-2">
+                  <p><span className="font-medium">{i + 2}. {o.name}</span> · {ID_TYPES.find((t) => t.value === o.idType)?.label ?? o.idType}: {o.idNumber}</p>
+                  <IdPhotos requestId={d.id} ids={d.idPhotos.filter((p) => p.guest === i + 1).map((p) => p.id)} />
+                </div>
+              ))}
             </div>
           )}
 

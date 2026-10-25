@@ -55,7 +55,9 @@ interface Booking {
   gstEnabled: boolean;
   today: string;
   canDeletePayments: boolean;
-  qrRequest: { id: string; idPhotoIds: string[] } | null;
+  otherGuests: { name: string; idType: string; idNumber: string }[];
+  // guest: 0 = main guest, 1.. = otherGuests[n-1]
+  qrRequest: { id: string; idPhotos: { id: string; guest: number }[] } | null;
   upi: { upiId: string; payeeName: string } | null;
 }
 
@@ -166,6 +168,26 @@ export default function BookingDetailPage() {
   const { bill } = b;
   const closed = b.status === "CANCELLED" || b.status === "NO_SHOW";
 
+  // Ek guest (0 = main) ki QR se bheji ID photos — dekhna / download
+  const idPhotoLinks = (guest: number) => {
+    const qr = b.qrRequest;
+    const mine = qr ? qr.idPhotos.filter((p) => p.guest === guest) : [];
+    return mine.map((p, i) => {
+      const src = `/hotel/api/booking-requests/${qr!.id}/id-photo?doc=${p.id}`;
+      const n = mine.length > 1 ? ` ${i + 1}` : "";
+      return (
+        <p key={p.id} className="flex flex-wrap gap-x-4 gap-y-1">
+          <a href={src} target="_blank" rel="noreferrer" className="text-[#1558B0] font-medium underline">
+            View ID photo{n}{guest === 0 ? " (sent by guest)" : ""}
+          </a>
+          <a href={`${src}&download=1`} className="text-[#1558B0] font-medium underline">
+            Download ID{n}
+          </a>
+        </p>
+      );
+    });
+  };
+
   return (
     <div className="max-w-4xl">
       <Link href="/dashboard/bookings" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 mb-3">
@@ -255,20 +277,7 @@ export default function BookingDetailPage() {
             {b.guest.idNumber ? `${ID_TYPES.find((t) => t.value === b.guest.idType)?.label ?? b.guest.idType}: ${b.guest.idNumber}` : <span className="text-amber-700">ID proof not added</span>}
           </p>
           {/* Guest ne QR se bheji ID photos — ek ya kai */}
-          {b.qrRequest && b.qrRequest.idPhotoIds.map((doc, i, all) => {
-            const src = `/hotel/api/booking-requests/${b.qrRequest!.id}/id-photo?doc=${doc}`;
-            const n = all.length > 1 ? ` ${i + 1}` : "";
-            return (
-              <p key={doc} className="flex flex-wrap gap-x-4 gap-y-1">
-                <a href={src} target="_blank" rel="noreferrer" className="text-[#1558B0] font-medium underline">
-                  View ID photo{n} (sent by guest)
-                </a>
-                <a href={`${src}&download=1`} className="text-[#1558B0] font-medium underline">
-                  Download ID{n}
-                </a>
-              </p>
-            );
-          })}
+          {idPhotoLinks(0)}
           {b.guest.foreignInfo && (
             <p className="text-gray-700">
               {b.guest.foreignInfo.nationality} · Passport {b.guest.foreignInfo.passportNo} ·{" "}
@@ -277,6 +286,18 @@ export default function BookingDetailPage() {
           )}
           {b.guest.email && <p className="text-gray-600">{b.guest.email}</p>}
           {b.guest.address && <p className="text-gray-600">{b.guest.address}</p>}
+          {/* Saath ruke baaki guests (QR request se) */}
+          {b.otherGuests.length > 0 && (
+            <div className="border-t pt-3 mt-3 space-y-2">
+              <p className="font-semibold text-gray-900">Other guests ({b.otherGuests.length})</p>
+              {b.otherGuests.map((o, i) => (
+                <div key={i}>
+                  <p><span className="font-medium">{i + 2}. {o.name}</span> · {ID_TYPES.find((t) => t.value === o.idType)?.label ?? o.idType}: {o.idNumber}</p>
+                  {idPhotoLinks(i + 1)}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

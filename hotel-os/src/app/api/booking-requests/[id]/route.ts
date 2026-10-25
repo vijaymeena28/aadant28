@@ -8,6 +8,7 @@ import { freeRooms } from "@/lib/hotel/requests";
 import { askDiscount, canGiveDiscount } from "@/lib/hotel/discount";
 import { nightlyRates, sumRates, toStored } from "@/lib/hotel/rates";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
+import { readOtherGuests } from "@/lib/hotel/other-guests";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -26,7 +27,7 @@ export async function GET(request: Request, { params }: Params) {
 
     const r = await db.bookingRequest.findFirst({
       where: { id, outletId: ctx.outletId },
-      include: { idDocuments: { select: { id: true }, orderBy: { createdAt: "asc" } } },
+      include: { idDocuments: { select: { id: true, guestIndex: true }, orderBy: { createdAt: "asc" } } },
     });
     if (!r) return jsonError("Request not found", 404);
 
@@ -49,7 +50,8 @@ export async function GET(request: Request, { params }: Params) {
         guestAddress: r.guestAddress,
         idType: r.idType,
         idNumber: r.idNumber,
-        idPhotoIds: r.idDocuments.map((x) => x.id),
+        otherGuests: readOtherGuests(r.otherGuests),
+        idPhotos: r.idDocuments.map((x) => ({ id: x.id, guest: x.guestIndex })),
         notes: r.notes,
         roomTypeId: r.roomTypeId,
         roomType: types.find((t) => t.id === r.roomTypeId)?.name ?? "",
@@ -182,6 +184,7 @@ export async function PATCH(request: Request, { params }: Params) {
           checkOut: r.checkOut,
           adults: r.adults,
           children: r.children,
+          otherGuests: readOtherGuests(r.otherGuests).length ? readOtherGuests(r.otherGuests) : undefined,
           ratePerNight: useCalendar ? (calendar[0]?.rate ?? typeRate) : wantedRate,
           nightRates: useCalendar && calendar.length ? toStored(calendar) : undefined,
           extraBedRate: room.roomType.extraBedRate,

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { istDayEnd, istDayStart } from "@/lib/hotel/date-range";
 import { reportRange } from "@/lib/hotel/reports";
+import { readOtherGuests } from "@/lib/hotel/other-guests";
 
 // Guest register (hotel register / police ke liye) — in dino check-in hue saare guest. ?format=xlsx — Excel
 const ID_LABEL: Record<string, string> = { AADHAAR: "Aadhaar", DL: "Driving licence", PASSPORT: "Passport", VOTER: "Voter ID", OTHER: "Other" };
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
         checkedOutAt: true,
         adults: true,
         children: true,
+        otherGuests: true,
         room: { select: { number: true } },
         guest: { select: { name: true, phone: true, address: true, idType: true, idNumber: true, foreignInfo: true } },
       },
@@ -53,6 +55,8 @@ export async function GET(request: Request) {
         visaNo: f?.visaNo ?? "",
         room: s.room.number,
         guests: `${s.adults}${s.children ? ` + ${s.children}` : ""}`,
+        // "Ravi Kumar (Aadhaar 1234 5678 9012); ..."
+        otherGuests: readOtherGuests(s.otherGuests).map((g) => `${g.name} (${ID_LABEL[g.idType] ?? g.idType} ${g.idNumber})`).join("; "),
       };
     });
 
@@ -62,13 +66,13 @@ export async function GET(request: Request) {
     const ws = wb.addWorksheet("Guest register");
     ws.addRow([`Guest register — ${range.from} to ${range.to}`]).font = { bold: true, size: 14 };
     ws.addRow([]);
-    const head = ws.addRow(["S.No", "Check-in", "Check-out", "Name", "Mobile", "Address", "ID type", "ID number", "Nationality", "Passport", "Visa", "Room", "Guests", "Booking"]);
+    const head = ws.addRow(["S.No", "Check-in", "Check-out", "Name", "Mobile", "Address", "ID type", "ID number", "Nationality", "Passport", "Visa", "Room", "Guests", "Other guests", "Booking"]);
     head.font = { bold: true };
     for (const r of rows) {
-      ws.addRow([r.no, r.checkedIn, r.checkedOut, r.name, r.phone, r.address, r.idType, r.idNumber, r.nationality, r.passportNo, r.visaNo, r.room, r.guests, r.bookingNumber]);
+      ws.addRow([r.no, r.checkedIn, r.checkedOut, r.name, r.phone, r.address, r.idType, r.idNumber, r.nationality, r.passportNo, r.visaNo, r.room, r.guests, r.otherGuests, r.bookingNumber]);
     }
     ws.columns.forEach((c, i) => {
-      c.width = [6, 20, 20, 22, 13, 30, 14, 18, 12, 14, 14, 7, 8, 10][i] ?? 12;
+      c.width = [6, 20, 20, 22, 13, 30, 14, 18, 12, 14, 14, 7, 8, 40, 10][i] ?? 12;
     });
     ws.views = [{ state: "frozen", ySplit: 3 }];
     const buf = await wb.xlsx.writeBuffer();

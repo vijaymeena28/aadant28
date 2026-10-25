@@ -9,6 +9,7 @@ import { freeRooms, newToken, quote, resolveEntry } from "@/lib/hotel/requests";
 import { nightlyRates } from "@/lib/hotel/rates";
 import { notifyHotel } from "@/lib/push";
 import { MAX_ID_PHOTOS } from "@/lib/hotel/id-photos";
+import { otherGuestSchema } from "@/lib/hotel/other-guests";
 
 // Booking QR / room ka QR (bina login) — GET: hotel + room types + in dates pe khaali rooms; POST: booking request
 type Params = { params: Promise<{ token: string }> };
@@ -107,8 +108,13 @@ const schema = z.object({
   idType: z.enum(ID_TYPES, { errorMap: () => ({ message: "Please choose your ID type" }) }),
   idNumber: z.string().trim().min(4, "Please enter your ID number").max(40),
   notes: z.string().trim().max(300).optional(),
-  // Browser chhota karke bhejta hai — data:image/jpeg;base64,... Saath aaye sabhi guests ki (10 tak)
-  idPhotos: z.array(z.string().min(1)).min(1, "Please upload a photo of your ID").max(MAX_ID_PHOTOS, `You can add up to ${MAX_ID_PHOTOS} ID photos`),
+  // Saath aaye baaki guests (optional) — naam + ID
+  otherGuests: z.array(otherGuestSchema).max(MAX_ID_PHOTOS - 1).default([]),
+  // Browser chhota karke bhejta hai — data:image/jpeg;base64,... guest: 0 = main guest, 1.. = otherGuests[n-1]
+  idPhotos: z
+    .array(z.object({ data: z.string().min(1), guest: z.number().int().min(0).max(MAX_ID_PHOTOS) }))
+    .min(1, "Please upload a photo of your ID")
+    .max(MAX_ID_PHOTOS, `You can add up to ${MAX_ID_PHOTOS} ID photos`),
 });
 
 export async function POST(request: Request, { params }: Params) {
@@ -140,13 +146,19 @@ export async function POST(request: Request, { params }: Params) {
     const dateError = checkDates(checkIn, checkOut);
     if (dateError || !checkIn || !checkOut) return jsonError(dateError ?? "Please choose your dates", 400);
 
-    const docs: { mimeType: string; data: Buffer }[] = [];
+    if (1 + d.otherGuests.length > d.adults + d.children) {
+      return jsonError(`You added ${1 + d.otherGuests.length} guests but chose ${d.adults + d.children}. Please fix the number of guests.`, 400);
+    }
+    if (!d.idPhotos.some((p) => p.guest === 0)) return jsonError("Please upload a photo of your ID", 400);
+    if (d.idPhotos.some((p) => p.guest > d.otherGuests.length)) return jsonError("Please check the ID photos of your guests", 400);
+
+    const docs: { mimeType: string; data: Buffer; guestIndex: number }[] = [];
     for (const p of d.idPhotos) {
-      const photo = p.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      const photo = p.data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
       if (!photo) return jsonError("ID photo must be a JPG, PNG or WebP image", 400);
       const data = Buffer.from(photo[2], "base64");
       if (data.length > MAX_PHOTO_BYTES) return jsonError("An ID photo is too large. Please take a smaller photo.", 400);
-      docs.push({ mimeType: photo[1], data });
+      docs.push({ mimeType: photo[1], data, guestIndex: p.guest });
     }
 
     const type = await db.roomType.findFirst({ where: { id: d.roomTypeId, outletId: outlet.id, isActive: true } });
@@ -177,6 +189,7 @@ export async function POST(request: Request, { params }: Params) {
         guestAddress: d.address || null,
         idType: d.idType,
         idNumber: d.idNumber,
+        otherGuests: d.otherGuests.length ? d.otherGuests : undefined,
         notes: d.notes || null,
         qrLabel: entry.label,
         estimate: est.total,

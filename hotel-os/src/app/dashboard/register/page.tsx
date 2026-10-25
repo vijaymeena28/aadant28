@@ -25,6 +25,8 @@ interface Row {
   visaNo: string;
   room: string;
   guests: string;
+  // Saath ruke baaki guests — "Ravi (Aadhaar 1234); ..."
+  otherGuests: string;
 }
 
 export default function GuestRegisterPage() {
@@ -82,7 +84,10 @@ export default function GuestRegisterPage() {
                       <td className="px-3 py-2">{r.no}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{r.checkedIn}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{r.checkedOut || "—"}</td>
-                      <td className="px-3 py-2 font-medium">{r.name}</td>
+                      <td className="px-3 py-2">
+                        <span className="font-medium">{r.name}</span>
+                        {r.otherGuests && <span className="block text-xs text-gray-500">With: {r.otherGuests}</span>}
+                      </td>
                       <td className="px-3 py-2">{r.phone}</td>
                       <td className="px-3 py-2">{r.address || "—"}</td>
                       <td className="px-3 py-2">{r.idType}: {r.idNumber}{r.passportNo ? ` · Passport ${r.passportNo}` : ""}</td>

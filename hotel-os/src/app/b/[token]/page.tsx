@@ -7,6 +7,7 @@ import { BedDouble, Camera, Clock, MapPin, Minus, Phone, Plus, Users, X } from "
 import { ID_TYPES, addDaysKey, inr, input, shortDate } from "@/lib/hotel/ui";
 import { idPhotoDataUrl } from "@/lib/hotel/photo";
 import { MAX_ID_PHOTOS } from "@/lib/hotel/id-photos";
+import type { OtherGuest } from "@/lib/hotel/other-guests";
 import { RoomPortal } from "./room-portal";
 
 // Booking QR (reception) scan karke customer khud booking request bhejta hai (bina login).
@@ -67,8 +68,11 @@ export default function GuestBookingPage() {
   const [typeId, setTypeId] = useState("");
   const [roomId, setRoomId] = useState("");
   const [g, setG] = useState({ name: "", phone: "", email: "", address: "", idType: "AADHAAR", idNumber: "", notes: "" });
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [photoBusy, setPhotoBusy] = useState(false);
+  // guest: 0 = main guest, 1.. = others[n-1]
+  const [photos, setPhotos] = useState<{ data: string; guest: number }[]>([]);
+  const [others, setOthers] = useState<OtherGuest[]>([]);
+  // Kis guest ki photo abhi padh rahe hain
+  const [photoBusy, setPhotoBusy] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
 
   // Dates badle → khaali rooms aur daam dobara
@@ -98,44 +102,89 @@ export default function GuestBookingPage() {
     if (roomId && type && !type.freeRooms.some((r) => r.id === roomId)) setRoomId("");
   }, [type, roomId]);
 
-  // Ek ya kai photos ek saath (gallery se) — har guest ki ID, aage-peeche dono bhi
-  const onPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Ek ya kai photos ek saath (gallery se), aage-peeche dono bhi — guest: 0 = main, 1.. = others[n-1]
+  const onPhoto = async (guest: number, e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
     if (!files.length) return;
     if (files.some((f) => !f.type.startsWith("image/"))) return toast.error("Please choose photos only");
     const room = MAX_ID_PHOTOS - photos.length;
-    if (files.length > room) toast.error(`You can add up to ${MAX_ID_PHOTOS} ID photos`);
-    setPhotoBusy(true);
+    if (files.length > room) toast.error(`You can add up to ${MAX_ID_PHOTOS} ID photos in all`);
+    setPhotoBusy(guest);
     try {
       const next = [...photos];
       for (const f of files.slice(0, room)) {
         // Thodi chhoti — 10 photos bhi ek saath jaa sakein, akshar phir bhi saaf
         const url = await idPhotoDataUrl(f, 1200, 0.78);
-        if (next.reduce((n, p) => n + p.length, 0) + url.length > MAX_TOTAL_CHARS) {
+        if (next.reduce((n, p) => n + p.data.length, 0) + url.length > MAX_TOTAL_CHARS) {
           toast.error("These photos are too large together. Please send fewer photos.");
           break;
         }
-        next.push(url);
+        next.push({ data: url, guest });
       }
       setPhotos(next);
     } catch {
       toast.error("Could not read this photo. Please try another one.");
     } finally {
-      setPhotoBusy(false);
+      setPhotoBusy(null);
     }
+  };
+
+  // Guests ki ginti kam ki — zyada wale cards (aur unki photos) hata do
+  useEffect(() => {
+    const max = Math.max(0, adults + children - 1);
+    if (others.length <= max) return;
+    setOthers((o) => o.slice(0, max));
+    setPhotos((p) => p.filter((x) => x.guest <= max));
+  }, [adults, children, others.length]);
+
+  // Saath aaye guest ka card hatao — uski photos bhi, aur baad walon ka number ek kam
+  const removeOther = (i: number) => {
+    setOthers(others.filter((_, j) => j !== i));
+    setPhotos(photos.filter((p) => p.guest !== i + 1).map((p) => (p.guest > i + 1 ? { ...p, guest: p.guest - 1 } : p)));
+  };
+
+  // Ek guest ki photos + "add" button
+  const photoPicker = (guest: number, who: string) => {
+    const mine = photos.map((p, i) => ({ ...p, i })).filter((p) => p.guest === guest);
+    return (
+      <div>
+        {mine.length > 0 && (
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {mine.map((p, n) => (
+              <div key={p.i} className="relative rounded-lg border overflow-hidden bg-gray-50">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.data} alt={`${who} ID ${n + 1}`} className="w-full h-24 object-cover" />
+                <button type="button" onClick={() => setPhotos(photos.filter((_, j) => j !== p.i))} aria-label={`Remove ${who} ID photo ${n + 1}`}
+                  className="absolute right-1 top-1 w-7 h-7 rounded-full bg-white/90 border flex items-center justify-center text-gray-700">
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {photos.length < MAX_ID_PHOTOS && (
+          <label className="mt-2 flex items-center justify-center gap-2 h-12 rounded-xl border-2 border-dashed text-sm font-medium cursor-pointer border-[#9CC4F0] text-[#1558B0]">
+            {mine.length ? <Plus className="w-4 h-4" aria-hidden="true" /> : <Camera className="w-4 h-4" aria-hidden="true" />}
+            {photoBusy === guest ? "Reading photo…" : mine.length ? "Add back side / another photo" : "Take or upload ID photo"}
+            <input type="file" accept="image/*" multiple onChange={(e) => onPhoto(guest, e)} disabled={photoBusy !== null} className="hidden" />
+          </label>
+        )}
+      </div>
+    );
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!type) return toast.error("Please choose a room type");
-    if (!photos.length) return toast.error("Please add a photo of your ID");
+    if (!photos.some((p) => p.guest === 0)) return toast.error("Please add a photo of your ID");
+    if (1 + others.length > adults + children) return toast.error(`You added ${1 + others.length} guests but chose ${adults + children}. Please fix the number of guests.`);
     setSending(true);
     try {
       const res = await fetch(`/hotel/api/public/booking/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checkIn, checkOut, adults, children, roomTypeId: type.id, roomId: roomId || null, ...g, idPhotos: photos }),
+        body: JSON.stringify({ checkIn, checkOut, adults, children, roomTypeId: type.id, roomId: roomId || null, ...g, otherGuests: others, idPhotos: photos }),
       });
       const j = await res.json();
       if (!j.success) {
@@ -327,31 +376,9 @@ export default function GuestBookingPage() {
             </label>
           </div>
           <div>
-            <p className={label}>ID photos of guests *</p>
-            <p className="text-xs text-gray-500">Add the ID of every guest staying (up to {MAX_ID_PHOTOS} photos). Front and back are fine too.</p>
-            {photos.length > 0 && (
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {photos.map((p, i) => (
-                  <div key={i} className="relative rounded-lg border overflow-hidden bg-gray-50">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p} alt={`ID ${i + 1}`} className="w-full h-24 object-cover" />
-                    <span className="absolute left-1 top-1 text-[11px] font-semibold bg-black/60 text-white rounded px-1.5">ID {i + 1}</span>
-                    <button type="button" onClick={() => setPhotos(photos.filter((_, j) => j !== i))} aria-label={`Remove ID ${i + 1}`}
-                      className="absolute right-1 top-1 w-7 h-7 rounded-full bg-white/90 border flex items-center justify-center text-gray-700">
-                      <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            {photos.length < MAX_ID_PHOTOS && (
-              <label className={`mt-2 flex items-center justify-center gap-2 h-12 rounded-xl border-2 border-dashed text-sm font-medium cursor-pointer border-[#9CC4F0] text-[#1558B0]`}>
-                {photos.length ? <Plus className="w-4 h-4" aria-hidden="true" /> : <Camera className="w-4 h-4" aria-hidden="true" />}
-                {photoBusy ? "Reading photo…" : photos.length ? "Add another ID" : "Take or upload ID photo"}
-                <input type="file" accept="image/*" multiple onChange={onPhoto} disabled={photoBusy} className="hidden" />
-              </label>
-            )}
-            <p className="text-xs text-gray-500 mt-1">Only the hotel staff can see these photos.</p>
+            <p className={label}>Photo of your ID *</p>
+            <p className="text-xs text-gray-500">Front and back are fine too. Only the hotel staff can see ID photos.</p>
+            {photoPicker(0, "Your")}
           </div>
           <label className={label}>
             Email <span className="font-normal text-gray-500">(optional)</span>
@@ -366,6 +393,60 @@ export default function GuestBookingPage() {
             <textarea rows={2} className={`${input} mt-1 resize-none`} value={g.notes} onChange={(e) => setG({ ...g, notes: e.target.value })} maxLength={300} placeholder="Early arrival, extra bed…" />
           </label>
         </section>
+
+        {/* 4. Saath aaye guests — optional, har ek ka naam + ID + photo */}
+        {adults + children > 1 && (
+          <section className="bg-white rounded-2xl border border-[#D5E7FB] p-4 space-y-3">
+            <div>
+              <h2 className="font-semibold text-gray-900">4. Other guests <span className="font-normal text-gray-500 text-sm">(optional)</span></h2>
+              {others.length < adults + children - 1 && (
+                <p className="text-sm text-gray-500 mt-0.5">
+                  You are {adults + children} guests. Add the details of the other {adults + children - 1 - others.length} to save time at check-in.
+                </p>
+              )}
+            </div>
+            {others.map((o, i) => {
+              const set = (patch: Partial<OtherGuest>) => setOthers(others.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+              return (
+                <div key={i} className="rounded-xl border border-gray-200 p-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold text-gray-900">Guest {i + 2}</p>
+                    <button type="button" onClick={() => removeOther(i)} aria-label={`Remove guest ${i + 2}`}
+                      className="w-9 h-9 rounded-full border flex items-center justify-center text-gray-600">
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <label className={label}>
+                    Full name *
+                    <input className={`${input} mt-1`} value={o.name} onChange={(e) => set({ name: e.target.value })} required minLength={2} maxLength={80} />
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className={label}>
+                      ID proof *
+                      <select className={`${input} mt-1`} value={o.idType} onChange={(e) => set({ idType: e.target.value })}>
+                        {ID_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </select>
+                    </label>
+                    <label className={label}>
+                      ID number *
+                      <input className={`${input} mt-1`} value={o.idNumber} onChange={(e) => set({ idNumber: e.target.value })} required minLength={4} maxLength={40} />
+                    </label>
+                  </div>
+                  <div>
+                    <p className={label}>ID photo <span className="font-normal text-gray-500">(optional)</span></p>
+                    {photoPicker(i + 1, `Guest ${i + 2}`)}
+                  </div>
+                </div>
+              );
+            })}
+            {others.length < Math.min(adults + children, MAX_ID_PHOTOS) - 1 && (
+              <button type="button" onClick={() => setOthers([...others, { name: "", idType: "AADHAAR", idNumber: "" }])}
+                className="w-full h-12 rounded-xl border-2 border-dashed border-[#9CC4F0] text-[#1558B0] text-sm font-medium flex items-center justify-center gap-2">
+                <Plus className="w-4 h-4" aria-hidden="true" /> Add guest
+              </button>
+            )}
+          </section>
+        )}
 
         {h.phone && (
           <p className="text-center text-sm text-gray-500">

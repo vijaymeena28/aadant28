@@ -1476,6 +1476,8 @@ model Booking {
   checkOut      DateTime      @db.Date
   adults        Int           @default(1)
   children      Int           @default(0)
+  // Saath ruke baaki guests — [{ name, idType, idNumber }] (QR request se aate hain)
+  otherGuests   Json?
   extraBeds     Int           @default(0)
   ratePerNight  Decimal       @db.Decimal(10, 2)
   extraBedRate  Decimal       @default(0) @db.Decimal(10, 2)
@@ -1582,6 +1584,8 @@ model BookingRequest {
   guestAddress String?
   idType       String
   idNumber     String
+  // Saath aaye baaki guests — [{ name, idType, idNumber }] (main guest upar wale fields mein)
+  otherGuests  Json?
   notes        String?
   // Kis QR se aayi — "Reception 2" / "Room 101"
   qrLabel      String?
@@ -1616,11 +1620,13 @@ model BookingRequest {
 
 // ID proof ki photo — alag table taaki booking padhte waqt bhaari data na aaye. Sirf hotel staff login se dekh sakta hai
 model GuestDocument {
-  id        String   @id @default(uuid())
-  requestId String
-  mimeType  String
-  data      Bytes
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid())
+  requestId  String
+  // Kis guest ki photo — 0 = main guest, 1.. = otherGuests[n-1]
+  guestIndex Int      @default(0)
+  mimeType   String
+  data       Bytes
+  createdAt  DateTime @default(now())
 
   request BookingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 
