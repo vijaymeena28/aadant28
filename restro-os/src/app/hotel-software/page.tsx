@@ -6,8 +6,10 @@ import { SiteFooter } from "@/components/landing/SiteFooter";
 import { publicFontVars } from "@/lib/fonts";
 import { getPublicPlans, getWebsiteOffer } from "@/lib/plans";
 import { OfferBanner } from "@/components/landing/OfferBanner";
+import { softwareJsonLd } from "@/lib/site";
 
-export const dynamic = "force-dynamic";
+// 5 min cache — admin plan / coupon badle toh revalidatePublicPages() turant naya banata hai
+export const revalidate = 300;
 
 // Hotel ka alag public page — search mein "hotel software" ke liye (home page pe hotel tab sirf click pe khulta hai)
 export const metadata: Metadata = {
@@ -26,6 +28,8 @@ export default async function HotelSoftwarePage() {
   const [plans, offer] = await Promise.all([getPublicPlans("HOTEL"), getWebsiteOffer("HOTEL")]);
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
+      {/* Google — software + plans ke daam */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd({ name: "AADANT28 Hotel Software", description: metadata.description as string, path: "/hotel-software", prices: plans.map((p) => p.price) })) }} />
       <LandingHeader initialBusiness="hotel" />
       {offer && <OfferBanner offer={offer} />}
       <div className="bg-[#E8F3FE] border-b border-[#D5E7FB] text-center text-sm py-2.5 px-4">

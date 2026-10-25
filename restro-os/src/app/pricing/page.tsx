@@ -7,7 +7,8 @@ import { getPublicPlans, getWebsiteOffer } from "@/lib/plans";
 import { OfferBanner } from "@/components/landing/OfferBanner";
 import { platformFeePercent } from "@/lib/payments";
 
-export const dynamic = "force-dynamic";
+// 5 min cache — admin plan / coupon badle toh revalidatePublicPages() turant naya banata hai
+export const revalidate = 300;
 export const metadata: Metadata = { title: "Pricing — Restaurant, Hotel & Billiard Software Plans",
   description: "AADANT28 plans for restaurant, hotel and billiard club software. All features included, pay monthly or yearly, no setup fee, taxes included.",
   alternates: { canonical: "/pricing" } };

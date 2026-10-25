@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { normalizeCoupon } from "@/lib/plan-pricing";
+import { revalidatePublicPages } from "@/lib/public-pages";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -118,6 +119,7 @@ export async function POST(request: Request) {
     if (body.action === "setActive") {
       const updated = await db.coupon.updateMany({ where: { id: body.couponId }, data: { isActive: body.isActive } });
       if (updated.count === 0) return jsonError("Coupon not found", 404);
+      revalidatePublicPages();
       return NextResponse.json({ success: true });
     }
 
@@ -147,10 +149,12 @@ export async function POST(request: Request) {
     try {
       if (body.action === "create") {
         const created = await db.coupon.create({ data: { ...data, createdBy: auth.admin.email } });
+        revalidatePublicPages();
         return NextResponse.json({ success: true, data: { id: created.id, code: created.code } });
       }
       const updated = await db.coupon.updateMany({ where: { id: body.couponId }, data });
       if (updated.count === 0) return jsonError("Coupon not found", 404);
+      revalidatePublicPages();
       return NextResponse.json({ success: true });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return jsonError(`Code ${c.code} already exists`, 400);

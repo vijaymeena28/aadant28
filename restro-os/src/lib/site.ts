@@ -32,17 +32,25 @@ export function organizationJsonLd(sameAs: string[]) {
       alternateName: ["Aadant", "Aadant28", "Aadant 28"],
       url: SITE_URL,
     },
-    {
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      name: "AADANT28",
-      alternateName: "Aadant",
-      applicationCategory: "BusinessApplication",
-      operatingSystem: "Web, Android, iOS",
-      description: SITE_DESCRIPTION,
-      url: SITE_URL,
-    },
   ];
+}
+
+// Har product (restaurant / hotel / billiard) ka software + plans ke asli daam — Google ko price dikhane ke liye
+export function softwareJsonLd(opts: { name: string; description: string; path: string; prices: number[] }) {
+  const prices = opts.prices.filter((p) => p > 0);
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: opts.name,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web, Android, iOS",
+    description: opts.description,
+    url: `${SITE_URL}${opts.path}`,
+    publisher: { "@type": "Organization", name: BUSINESS.brand, url: SITE_URL },
+    ...(prices.length
+      ? { offers: { "@type": "AggregateOffer", priceCurrency: "INR", lowPrice: Math.min(...prices), highPrice: Math.max(...prices), offerCount: prices.length } }
+      : {}),
+  };
 }
 
 // FAQ — Google search mein sawaal-jawab dikhne ke liye (jo page pe dikhe wahi yahan bhi ho)

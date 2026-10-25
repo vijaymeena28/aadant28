@@ -1,0 +1,56 @@
+# AADANT28
+
+> AADANT28 (also written Aadant, Aadant28, Aadant 28) is software for restaurants, cafés, hotels, guest houses and billiard / snooker clubs in India. It is made in Jaipur, Rajasthan and runs in a web browser on phone, tablet and computer, with a phone app for staff. Website: https://www.aadant28.in
+
+AADANT28 has three separate products on one login. Each has its own plan.
+
+## Restaurant software
+
+For restaurants, cafés, dhabas and food courts.
+
+- QR menu ordering: every table has its own QR code; guests see the menu in English or Hindi, order and pay by UPI from their phone, with no app to install
+- Live orders with sound alerts, kitchen tickets (KOT) on a kitchen screen or Bluetooth printer, kitchen timer and voice alerts
+- GST billing (CGST/SGST), split payment, parcel and delivery orders, bill on WhatsApp
+- Table reservations and waitlist
+- Works without internet: orders, KOTs and bills keep working offline and sync when the net is back
+- Several branches on one login, and one menu sent to all branches
+- Offers and happy hours, combos, loyalty levels, digital stamp card, win-back messages on WhatsApp
+- Daily report, sales insights, inventory, staff attendance and salary, staff logins and roles
+- Download all data in one Excel file
+
+Pages: [Restaurant software](https://www.aadant28.in/), [Restaurant billing software](https://www.aadant28.in/restaurant-billing-software), [QR menu ordering](https://www.aadant28.in/qr-menu-ordering), [Features guide](https://www.aadant28.in/features)
+
+## Hotel software
+
+For hotels and guest houses.
+
+- Room board, booking calendar without double booking, group and company bookings
+- Check-in with guest ID, guest register, GST bill at check-out
+- QR in every room for food orders, requests and the bill
+- Smart pricing: room rates go up when the hotel is full and can go down on quiet days
+- Housekeeping, stock, cash drawer, night audit report for the owner
+- Airbnb, Booking.com and Agoda calendar sync, WhatsApp messages to guests
+- Download all data in one Excel file
+
+Page: [Hotel software](https://www.aadant28.in/hotel-software)
+
+## Billiard club software
+
+For snooker, pool and carom clubs.
+
+- Live timer for every table and every player, fair split when players join or leave
+- Start and pay from the table QR, food orders and KOT, GST bills and reports
+
+Page: [Billiard club software](https://www.aadant28.in/billiard-software)
+
+## Pricing
+
+Monthly and yearly plans for each product. All features are included in every plan, prices include taxes and there is no setup fee. Current prices: https://www.aadant28.in/pricing
+
+## Contact
+
+- Phone and WhatsApp: +91 90577 03502
+- Email: support@aadant28.in
+- Address: 172/187, Pratap Nagar, Jaipur, Rajasthan 302022, India
+- Instagram: https://instagram.com/aadant28.in
+- [About](https://www.aadant28.in/about), [Contact](https://www.aadant28.in/contact)

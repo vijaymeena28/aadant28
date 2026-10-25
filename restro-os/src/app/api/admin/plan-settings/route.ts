@@ -4,6 +4,7 @@ import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { revalidatePublicPages } from "@/lib/public-pages";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -98,6 +99,7 @@ export async function POST(request: Request) {
       // name unique chahiye — andar ka naam, kahin dikhta nahi
       const slug = p.displayName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "plan";
       const created = await db.plan.create({ data: { ...data, name: `${p.product.toLowerCase()}-${slug}-${randomBytes(3).toString("hex")}` } });
+      revalidatePublicPages();
       return NextResponse.json({ success: true, data: { id: created.id } });
     }
 
@@ -108,6 +110,7 @@ export async function POST(request: Request) {
       return jsonError("This plan already has subscriptions — create a new plan for the other app instead", 400);
     }
     await db.plan.update({ where: { id: existing.id }, data });
+    revalidatePublicPages();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Admin plan save error:", error);

@@ -10,7 +10,7 @@ import { BilliardSection } from "@/components/landing/BilliardSection";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { FaqSection } from "@/components/landing/FaqSection";
 import { publicFontVars } from "@/lib/fonts";
-import { organizationJsonLd } from "@/lib/site";
+import { organizationJsonLd, softwareJsonLd, SITE_DESCRIPTION } from "@/lib/site";
 import { getSocialLinks } from "@/lib/site-settings";
 
 // Hero ke neeche "What's new" — id = FeatureShowcase card ka id
@@ -32,7 +32,8 @@ const WHATS_NEW = [
 import { getPublicPlans, getWebsiteOffer, type PlanCard } from "@/lib/plans";
 import { OfferBanner } from "@/components/landing/OfferBanner";
 
-export const dynamic = "force-dynamic";
+// 5 min cache — admin plan / coupon badle toh revalidatePublicPages() turant naya banata hai
+export const revalidate = 300;
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -286,6 +287,12 @@ export default async function HomePage() {
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
       {/* Google/Bing — business ki pehchaan ("Aadant" naam bhi) */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd([social.instagramHref].filter((x): x is string => !!x))) }} />
+      {/* Google — software + plans ke daam */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([
+        softwareJsonLd({ name: "AADANT28 Restaurant Software", description: SITE_DESCRIPTION, path: "/", prices: plans.map((p) => p.price) }),
+        softwareJsonLd({ name: "AADANT28 Hotel Software", description: SITE_DESCRIPTION, path: "/hotel-software", prices: hotelPlans.map((p) => p.price) }),
+        softwareJsonLd({ name: "AADANT28 Billiard Club Software", description: SITE_DESCRIPTION, path: "/billiard-software", prices: billiardPlans.map((p) => p.price) }),
+      ]) }} />
       <LandingHeader />
       {offer && <OfferBanner offer={offer} />}
       <BusinessTabs
