@@ -359,6 +359,24 @@ export const HOTEL_HI: Record<string, string> = {
   "No changes yet.": "अभी कोई बदलाव नहीं।",
   "No rooms set up yet. Add rooms in Rooms & rates.": "अभी कोई रूम नहीं। रूम और रेट में रूम जोड़ें।",
   edit: "बदलें",
+
+  // Smart pricing (Rate calendar)
+  "Smart pricing (occupancy)": "स्मार्ट रेट (कितना भरा)",
+  "Smart pricing": "स्मार्ट रेट",
+  "Room type": "रूम टाइप",
+  "All room types": "सभी रूम टाइप",
+  When: "कब",
+  "Busy — this full or more": "भरा हुआ — इतना या ज़्यादा",
+  "Quiet — less full than": "खाली — इससे कम भरा",
+  "Full (%)": "भरा (%)",
+  "Raise by (%)": "बढ़ाएँ (%)",
+  "Lower by (%)": "घटाएँ (%)",
+  "Add rule": "नियम जोड़ें",
+  On: "चालू",
+  Off: "बंद",
+  "Download your data": "अपना डेटा डाउनलोड करें",
+  "Download Excel": "Excel डाउनलोड करें",
+  "Preparing file…": "फ़ाइल बन रही है…",
 };
 
 export const HOTEL_HI_PATTERNS: [RegExp, string][] = [

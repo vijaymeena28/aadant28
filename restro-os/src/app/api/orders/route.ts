@@ -249,7 +249,33 @@ const createSchema = z.object({
     .or(z.literal("").transform(() => undefined)),
   specialInstruction: z.string().trim().max(300).optional(),
   items: orderItemsSchema,
+  // Offline liya order (net aane pe sync) — device ka id + jab liya tha
+  clientRef: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
+  offlineAt: z.string().datetime().optional(),
 });
+
+// Offline order ka samay — max 3 din purana, future nahi
+const MAX_OFFLINE_MS = 3 * 86_400_000;
+function offlineTime(iso?: string) {
+  if (!iso) return undefined;
+  const t = new Date(iso).getTime();
+  const now = Date.now();
+  if (!Number.isFinite(t) || t > now || now - t > MAX_OFFLINE_MS) return undefined;
+  return new Date(t);
+}
+
+// Ye offline order pehle hi aa chuka (sync dobara chala) — wahi wapas do
+async function existingOffline(restaurantId: string, clientRef: string) {
+  const o = await db.order.findUnique({
+    where: { clientRef },
+    select: { id: true, orderNumber: true, total: true, sessionId: true, restaurantId: true, session: { select: { table: { select: { label: true } } } } },
+  });
+  if (!o || o.restaurantId !== restaurantId) return null;
+  return NextResponse.json({
+    success: true,
+    data: { orderId: o.id, orderNumber: o.orderNumber, total: Number(o.total), tableLabel: o.session.table.label, sessionId: o.sessionId, duplicate: true },
+  });
+}
 
 // POST — Staff khud order le (walk-in / phone / bina smartphone wala customer). Seedha kitchen mein.
 export async function POST(request: Request) {
@@ -260,8 +286,12 @@ export async function POST(request: Request) {
 
     const parsed = createSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid order", 400);
-    const { tableId, takeaway, customerName, customerPhone, specialInstruction, items } = parsed.data;
+    const { tableId, takeaway, customerName, customerPhone, specialInstruction, items, clientRef } = parsed.data;
     if (!tableId && !takeaway) return jsonError("Please choose a table", 400);
+    if (clientRef) {
+      const dup = await existingOffline(ctx.restaurantId, clientRef);
+      if (dup) return dup;
+    }
     if (takeaway?.type === "DELIVERY" && !takeaway.address) return jsonError("Please enter the delivery address", 400);
 
     // Parcel / Delivery — naya token (chhupi table)
@@ -277,26 +307,39 @@ export async function POST(request: Request) {
     if (!takeaway && table.kind !== "DINE_IN") return jsonError("Table not found", 404);
 
     const priced = await priceItems(table.outletId, items, Number(table.outlet.restaurant.taxPercent) || 0, table.outlet.restaurant.id, customerPhone || undefined);
-    const order = await insertOrder({
-      restaurantId: ctx.restaurantId,
-      outletId: table.outletId,
-      tableId: table.id,
-      priced,
-      paymentMode: "COUNTER",
-      customerName,
-      customerPhone,
-      specialInstruction,
-      createdBy: ctx.userId,
-      session: takeaway
-        ? { orderType: takeaway.type, source: takeaway.source, deliveryAddress: takeaway.type === "DELIVERY" ? takeaway.address : null, deliveryCharge: takeaway.type === "DELIVERY" ? takeaway.deliveryCharge : 0 }
-        : undefined,
-    });
+    let order;
+    try {
+      order = await insertOrder({
+        restaurantId: ctx.restaurantId,
+        outletId: table.outletId,
+        tableId: table.id,
+        priced,
+        paymentMode: "COUNTER",
+        customerName,
+        customerPhone,
+        specialInstruction,
+        createdBy: ctx.userId,
+        session: takeaway
+          ? { orderType: takeaway.type, source: takeaway.source, deliveryAddress: takeaway.type === "DELIVERY" ? takeaway.address : null, deliveryCharge: takeaway.type === "DELIVERY" ? takeaway.deliveryCharge : 0 }
+          : undefined,
+        clientRef,
+        createdAt: offlineTime(parsed.data.offlineAt),
+      });
+    } catch (e) {
+      // Do sync ek saath — doosra wala pehle ban chuka order lauta de
+      if (clientRef && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        const dup = await existingOffline(ctx.restaurantId, clientRef);
+        if (dup) return dup;
+      }
+      throw e;
+    }
 
-    await notifyNewOrder(order.id);
+    // Offline order ka KOT us waqt chhap chuka — der se aane pe kitchen mein dobara ghanti nahi
+    if (!parsed.data.offlineAt) await notifyNewOrder(order.id);
 
     return NextResponse.json({
       success: true,
-      data: { orderId: order.id, orderNumber: order.orderNumber, total: Number(order.total), tableLabel: table.label },
+      data: { orderId: order.id, orderNumber: order.orderNumber, total: Number(order.total), tableLabel: table.label, sessionId: order.sessionId },
     });
   } catch (error) {
     if (error instanceof OrderError) return jsonError(error.message, 400);

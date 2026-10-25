@@ -15,6 +15,10 @@ import { getSocialLinks } from "@/lib/site-settings";
 
 // Hero ke neeche "What's new" — id = FeatureShowcase card ka id
 const WHATS_NEW = [
+  { id: "reservations", label: "📅 Table reservations & waitlist" },
+  { id: "offline", label: "Works without internet" },
+  { id: "menu-sync", label: "One menu for all branches" },
+  { id: "export", label: "Download your data" },
   { id: "offers", label: "🔥 Offers & Happy Hours" },
   { id: "combos", label: "Smart combos" },
   { id: "members", label: "Gold & Platinum members" },

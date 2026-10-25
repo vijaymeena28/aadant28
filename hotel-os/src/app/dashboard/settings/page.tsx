@@ -11,6 +11,7 @@ import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { HotelSettings } from "./hotel-settings";
 import { PhoneAlerts } from "./phone-alerts";
 import { WhatsAppSettings } from "./whatsapp-settings";
+import { DataExportCard } from "./data-export";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -20,6 +21,8 @@ export default function SettingsPage() {
   const [logoBusy, setLogoBusy] = useState(false);
   // Last saved state — isse pata chalta hai kuch badla hai ya nahi
   const [savedSnapshot, setSavedSnapshot] = useState("");
+  // "Download your data" sirf owner ko
+  const [isOwner, setIsOwner] = useState(false);
   const [form, setForm] = useState({
     name: "",
     description: "",
@@ -42,6 +45,7 @@ export default function SettingsPage() {
         const data = await res.json();
         if (data.success && data.data.length > 0) {
           const r = data.data[0];
+          setIsOwner(r.role === "OWNER");
           const loaded = {
             name: r.name || "",
             description: r.description || "",
@@ -250,6 +254,8 @@ export default function SettingsPage() {
           onChange={(patch) => setForm({ ...form, ...patch })}
         />
 
+
+      {isOwner && <DataExportCard api="/hotel/api/export" future what="bookings, payments, room service charges, guests, rooms and stock" />}
 
       {/* Sticky save bar — lamba form scroll karke neeche nahi jaana padta */}
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t flex items-center gap-3">

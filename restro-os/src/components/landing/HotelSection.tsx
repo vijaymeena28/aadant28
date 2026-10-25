@@ -3,9 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, BadgePercent, BarChart3, BedDouble, Boxes, Building2, CalendarRange, Check, ClipboardList, ConciergeBell, Globe,
+  ArrowRight, BadgePercent, BarChart3, BedDouble, Boxes, Building2, CalendarRange, Check, ClipboardList, ConciergeBell, FileSpreadsheet, Globe,
   KeyRound, Languages, LayoutGrid, Lock, MessageCircle, MoonStar, PackageSearch, QrCode, ReceiptText, Sparkle, Users,
-  UserRoundCheck, Wallet, Wrench, type LucideIcon,
+  TrendingUp, UserRoundCheck, Wallet, Wrench, type LucideIcon,
 } from "lucide-react";
 import { PlanCards } from "@/components/landing/PlansGrid";
 import type { PlanCard } from "@/lib/plans";
@@ -15,6 +15,8 @@ import type { PlanCard } from "@/lib/plans";
 // Palette: navy #0F2E57 · ink #0B2545 · slate #5B6B82 · blue #1E6FD9 · sky #E8F3FE · ice #F6FAFF
 
 const WHATS_NEW = [
+  { id: "smart-pricing", label: "📈 Smart pricing" },
+  { id: "hotel-export", label: "Download your data" },
   { id: "night-audit", label: "🌙 Night audit & owner report" },
   { id: "whatsapp", label: "WhatsApp to guests" },
   { id: "hindi", label: "हिंदी dashboard" },
@@ -179,6 +181,28 @@ function RatesPreview() {
   );
 }
 
+function SmartPricingPreview() {
+  const rules: [string, string, string][] = [["80% full or more", "+15%", "text-emerald-700"], ["Less than 30% full", "−10%", "text-orange-600"]];
+  return (
+    <div className="rounded-2xl bg-white border border-[#DCE9F7] p-4 text-[13px]">
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-semibold text-[#5B6B82]">Tonight · 17 of 20 rooms booked</span>
+        <span className="rounded-full px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[11px] font-bold">85%</span>
+      </div>
+      {rules.map(([a, b, c]) => (
+        <div key={a} className="flex justify-between py-1.5 border-b border-[#E3EDF7] last:border-0">
+          <span>{a}</span>
+          <b className={c}>{b}</b>
+        </div>
+      ))}
+      <div className="mt-3 rounded-lg bg-[#F6FAFF] px-3 py-2 flex justify-between">
+        <span>Deluxe AC tonight</span>
+        <span><span className="text-[#9FB3C8] line-through mr-2">₹2,000</span><b className="text-emerald-700">₹2,300</b></span>
+      </div>
+    </div>
+  );
+}
+
 function HindiPreview() {
   return (
     <div className="rounded-2xl bg-[#F6FAFF] border border-[#DCE9F7] p-4">
@@ -277,6 +301,19 @@ const FEATURES: Feature[] = [
     title: "Change all rates at once",
     text: "Raise or lower room rates by percent or rupees for all room types or a few. See every new rate before you apply, and undo in one tap.",
     points: ["Normal, weekend and extra-bed rates", "Round to ₹10, ₹50 or ₹100", "Rate calendar for festival and season rates"],
+  },
+  {
+    id: "smart-pricing", audience: "owner", icon: TrendingUp, Preview: SmartPricingPreview, isNew: true,
+    title: "Smart pricing",
+    text: "Room rates follow demand by themselves. When the hotel fills up the rate goes up, and on quiet days it can come down to fill rooms.",
+    points: ["Rules like \"80% full → +15%\" or \"under 30% → −10%\"", "For all room types or a few", "Works on normal and weekend rates"],
+  },
+  {
+    id: "hotel-export", audience: "owner", icon: FileSpreadsheet,
+    title: "Download your data",
+    text: "Bookings, payments, extra charges, guests, rooms and stock in one Excel file, for the dates you choose.",
+    points: ["Guest ID shows only the last 4 digits", "Ready for your accountant"],
+    isNew: true,
   },
   {
     id: "reports", audience: "owner", icon: BarChart3,

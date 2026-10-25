@@ -6,6 +6,7 @@ import { Pencil, Plus, Store, X } from "lucide-react";
 import { PageSkeleton } from "../page-skeleton";
 import { confirmDialog } from "@/components/dialogs";
 import { clearPageCache } from "@/lib/page-cache";
+import { MenuSyncCard } from "./menu-sync";
 
 interface Branch {
   id: string;
@@ -139,6 +140,10 @@ export default function BranchesPage() {
           );
         })}
       </div>
+
+      {data.isOwner && activeBranches.length >= 2 && (
+        <MenuSyncCard branches={activeBranches.map((b) => ({ id: b.id, name: b.name }))} current={activeBranches.some((b) => b.id === data.current) ? data.current : activeBranches[0].id} />
+      )}
 
       <p className="text-xs text-gray-500 mt-4">
         Customers, loyalty, offers and staff are shared by all branches. Use the branch box at the top of the sidebar to switch between branches.

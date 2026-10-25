@@ -7,6 +7,7 @@ import { MAX_SOURCE_BYTES, isAllowedImage, resizeToDataUrl } from "@/lib/image-r
 
 import { PREP_HOURS, REPORT_HOURS, prepHourLabel, reportHourLabel } from "@/lib/prep-hours";
 import { PageSkeleton } from "../page-skeleton";
+import { DataExportCard } from "./data-export";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -18,6 +19,8 @@ export default function SettingsPage() {
   const [savedSnapshot, setSavedSnapshot] = useState("");
   // GST lena hai ya nahi — owner ka faisla. OFF = 0%
   const [gstOn, setGstOn] = useState(false);
+  // "Download your data" sirf owner ko
+  const [isOwner, setIsOwner] = useState(false);
   const [form, setForm] = useState({
     name: "",
     description: "",
@@ -48,6 +51,7 @@ export default function SettingsPage() {
         const data = await res.json();
         if (data.success && data.data.length > 0) {
           const r = data.data[0];
+          setIsOwner(r.role === "OWNER");
           const loaded = {
             name: r.name || "",
             description: r.description || "",
@@ -414,6 +418,8 @@ export default function SettingsPage() {
           <span className="text-sm">Ask customer for phone number</span>
         </label>
       </div>
+
+      {isOwner && <DataExportCard what="bills, dish-wise sales, customers, menu, staff, stock and reservations" />}
 
       {/* Sticky save bar — lamba form scroll karke neeche nahi jaana padta */}
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t flex items-center gap-3">

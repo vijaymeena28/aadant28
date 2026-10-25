@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { clearPageCache } from "@/lib/page-cache";
+import { beforeLogout } from "@/lib/offline-queue";
 import { LogOut } from "lucide-react";
 
 export function LogoutButton() {
   const router = useRouter();
 
   const handleLogout = async () => {
+    if (!(await beforeLogout())) return;
     await fetch("/api/auth/logout", { method: "POST" });
     clearPageCache();
     router.push("/login");

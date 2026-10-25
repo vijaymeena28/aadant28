@@ -202,6 +202,73 @@ export const HI: Record<string, string> = {
   "Order cancelled": "ऑर्डर रद्द",
   "Payment confirmed — order sent to kitchen": "भुगतान पक्का — ऑर्डर किचन भेजा",
   Close: "बंद करें",
+
+  // Reservations / waitlist
+  Reservations: "बुकिंग",
+  Waitlist: "वेटिंग लिस्ट",
+  "Book tables in advance and manage the waiting line.": "पहले से टेबल बुक करें और इंतज़ार की लाइन संभालें।",
+  "New reservation": "नई बुकिंग",
+  "Add to waitlist": "वेटिंग लिस्ट में जोड़ें",
+  "Edit booking": "बुकिंग बदलें",
+  "Book table": "टेबल बुक करें",
+  "Book anyway": "फिर भी बुक करें",
+  Booked: "बुक",
+  Seated: "बैठ गए",
+  "No-show": "नहीं आए",
+  Left: "चले गए",
+  Waiting: "इंतज़ार में",
+  Seat: "बिठाएँ",
+  Edit: "बदलें",
+  Cancel: "रद्द करें",
+  Undo: "वापस लें",
+  Today: "आज",
+  Tomorrow: "कल",
+  Late: "देर",
+  Busy: "भरी",
+  Guests: "मेहमान",
+  Mobile: "मोबाइल",
+  Date: "तारीख़",
+  Save: "सेव करें",
+  "Table (optional)": "टेबल (वैकल्पिक)",
+  "Decide later": "बाद में तय करें",
+  "WhatsApp reminder": "WhatsApp रिमाइंडर",
+  "Call (WhatsApp)": "बुलाएँ (WhatsApp)",
+  "Earlier today": "आज पहले",
+  "Seated (no order yet)": "बैठ गए (ऑर्डर बाद में)",
+  "Seat & take order": "बिठाएँ और ऑर्डर लें",
+  "Use table": "टेबल लें",
+
+  // Branch menu sync
+  "Send menu to other branches": "मेन्यू दूसरी ब्रांच में भेजें",
+  "What to send": "क्या भेजना है",
+  "Preview changes": "बदलाव देखें",
+  "Send menu": "मेन्यू भेजें",
+  "Checking…": "जाँच रहे हैं…",
+  "Sending…": "भेज रहे हैं…",
+  Back: "वापस",
+  From: "से",
+  To: "तक",
+  Prices: "दाम",
+  "Other details": "बाकी जानकारी",
+  "Already the same — nothing to change.": "पहले से एक जैसा — कुछ नहीं बदलेगा।",
+
+  // Data export
+  "Download your data": "अपना डेटा डाउनलोड करें",
+  "Download Excel": "Excel डाउनलोड करें",
+  "Preparing file…": "फ़ाइल बन रही है…",
+
+  // Offline
+  "Offline orders": "ऑफ़लाइन ऑर्डर",
+  "Open bills": "खुले बिल",
+  "Waiting to send": "भेजना बाकी",
+  "Take payment": "भुगतान लें",
+  "Send now": "अभी भेजें",
+  "Retry failed": "फिर भेजें",
+  "Print KOT for the kitchen": "किचन के लिए KOT प्रिंट करें",
+  "Take payment & print bill": "भुगतान लें और बिल प्रिंट करें",
+  "Take orders offline": "ऑफ़लाइन ऑर्डर लें",
+  "Paid by": "भुगतान",
+  Remove: "हटाएँ",
 };
 
 // Badalte number wale text — pura text ek saath
@@ -230,6 +297,9 @@ export const HI_PATTERNS: [RegExp, string][] = [
   [/^Based on the last (\d+) (\w+?)s?$/, "पिछले $1 $2 के हिसाब से"],
   [/^No orders on recent (\w+?)s yet — the forecast appears after a few weeks of orders\.$/, "हाल के $1 को कोई ऑर्डर नहीं — कुछ हफ़्तों के ऑर्डर के बाद अनुमान दिखेगा।"],
   [/^(\d+) active orders • Auto-refreshes$/, "$1 चालू ऑर्डर • अपने आप अपडेट"],
+  [/^Waitlist \((\d+)\)$/, "वेटिंग लिस्ट ($1)"],
+  [/^Waiting (\d+) min$/, "$1 मिनट से इंतज़ार"],
+  [/^Called (\d+) min ago$/, "$1 मिनट पहले बुलाया"],
 ];
 
 // Din ke naam (forecast waghera mein)

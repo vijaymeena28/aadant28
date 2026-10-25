@@ -5,8 +5,10 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { PageSkeleton } from "../../page-skeleton";
 import { ORDERS_CHANGED_EVENT } from "../../order-alerts";
-import { Bike, Package, X } from "lucide-react";
+import { Bike, CalendarClock, CloudOff, Package, X } from "lucide-react";
+import { confirmDialog } from "@/components/dialogs";
 import { printKot } from "@/lib/bt-printer";
+import { OUTBOX_EVENT, getOutbox, loadPosCache, newRef, nextLocalNo, openBills, queueOrder, savePosCache } from "@/lib/offline-queue";
 
 type Mode = "DINE_IN" | "TAKEAWAY" | "DELIVERY";
 // Parcel / Delivery ka order kahan se aaya
@@ -49,6 +51,10 @@ interface TableRow {
 interface PosData {
   taxPercent: number;
   taxLabel: string;
+  serviceChargePercent?: number;
+  restaurant?: { name: string; address: string | null; city: string | null; phone: string | null; gstNumber: string | null };
+  // Table pe aane wali booking (Reservations)
+  reservations?: { tableId: string; name: string; time: string; partySize: number }[];
   areas: { id: string; name: string; tables: TableRow[] }[];
   categories: Category[];
 }
@@ -104,16 +110,44 @@ export default function NewOrderPage() {
   const [source, setSource] = useState("WALK_IN");
   const [address, setAddress] = useState("");
   const [deliveryCharge, setDeliveryCharge] = useState("");
+  // Net nahi — menu/tables ki pichli copy se kaam (kab ki copy hai)
+  const [offlineAt, setOfflineAt] = useState<number | null>(null);
+  // Offline orders wali tables (abhi bill nahi hua) — "Busy" dikhao
+  const [offlineTables, setOfflineTables] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const update = () => setOfflineTables(new Set(openBills(getOutbox()).map((l) => l[0].billKey)));
+    update();
+    window.addEventListener(OUTBOX_EVENT, update);
+    return () => window.removeEventListener(OUTBOX_EVENT, update);
+  }, []);
 
   const load = async () => {
     setLoadError("");
     try {
-      const res = await fetch("/api/orders/pos");
-      const json = await res.json();
+      let json;
+      try {
+        const res = await fetch("/api/orders/pos");
+        json = await res.json();
+        if (json.success) {
+          savePosCache(json.data);
+          setOfflineAt(null);
+        }
+      } catch {
+        // Net gaya — pichli copy
+        const cached = loadPosCache<PosData>();
+        if (!cached) throw new Error("No internet, and this device has no saved menu yet. Open New Order once while online.");
+        json = { success: true, data: cached.data };
+        setOfflineAt(cached.at);
+      }
       if (!json.success) throw new Error(json.error || "Could not load menu");
       setData(json.data);
       // Tables page se "+ Order" — table pehle se chuni hui
-      const pre = new URLSearchParams(window.location.search).get("table");
+      const params = new URLSearchParams(window.location.search);
+      const pre = params.get("table");
+      // Reservations → "Seat" — customer ka naam/phone saath aata hai
+      if (params.get("name")) setCustomerName(params.get("name")!.slice(0, 80));
+      if (params.get("phone")) setCustomerPhone(params.get("phone")!.slice(0, 14));
       if (pre) {
         const t = (json.data as PosData).areas.flatMap((a) => a.tables).find((x) => x.id === pre);
         if (t) setTable(t);
@@ -126,6 +160,10 @@ export default function NewOrderPage() {
 
   useEffect(() => {
     load();
+    // Net wapas — taaza menu / tables
+    const onOnline = () => load();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
   }, []);
 
   const items = useMemo(() => {
@@ -186,7 +224,18 @@ export default function NewOrderPage() {
     setMode(m);
     setTable({ id: m, label: m === "DELIVERY" ? "Delivery" : "Parcel", occupiedSince: null });
   };
-  const pickTable = (t: TableRow) => {
+  // Is table ki agli booking (agar ho)
+  const bookingFor = (tableId: string) => data?.reservations?.find((r) => r.tableId === tableId) ?? null;
+  const pickTable = async (t: TableRow) => {
+    // Khaali table jo jaldi kisi ke liye booked hai — staff ko yaad dilao
+    const b = bookingFor(t.id);
+    if (b && !t.occupiedSince && new Date(b.time).getTime() - Date.now() < 3600_000 && b.name !== customerName) {
+      const ok = await confirmDialog(
+        `Table ${t.label} is reserved for ${b.name} (${b.partySize}) at ${new Date(b.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}. Use it anyway?`,
+        { confirmLabel: "Use table" }
+      );
+      if (!ok) return;
+    }
     setMode("DINE_IN");
     setTable(t);
   };
@@ -200,26 +249,78 @@ export default function NewOrderPage() {
       return;
     }
     setSubmitting(true);
-    try {
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...(mode === "DINE_IN"
-            ? { tableId: table.id }
-            : { takeaway: { type: mode, source, address: mode === "DELIVERY" ? address.trim() : undefined, deliveryCharge: delivery } }),
-          customerName: customerName.trim() || undefined,
-          customerPhone: customerPhone.replace(/\D/g, "").slice(-10) || undefined,
-          specialInstruction: instruction.trim() || undefined,
-          items: cart.map((l) => ({
-            menuItemId: l.item.id,
-            variantId: l.variant?.id ?? null,
-            quantity: l.quantity,
-            specialInstruction: l.note.trim() || undefined,
-            addons: l.addons.map((a) => ({ addonId: a.id })),
-          })),
-        }),
+    // Har order ka apna id — net beech mein toota aur order offline mein gaya, toh server pe do baar nahi banega
+    const ref = newRef();
+    const body = {
+      ...(mode === "DINE_IN"
+        ? { tableId: table.id }
+        : { takeaway: { type: mode, source, address: mode === "DELIVERY" ? address.trim() : undefined, deliveryCharge: delivery } }),
+      customerName: customerName.trim() || undefined,
+      customerPhone: customerPhone.replace(/\D/g, "").slice(-10) || undefined,
+      specialInstruction: instruction.trim() || undefined,
+      items: cart.map((l) => ({
+        menuItemId: l.item.id,
+        variantId: l.variant?.id ?? null,
+        quantity: l.quantity,
+        specialInstruction: l.note.trim() || undefined,
+        addons: l.addons.map((a) => ({ addonId: a.id })),
+      })),
+    };
+
+    // Net nahi — isi device pe save, KOT yahin se, net aate hi server pe
+    const saveOffline = () => {
+      const localNo = nextLocalNo();
+      const tokenName = source === "ZOMATO" ? "Zomato" : source === "SWIGGY" ? "Swiggy" : mode === "DELIVERY" ? "Delivery" : "Parcel";
+      const billKey = mode === "DINE_IN" ? table.id : ref;
+      const earlier = openBills(getOutbox()).find((l) => l[0].billKey === billKey)?.[0];
+      queueOrder({
+        ref,
+        localNo,
+        createdAt: new Date().toISOString(),
+        billKey,
+        tableWasBusy: earlier ? earlier.tableWasBusy : mode === "DINE_IN" && !!table.occupiedSince,
+        label: mode === "DINE_IN" ? table.label : `${tokenName} ${localNo}`,
+        mode,
+        customerName: customerName.trim() || null,
+        deliveryAddress: mode === "DELIVERY" ? address.trim() : null,
+        instruction: instruction.trim() || null,
+        lines: cart.map((l) => ({
+          name: l.item.name,
+          variant: l.variant?.name ?? null,
+          addons: l.addons.map((a) => a.name),
+          quantity: l.quantity,
+          note: l.note.trim() || null,
+          total: Math.round(linePrice(l) * 100) / 100,
+        })),
+        subtotal: Math.round(subtotal * 100) / 100,
+        deliveryCharge: delivery,
+        taxPercent: data!.taxPercent,
+        taxLabel: data!.taxLabel,
+        serviceChargePercent: data!.serviceChargePercent ?? 0,
+        restaurant: data!.restaurant ?? { name: "", address: null, city: null, phone: null, gstNumber: null },
+        body,
       });
+      reset();
+    };
+
+    if (!navigator.onLine) {
+      saveOffline();
+      setSubmitting(false);
+      return;
+    }
+    try {
+      let res: Response;
+      try {
+        res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...body, clientRef: ref }),
+        });
+      } catch {
+        // Bheja par jawab nahi aaya — offline mein, sync pe wahi id (dobara nahi banega)
+        saveOffline();
+        return;
+      }
       const json = await res.json();
       if (!json.success) {
         toast.error(json.error || "Could not place the order");
@@ -234,7 +335,7 @@ export default function NewOrderPage() {
       reset();
       load();
     } catch {
-      toast.error("Network problem — the order was not sent. Please try again.");
+      toast.error("Something went wrong — the order was not sent. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -252,6 +353,15 @@ export default function NewOrderPage() {
   }
   if (!data) return <PageSkeleton />;
 
+  const offlineNote = offlineAt && (
+    <div role="status" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-sm px-4 py-3 flex items-start gap-2">
+      <CloudOff className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+      <span>
+        <b>Offline mode.</b> Menu saved at {new Date(offlineAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}. Orders are saved on this device, KOT and bill print from here, and everything is sent to the server when the internet is back.
+      </span>
+    </div>
+  );
+
   // Step 1 — table chuno
   if (!table) {
     const noTables = data.areas.every((a) => a.tables.length === 0);
@@ -259,6 +369,7 @@ export default function NewOrderPage() {
       <div>
         <h1 className="text-2xl font-bold mb-1">New Order</h1>
         <p className="text-gray-500 text-sm mb-4">Pick a table, or take a parcel / delivery order. Busy tables add to the running bill.</p>
+        {offlineNote}
         <div className="grid grid-cols-2 gap-3 mb-6 max-w-md">
           <button onClick={() => startTakeaway("TAKEAWAY")} className="min-h-[64px] rounded-xl border-2 border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold flex items-center justify-center gap-2 hover:border-emerald-500 active:scale-95 transition">
             <Package className="w-5 h-5" aria-hidden="true" /> Parcel / Takeaway
@@ -279,22 +390,32 @@ export default function NewOrderPage() {
               <div key={area.id} className="mb-6">
                 <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-2">{area.name}</h2>
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
-                  {area.tables.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => pickTable(t)}
-                      className={`min-h-[72px] rounded-xl border-2 p-2 text-center font-semibold transition active:scale-95 ${
-                        t.occupiedSince
-                          ? "bg-amber-50 border-amber-300 text-amber-900"
-                          : "bg-white border-[#D5E7FB] hover:border-[#1E6FD9]"
-                      }`}
-                    >
-                      <div className="text-lg">{t.label}</div>
-                      <div className="text-xs font-normal mt-0.5">
-                        {t.occupiedSince ? `Busy · ${minutesSince(t.occupiedSince)}` : "Free"}
-                      </div>
-                    </button>
-                  ))}
+                  {area.tables.map((t) => {
+                    const offline = offlineTables.has(t.id);
+                    const booked = bookingFor(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => pickTable(t)}
+                        className={`min-h-[72px] rounded-xl border-2 p-2 text-center font-semibold transition active:scale-95 ${
+                          t.occupiedSince || offline
+                            ? "bg-amber-50 border-amber-300 text-amber-900"
+                            : "bg-white border-[#D5E7FB] hover:border-[#1E6FD9]"
+                        }`}
+                      >
+                        <div className="text-lg">{t.label}</div>
+                        <div className="text-xs font-normal mt-0.5">
+                          {t.occupiedSince ? `Busy · ${minutesSince(t.occupiedSince)}` : offline ? "Busy · offline" : "Free"}
+                        </div>
+                        {booked && (
+                          <div title={`Reserved for ${booked.name} (${booked.partySize})`} className="mt-1 inline-flex items-center gap-1 rounded-full bg-purple-100 text-purple-800 text-[11px] font-semibold px-2 py-0.5">
+                            <CalendarClock className="w-3 h-3" aria-hidden="true" />
+                            {new Date(booked.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))
@@ -417,7 +538,7 @@ export default function NewOrderPage() {
           disabled={cart.length === 0 || submitting}
           className="w-full h-12 rounded-xl bg-[#1E6FD9] text-white font-semibold disabled:opacity-50"
         >
-          {submitting ? "Sending…" : `Send to Kitchen${itemCount ? ` · ${itemCount} item${itemCount > 1 ? "s" : ""}` : ""}`}
+          {submitting ? "Sending…" : `${offlineAt ? "Save offline" : "Send to Kitchen"}${itemCount ? ` · ${itemCount} item${itemCount > 1 ? "s" : ""}` : ""}`}
         </button>
       </div>
     </div>
@@ -433,6 +554,7 @@ export default function NewOrderPage() {
           </button>
           <h1 className="text-xl font-bold truncate">New Order · {placeName}</h1>
         </div>
+        {offlineNote}
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}

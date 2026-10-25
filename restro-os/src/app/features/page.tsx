@@ -120,6 +120,18 @@ const GROUPS: Group[] = [
         benefit: "One system for all orders.",
       },
       {
+        name: "Table reservations and waitlist",
+        what: "Book tables for later (for example \"tonight 8 PM, 4 guests\") and keep a waitlist when the restaurant is full.",
+        how: ["Open Reservations and add a booking or a waiting guest.", "When a table is free, tap to send the guest a WhatsApp or SMS, then mark them seated."],
+        benefit: "No double booking, and waiting guests don't walk away.",
+      },
+      {
+        name: "Works without internet",
+        what: "If the internet goes, you can still take orders and print the KOT and bill.",
+        how: ["Keep billing as usual. A bar on top shows how many orders are saved on the device.", "When the internet is back, they are sent to the server by themselves."],
+        benefit: "Billing never stops, and no order is lost or added twice.",
+      },
+      {
         name: "Tables view",
         what: "See which tables are free and which are busy, and the running bill of each table.",
         how: ["Open Tables or Billing to see all tables."],
@@ -292,6 +304,18 @@ const GROUPS: Group[] = [
         what: "Each staff member gets their own login and sees only what their job needs.",
         how: ["Roles: Owner, Manager, Cashier, Kitchen and Waiter.", "You can block access any time."],
         benefit: "Your data stays safe.",
+      },
+      {
+        name: "One menu for all branches",
+        what: "Send the menu of one branch to your other branches.",
+        how: ["Open Branches and use \"Send menu to other branches\".", "Choose what to send (new dishes, prices, other details), check the preview and tap Send menu."],
+        benefit: "Change the menu once instead of in every branch.",
+      },
+      {
+        name: "Download your data",
+        what: "Your bills, items sold, customers, menu, staff and stock in one Excel file.",
+        how: ["Open Settings, pick the dates under \"Download your data\" and download."],
+        benefit: "Your data is always yours, and your accountant gets it in one file.",
       },
       {
         name: "Customer records",

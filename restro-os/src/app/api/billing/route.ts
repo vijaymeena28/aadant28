@@ -320,7 +320,15 @@ const settleSchema = z.object({
   rewardId: z.string().min(1).optional(),
   // Kitchen mein pending orders served ho chuke — settle ke saath hi unhe complete kar do
   markServed: z.boolean().default(false),
+  // Offline settle (net aane pe sync) — bill ka asli samay, max 3 din purana
+  offlineAt: z.string().datetime().optional(),
 });
+
+function settleTime(iso?: string) {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  const now = Date.now();
+  return Number.isFinite(t) && t <= now && now - t <= 3 * 86_400_000 ? new Date(t) : new Date();
+}
 
 // POST — Table ka bill settle karo: invoice banao + session close (table free)
 export async function POST(request: Request) {
@@ -333,7 +341,8 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
     }
-    const { sessionId, discount, paymentMethod, notes, rewardId, markServed, payments } = parsed.data;
+    const { sessionId, discount, paymentMethod, notes, rewardId, markServed, payments, offlineAt } = parsed.data;
+    const settledAt = settleTime(offlineAt);
 
     const restaurant = await db.restaurant.findUnique({ where: { id: ctx.restaurantId } });
     if (!restaurant) return jsonError("Restaurant not found", 404);
@@ -397,7 +406,7 @@ export async function POST(request: Request) {
       // Double-settle se bachne ke liye — sirf ACTIVE session hi close hoga
       const closed = await tx.diningSession.updateMany({
         where: { id: sessionId, status: "ACTIVE" },
-        data: { status: "CLOSED", closedAt: new Date() },
+        data: { status: "CLOSED", closedAt: settledAt },
       });
       if (closed.count === 0) return null;
 
@@ -455,7 +464,8 @@ export async function POST(request: Request) {
           // Poora bill online pay ho chuka toh ONLINE, warna counter pe liya gaya method
           paymentMethod: bill.due > 0 ? (splitPay ? mainMethod(splitPay) : paymentMethod) : "ONLINE",
           ...(splitPay ? { payments: splitPay } : {}),
-          paidAt: new Date(),
+          paidAt: settledAt,
+          ...(offlineAt ? { createdAt: settledAt } : {}),
           restaurantName: restaurant.name,
           restaurantGst: restaurant.gstNumber,
           restaurantAddr: [restaurant.address, restaurant.city].filter(Boolean).join(", ") || null,

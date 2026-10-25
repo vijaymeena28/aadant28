@@ -150,6 +150,9 @@ export async function insertOrder(params: {
   createdBy?: string;
   // Parcel / Delivery — naya session in details ke saath
   session?: { orderType: string; source: string; deliveryAddress?: string | null; deliveryCharge?: number };
+  // Offline liya order — device ka id (duplicate se bachav) aur asli samay
+  clientRef?: string;
+  createdAt?: Date;
 }) {
   const { restaurantId, outletId, tableId, priced, paymentMode, customerName, customerPhone, consentGiven } = params;
   const isOnline = paymentMode !== "COUNTER";
@@ -234,6 +237,8 @@ export async function insertOrder(params: {
         total: priced.total,
         status: initialStatus,
         paymentMode,
+        clientRef: params.clientRef ?? null,
+        ...(params.createdAt ? { createdAt: params.createdAt } : {}),
         items: { create: priced.orderItems },
         statusHistory: {
           create: { fromStatus: null, toStatus: initialStatus, changedBy: params.createdBy ?? null },

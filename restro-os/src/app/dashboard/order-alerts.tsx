@@ -124,7 +124,10 @@ export function OrderAlerts() {
       </div>
     ) : (!online || failing) && (
       <div role="alert" className="fixed top-0 inset-x-0 z-[60] bg-amber-500 text-black text-sm text-center px-4 py-2 font-medium">
-        {!online ? "No internet connection" : "Can't reach the server"} — orders last updated {staleText} ago. Retrying…
+        {!online ? "No internet connection" : "Can't reach the server"} — orders last updated {staleText} ago. Retrying…{" "}
+        {pathname !== "/dashboard/orders/new" && (
+          <Link href="/dashboard/orders/new" className="underline font-semibold whitespace-nowrap">Take orders offline</Link>
+        )}
       </div>
     )}
     <NewOrderPopups orders={pendingOrders} calls={calls} canConfirm={canConfirm} onChanged={fetchPending} />

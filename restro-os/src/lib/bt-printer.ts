@@ -162,13 +162,15 @@ type KotData = {
   customerName: string | null;
   instructions: string | null;
   items: { name: string; variant: string | null; qty: number; addons: string[]; instruction: string | null; parts?: string | null }[];
+  // Offline order — KOT/order number abhi nahi, "OFF-3" chhapo
+  offlineNo?: string;
 };
 
 export async function printKotBt(k: KotData) {
   const r = new Receipt(cols());
-  const place = /^(Parcel|Delivery|Zomato|Swiggy) #\d+$/.test(k.tableLabel) ? k.tableLabel : `Table ${k.tableLabel}`;
+  const place = /^(Parcel|Delivery|Zomato|Swiggy) (#\d+|OFF-\d+)$/.test(k.tableLabel) ? k.tableLabel : `Table ${k.tableLabel}`;
   r.align("center").bold(true).line("KOT").big(true).line(place).big(false).bold(false);
-  r.line(`KOT #${k.kotNumber} | Order #${k.orderNumber}`).line(k.time);
+  r.line(k.offlineNo ? `${k.offlineNo} (offline)` : `KOT #${k.kotNumber} | Order #${k.orderNumber}`).line(k.time);
   if (k.customerName) r.line(k.customerName);
   r.align("left").rule();
   for (const i of k.items) {
@@ -207,7 +209,7 @@ export async function printBillBt(b: BillData) {
   if (b.restaurant.phone) r.line(`Ph: ${b.restaurant.phone}`);
   if (gst) r.line(`GSTIN: ${gst}`);
   r.align("left").rule();
-  const place = /^(Parcel|Delivery|Zomato|Swiggy) #\d+$/.test(b.tableLabel) ? b.tableLabel : `Table: ${b.tableLabel}`;
+  const place = /^(Parcel|Delivery|Zomato|Swiggy) (#\d+|OFF-\d+)$/.test(b.tableLabel) ? b.tableLabel : `Table: ${b.tableLabel}`;
   r.pair(inv ? `Bill: ${inv.invoiceNumber}` : "Bill (unpaid)", place);
   r.line(new Date(inv?.createdAt ?? Date.now()).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "short", timeStyle: "short" }));
   if (b.customerName) r.line(`Customer: ${b.customerName}`);

@@ -432,6 +432,8 @@ model Order {
   paidOnline         Boolean          @default(false)
   // Kitchen der alert ek hi baar bheja jaye
   delayAlertedAt     DateTime?
+  // Offline liya order — device ka apna id, net aane pe dobara bheja toh duplicate na bane
+  clientRef          String?          @unique
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
@@ -1293,6 +1295,35 @@ model TableCall {
   @@map("table_calls")
 }
 
+// Table booking (pehle se, "aaj 8 baje 4 log") aur waitlist (bheed mein line) — branch ke hisaab se
+model Reservation {
+  id           String    @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // RESERVATION | WAITLIST
+  type         String
+  // Reservation: BOOKED → SEATED / CANCELLED / NO_SHOW; Waitlist: WAITING → SEATED / LEFT
+  status       String
+  name         String
+  phone        String?
+  partySize    Int       @default(2)
+  // Reservation ka samay; waitlist mein jab line mein lage
+  time         DateTime
+  // Pehle se chuni table (optional) / jis table pe bithaya
+  tableId      String?
+  note         String?
+  // Waitlist — customer ko "table ready" bulaya
+  calledAt     DateTime?
+  seatedAt     DateTime?
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([outletId, type, time])
+  @@index([tableId, time])
+  @@map("reservations")
+}
+
 // "Customers ko offer bhejo" — kis customer ko kaunsa offer WhatsApp pe bheja
 model OfferSend {
   id         String   @id @default(uuid())
@@ -1782,6 +1813,26 @@ model CashShift {
 // ─────────────── Hotel: rate calendar ───────────────
 
 // Kisi din ka khaas rate (tyohar, shaadi ka season) — weekend / normal rate se upar
+// Smart pricing (hotel) — occupancy ke hisaab se rate apne aap: "80% se zyada bhara → +15%", "30% se kam → −10%"
+model PricingRule {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // null = sab room types
+  roomTypeId   String?
+  // ABOVE = itne % se zyada bhara (>=); BELOW = itne % se kam (<)
+  condition    String
+  occupancy    Int
+  // +15 / -10 (percent)
+  percent      Int
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([outletId, isActive])
+  @@map("pricing_rules")
+}
+
 model RateOverride {
   id         String   @id @default(uuid())
   outletId   String

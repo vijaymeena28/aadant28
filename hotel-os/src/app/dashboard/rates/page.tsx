@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { api, btnPrimary, inr, input } from "@/lib/hotel/ui";
+import { SmartPricing } from "./smart-pricing";
 
 // Rate calendar — har din ka rate dekho; tyohar / season ke liye khaas rate lagao (normal aur weekend rate Rooms & rates mein)
 interface RoomType {
@@ -18,15 +19,20 @@ interface RoomType {
 interface Day {
   date: string;
   rate: number;
-  kind: "base" | "weekend" | "special";
+  kind: "base" | "weekend" | "special" | "dynamic";
   label?: string | null;
+  before?: number;
+  occupancy?: number;
 }
 
 const KIND: Record<Day["kind"], string> = {
   base: "bg-white border-gray-200",
   weekend: "bg-indigo-50 border-indigo-200",
   special: "bg-amber-50 border-amber-300",
+  // Smart pricing ne badla — upar (bhara) gulabi, neeche (khaali) hara
+  dynamic: "bg-rose-50 border-rose-200",
 };
+const LABEL: Record<Day["kind"], string> = { base: "text-gray-500", weekend: "text-indigo-700", special: "text-amber-800", dynamic: "text-rose-700" };
 
 const monthKey = (d: Date) => d.toISOString().slice(0, 7);
 
@@ -122,6 +128,7 @@ export default function RateCalendarPage() {
         <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded border bg-white" /> Normal</span>
         <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded border border-indigo-200 bg-indigo-50" /> Weekend</span>
         <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded border border-amber-300 bg-amber-50" /> Special (tap to remove)</span>
+        <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded border border-rose-200 bg-rose-50" /> Smart pricing</span>
       </div>
 
       {!days ? (
@@ -133,14 +140,17 @@ export default function RateCalendarPage() {
           {days.map((d) => (
             <button key={d.date} onClick={() => (d.kind === "special" ? clear(d) : setForm({ ...form, from: d.date, to: d.date }))}
               title={d.kind === "special" ? "Remove special rate" : "Set a special rate from this day"}
-              className={`rounded-lg border p-1.5 text-left min-h-16 ${KIND[d.kind]}`}>
+              className={`rounded-lg border p-1.5 text-left min-h-16 ${d.kind === "dynamic" && d.before != null && d.rate < d.before ? "bg-emerald-50 border-emerald-200" : KIND[d.kind]}`}>
               <span className="block text-xs text-gray-500">{Number(d.date.slice(8))}</span>
               <span className="block text-sm font-semibold text-gray-900">{inr(d.rate)}</span>
-              {d.label && <span className="block text-[10px] text-amber-800 truncate">{d.label}</span>}
+              {d.kind === "dynamic" && d.before != null && <span className="block text-[10px] text-gray-400 line-through">{inr(d.before)}</span>}
+              {d.label && <span className={`block text-[10px] truncate ${d.kind === "dynamic" && d.before != null && d.rate < d.before ? "text-emerald-700" : LABEL[d.kind]}`}>{d.label}</span>}
             </button>
           ))}
         </div>
       )}
+
+      <SmartPricing types={types.map((t) => ({ id: t.id, name: t.name }))} onChanged={load} />
 
       <form onSubmit={save} className="bg-white rounded-xl border border-gray-200 p-5">
         <h2 className="font-semibold text-gray-900 mb-3">Set a special rate (festival, wedding season, event)</h2>

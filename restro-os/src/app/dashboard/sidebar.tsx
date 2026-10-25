@@ -5,12 +5,13 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BadgePercent, ClipboardList, FileSpreadsheet, Store,
-  BellRing, BookOpen, CalendarCheck, ChefHat, ChevronRight, CreditCard, Gift, KeyRound, LayoutDashboard, LogOut,
+  BellRing, BookOpen, CalendarCheck, CalendarClock, ChefHat, ChevronRight, CreditCard, Gift, KeyRound, LayoutDashboard, LogOut,
   Menu as MenuIcon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, QrCode, ReceiptText, Settings,
   Smartphone, Sparkles, UserCog, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { canAccess, homeFor, type Section } from "@/lib/permissions";
 import { clearPageCache } from "@/lib/page-cache";
+import { beforeLogout } from "@/lib/offline-queue";
 import { InstallAppButton } from "@/components/install-app-button";
 import { DashLanguageSwitch } from "./dash-language";
 import { BranchSwitcher } from "./branch-switcher";
@@ -43,6 +44,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     title: "Sales",
     items: [
       { name: "Billing", href: "/dashboard/billing", icon: ReceiptText, section: "billing", tone: "bg-sky-50 text-sky-600" },
+      { name: "Reservations", href: "/dashboard/reservations", icon: CalendarClock, section: "reservations", tone: "bg-purple-50 text-purple-600" },
       { name: "GST report", href: "/dashboard/gst-report", icon: FileSpreadsheet, section: "insights", tone: "bg-emerald-50 text-emerald-700" },
       { name: "Customers", href: "/dashboard/customers", icon: Users, section: "customers", tone: "bg-pink-50 text-pink-600" },
       { name: "Rewards", href: "/dashboard/rewards", icon: Gift, section: "rewards", tone: "bg-rose-50 text-rose-600" },
@@ -151,6 +153,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked, outle
   };
 
   const handleLogout = async () => {
+    if (!(await beforeLogout())) return;
     await fetch("/api/auth/logout", { method: "POST" });
     clearPageCache();
     router.push("/login");

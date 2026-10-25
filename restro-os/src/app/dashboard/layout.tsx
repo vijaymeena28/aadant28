@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { DashboardSidebar } from "./sidebar";
 import { LogoutButton } from "./logout-button";
 import { OrderAlerts } from "./order-alerts";
+import { OfflineBar } from "./offline-bar";
 import { DashTranslator } from "./dash-language";
 import { userHasAccess } from "@/lib/subscription";
 import { getMembership } from "@/lib/api";
@@ -112,6 +113,7 @@ export default async function DashboardLayout({
         {children}
       </main>
       {session.restaurantId && hasAccess && <OrderAlerts />}
+      {session.restaurantId && hasAccess && <OfflineBar />}
       <DashTranslator />
     </div>
   );

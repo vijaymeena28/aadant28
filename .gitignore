@@ -5,3 +5,9 @@
 node_modules/
 
 .vercel
+
+# Promo video project (local only, not committed)
+promo-video/
+promo-video-hotel/
+promo-posters/
+promo-reels/

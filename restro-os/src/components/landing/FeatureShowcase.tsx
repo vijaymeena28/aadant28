@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import {
-  Armchair, BadgePercent, BarChart3, BellRing, BookOpen, CalendarCheck, Check, ChefHat, CirclePlus, Crown, Gift, Hand,
-  IndianRupee, Languages, Layers, LayoutDashboard, MessageCircle, Package, Printer, QrCode, ReceiptText, Smartphone, Star,
-  Timer, UserCog, UserRoundCheck, Users, type LucideIcon,
+  Armchair, BadgePercent, BarChart3, BellRing, BookOpen, CalendarCheck, CalendarClock, Check, ChefHat, CirclePlus, Crown, Gift, Hand,
+  FileSpreadsheet, IndianRupee, Languages, Layers, LayoutDashboard, MessageCircle, Package, Printer, QrCode, ReceiptText, Smartphone, Star,
+  Store, Timer, UserCog, UserRoundCheck, Users, WifiOff, type LucideIcon,
 } from "lucide-react";
 
 // Landing ka Features section — bento grid, har card mein us feature ka chhota "live" preview (HTML, photo nahi)
@@ -721,6 +721,112 @@ function WinBackPreview() {
   );
 }
 
+function ReservationsPreview() {
+  const rows = [
+    { t: "7:30 PM", n: "Sharma · 4 guests", note: "Birthday · T6", tag: <Pill tone="blue">Booked</Pill> },
+    { t: "8:00 PM", n: "Neha · 2 guests", note: "Window seat", tag: <Pill tone="green">Seated</Pill> },
+  ];
+  return (
+    <Stage className="h-full min-h-[260px]">
+      <div className="w-full max-w-[340px] grid grid-cols-2 gap-2">
+        <div className="rounded-xl bg-white shadow-sm p-3 space-y-2">
+          <p className="text-[9px] font-semibold tracking-wider text-gray-500">TONIGHT</p>
+          {rows.map((r) => (
+            <div key={r.t} className="space-y-0.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10.5px] font-bold">{r.t}</span>
+                {r.tag}
+              </div>
+              <p className="text-[10px] font-medium">{r.n}</p>
+              <p className="text-[9px] text-gray-500">{r.note}</p>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-xl bg-white shadow-sm p-3 space-y-2">
+          <p className="text-[9px] font-semibold tracking-wider text-gray-500">WAITLIST</p>
+          {[
+            { n: "Rahul · 3", w: "12 min" },
+            { n: "Priya · 5", w: "4 min" },
+          ].map((w, i) => (
+            <div key={w.n} className="space-y-1">
+              <p className="text-[10px] font-medium">{i + 1}. {w.n}</p>
+              <p className="text-[9px] text-gray-500">Waiting {w.w}</p>
+              {i === 0 && <span className="inline-block text-[9px] font-bold bg-[#25D366] text-white rounded-md px-1.5 py-0.5">Table ready →</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+function OfflinePreview() {
+  return (
+    <Stage className="bg-white/5">
+      <div className="w-full max-w-[240px] space-y-2">
+        <div className="rounded-xl bg-amber-400 text-[#0B2545] px-3 py-2 flex items-center gap-2">
+          <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="text-[10.5px] font-bold">No internet · 3 orders saved</span>
+        </div>
+        <div className="rounded-xl bg-white text-[#0B2545] shadow-sm p-3 text-[10px] space-y-1 font-[family-name:var(--font-mono)]">
+          <div className="flex justify-between font-bold"><span>OFF-3 · Table 5</span><span>₹540</span></div>
+          <p className="text-gray-500">KOT printed · Bill printed</p>
+        </div>
+        <div className="rounded-xl bg-emerald-500 text-white px-3 py-2 text-[10.5px] font-semibold">Back online · all synced ✓</div>
+      </div>
+    </Stage>
+  );
+}
+
+function MenuSyncPreview() {
+  return (
+    <Stage>
+      <div className="w-full max-w-[280px] space-y-2">
+        <div className="rounded-xl bg-[#0F2E57] text-white px-3 py-2">
+          <p className="text-[9px] text-white/60">FROM</p>
+          <p className="text-[11px] font-bold">Main branch · 84 dishes</p>
+        </div>
+        {[
+          { b: "Mall branch", c: "+6 new dishes · 3 price changes" },
+          { b: "Station branch", c: "+6 new dishes" },
+        ].map((x) => (
+          <div key={x.b} className="rounded-xl bg-white shadow-sm px-3 py-2 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-semibold">{x.b}</p>
+              <p className="text-[9px] text-gray-500 truncate">{x.c}</p>
+            </div>
+            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" strokeWidth={3} aria-hidden="true" />
+          </div>
+        ))}
+      </div>
+    </Stage>
+  );
+}
+
+function ExportPreview() {
+  const sheets = ["Bills", "Items", "Customers", "Menu", "Staff", "Stock"];
+  return (
+    <Stage>
+      <div className="w-full max-w-[280px] rounded-xl bg-white shadow-sm overflow-hidden">
+        <div className="bg-emerald-700 text-white px-3 py-2 flex items-center gap-2">
+          <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="text-[10.5px] font-bold">aadant28-data.xlsx</span>
+        </div>
+        <div className="p-2.5 text-[9.5px] font-[family-name:var(--font-mono)] space-y-1">
+          <div className="grid grid-cols-3 gap-1 font-bold text-gray-600"><span>Bill</span><span>Date</span><span className="text-right">Total</span></div>
+          <div className="grid grid-cols-3 gap-1"><span>#1042</span><span>24 Oct</span><span className="text-right">₹1,050</span></div>
+          <div className="grid grid-cols-3 gap-1"><span>#1043</span><span>24 Oct</span><span className="text-right">₹640</span></div>
+        </div>
+        <div className="flex flex-wrap gap-1 px-2.5 pb-2.5">
+          {sheets.map((x, i) => (
+            <span key={x} className={`text-[9px] rounded px-1.5 py-0.5 ${i === 0 ? "bg-emerald-100 text-emerald-800 font-semibold" : "bg-gray-100 text-gray-600"}`}>{x}</span>
+          ))}
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
 // ---------- features ----------
 
 const FEATURES: Feature[] = [
@@ -747,6 +853,30 @@ const FEATURES: Feature[] = [
     title: "Smart combos and upsells",
     text: "AADANT28 spots dishes your tables order together and suggests a combo price. Guests also see \"Goes well with\" as they add dishes.",
     points: ["Create a combo in one tap", "Raises your average bill"],
+  },
+  {
+    id: "reservations", audience: "counter", size: "wide", icon: CalendarClock, Preview: ReservationsPreview, isNew: true,
+    title: "Table reservations and waitlist",
+    text: "Take table bookings for later (\"tonight 8 PM, 4 guests\") and keep a waitlist when you are full. When a table is free, tell the guest on WhatsApp or SMS in one tap.",
+    points: ["Bookings by date, branch and table", "Waitlist shows how long each guest has waited", "Notes like birthday or window seat"],
+  },
+  {
+    id: "offline", audience: "counter", size: "third", dark: true, icon: WifiOff, Preview: OfflinePreview, isNew: true,
+    title: "Works without internet",
+    text: "Internet gone? Keep taking orders and printing KOTs and bills. Everything is saved on the device and sent to the server as soon as the net is back.",
+    points: ["No order is lost or added twice", "Prints on your Bluetooth printer"],
+  },
+  {
+    id: "menu-sync", audience: "owner", size: "half", icon: Store, Preview: MenuSyncPreview, isNew: true,
+    title: "One menu for all branches",
+    text: "Update the menu in one branch and send it to your other branches in one click. New dishes are added; you choose whether prices change too.",
+    points: ["See what will change before you send", "Each branch keeps its own sold-out list", "Price changes can be undone"],
+  },
+  {
+    id: "export", audience: "owner", size: "half", icon: FileSpreadsheet, Preview: ExportPreview, isNew: true,
+    title: "Download your data",
+    text: "Get your bills, items sold, customers, menu, staff and stock in one Excel file, for the dates you choose. Your data is always yours.",
+    points: ["Per branch or the whole restaurant", "Ready for your accountant"],
   },
   {
     id: "members", audience: "guests", size: "third", icon: Crown, Preview: MemberPreview, isNew: true,

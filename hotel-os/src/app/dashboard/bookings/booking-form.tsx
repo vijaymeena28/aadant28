@@ -295,7 +295,7 @@ export function BookingForm({
           </div>
           {rate === "" && special.length > 0 && (
             <p className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-2">
-              Calendar rates: {special.map((x) => `${x.date.slice(8)}/${x.date.slice(5, 7)} ${x.kind === "weekend" ? "weekend" : x.label || "special"} ${inr(x.rate)}`).join(" · ")}
+              Calendar rates: {special.map((x) => `${x.date.slice(8)}/${x.date.slice(5, 7)} ${x.kind === "weekend" ? "weekend" : x.kind === "dynamic" ? `smart ${x.label ?? ""}` : x.label || "special"} ${inr(x.rate)}`).join(" · ")}
             </p>
           )}
           {overCapacity && (

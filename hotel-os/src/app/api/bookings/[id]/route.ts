@@ -236,10 +236,15 @@ export async function PATCH(request: Request, { params }: Params) {
             if (clash) throw new HotelError(`Stay overlaps the next booking: ${clashMessage(clash)}`, 409);
           }
 
-          // Calendar wali booking — zyada ruka toh poore stay ke raat-raat rate dobara
+          // Calendar wali booking — zyada ruka toh sirf nayi raaton ka rate; pehle ki raatein booking ke waqt wale rate pe (lock)
           let nightRates = b.nightRates;
           if (Array.isArray(b.nightRates) && storedCheckOut > b.checkOut) {
-            nightRates = toStored(await nightlyRates(tx, b.roomTypeId, b.checkIn, storedCheckOut));
+            const kept = (b.nightRates as { date: string; rate: number }[]).filter((x) => x.date < dateKey(b.checkOut));
+            // Purani raatein poori mili toh unhe rakho; warna (purana data) pehle jaisa poora dobara
+            nightRates =
+              kept.length === nightsBetween(b.checkIn, b.checkOut)
+                ? [...kept, ...toStored(await nightlyRates(tx, b.roomTypeId, b.checkOut, storedCheckOut, { excludeBookingId: b.id }))]
+                : toStored(await nightlyRates(tx, b.roomTypeId, b.checkIn, storedCheckOut, { excludeBookingId: b.id }));
             await tx.booking.update({ where: { id: b.id }, data: { nightRates } });
           }
 
@@ -354,7 +359,7 @@ export async function PATCH(request: Request, { params }: Params) {
           let nightRates: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
           if (ratePerNight !== undefined && ratePerNight !== Number(b.ratePerNight)) nightRates = Prisma.DbNull;
           else if (Array.isArray(b.nightRates) && datesOrRoomChanged) {
-            const cal = await nightlyRates(tx, roomTypeId, checkIn, checkOut);
+            const cal = await nightlyRates(tx, roomTypeId, checkIn, checkOut, { excludeBookingId: b.id });
             nightRates = toStored(cal);
             ratePerNight = cal[0]?.rate ?? ratePerNight;
           }

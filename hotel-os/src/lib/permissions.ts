@@ -7,7 +7,7 @@ export type Role = "OWNER" | "MANAGER" | "CASHIER" | "KITCHEN" | "WAITER";
 export const ROLES: Role[] = ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"];
 
 // Hotel ke kaam ke saath common sections (staff, settings, plan, attendance)
-type CommonSection = "staff" | "settings" | "subscription" | "hr";
+type CommonSection = "staff" | "settings" | "subscription" | "hr" | "export";
 
 export type Section = CommonSection | HotelSection;
 
@@ -15,6 +15,8 @@ const ACCESS: Record<Section, Role[]> = {
   staff: ["OWNER", "MANAGER"],
   settings: ["OWNER", "MANAGER"],
   subscription: ["OWNER"],
+  // Poora data download (guest details waghera) — sirf owner
+  export: ["OWNER"],
   hr: ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"],
   ...HOTEL_ACCESS,
 };

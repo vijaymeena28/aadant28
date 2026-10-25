@@ -111,20 +111,25 @@ export async function DELETE() {
     const last = await db.priceChange.findFirst({ where: { restaurantId, undoneAt: null }, orderBy: { createdAt: "desc" } });
     if (!last) return jsonError("Nothing to undo", 404);
     const changes = (Array.isArray(last.changes) ? last.changes : []) as { kind: string; id: string; before: number }[];
-    // Beech mein dish delete ho gayi ho toh use chhod do
-    const outlet = await getOutlet(restaurantId, auth.ctx.outletId);
-    const [items, variants] = await Promise.all([
-      db.menuItem.findMany({ where: { id: { in: changes.filter((c) => c.kind === "item").map((c) => c.id) }, outletId: outlet?.id }, select: { id: true } }),
-      db.menuVariant.findMany({ where: { id: { in: changes.filter((c) => c.kind === "variant").map((c) => c.id) }, menuItem: { outletId: outlet?.id } }, select: { id: true } }),
+    // Beech mein dish delete ho gayi ho toh use chhod do. Restaurant ki koi bhi branch ho sakti hai
+    // ("Menu sync" ek saath kai branches ke daam badalta hai).
+    const ids = (kind: string) => changes.filter((c) => c.kind === kind).map((c) => c.id);
+    const mine = { outlet: { restaurantId } };
+    const [items, variants, addons] = await Promise.all([
+      db.menuItem.findMany({ where: { id: { in: ids("item") }, ...mine }, select: { id: true } }),
+      db.menuVariant.findMany({ where: { id: { in: ids("variant") }, menuItem: mine }, select: { id: true } }),
+      db.menuAddon.findMany({ where: { id: { in: ids("addon") }, menuItem: mine }, select: { id: true } }),
     ]);
-    const ok = new Set([...items.map((i) => i.id), ...variants.map((v) => v.id)]);
+    const ok = new Set([...items.map((i) => i.id), ...variants.map((v) => v.id), ...addons.map((a) => a.id)]);
     await db.$transaction([
       ...changes
         .filter((c) => ok.has(c.id))
         .map((c) =>
           c.kind === "item"
             ? db.menuItem.update({ where: { id: c.id }, data: { basePrice: c.before } })
-            : db.menuVariant.update({ where: { id: c.id }, data: { price: c.before } })
+            : c.kind === "addon"
+              ? db.menuAddon.update({ where: { id: c.id }, data: { price: c.before } })
+              : db.menuVariant.update({ where: { id: c.id }, data: { price: c.before } })
         ),
       db.priceChange.update({ where: { id: last.id }, data: { undoneAt: new Date() } }),
     ]);

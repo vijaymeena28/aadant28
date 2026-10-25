@@ -22,6 +22,8 @@ export type Section =
   | "payments"
   | "rewards"
   | "qrorders"
+  | "reservations"
+  | "export"
   | "inventory"
   | "hr";
 
@@ -45,6 +47,10 @@ const ACCESS: Record<Section, Role[]> = {
   payments: ["OWNER"],
   rewards: ["OWNER", "MANAGER", "CASHIER"],
   qrorders: ["OWNER", "MANAGER"],
+  // Table booking + waitlist — counter / waiter bhi (kitchen nahi)
+  reservations: ["OWNER", "MANAGER", "CASHIER", "WAITER"],
+  // Poora data download (customers ke phone waghera) — sirf owner
+  export: ["OWNER"],
   inventory: ["OWNER", "MANAGER", "KITCHEN"],
   hr: ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"],
 };
