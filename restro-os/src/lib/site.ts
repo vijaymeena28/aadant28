@@ -8,7 +8,7 @@ export const SITE_URL = "https://www.aadant28.in";
 export const SOCIAL_PROFILES: string[] = [];
 
 export const SITE_DESCRIPTION =
-  "AADANT28 (Aadant) — software for restaurants, hotels and billiard clubs. Restaurants: QR menu ordering, kitchen KOT, GST billing, loyalty and reports. Hotels: room booking, check-in/out, room QR service, housekeeping and GST bills. Billiard clubs: table timers, per-player bills and QR payments.";
+  "AADANT28 (Aadant): software for restaurants, hotels and billiard clubs. QR menu ordering, KOT, GST billing, room booking and table timers.";
 
 // Google/Bing ke liye business ki pehchaan — "Aadant" naam se bhi
 export function organizationJsonLd(sameAs: string[]) {

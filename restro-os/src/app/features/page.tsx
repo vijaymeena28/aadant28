@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Features Guide — QR Menu, KOT, GST Billing, Loyalty & Reports",
   alternates: { canonical: "/features" },
   description:
-    "A simple guide to every AADANT28 feature: QR menu and ordering, kitchen tickets, GST billing, offers, combos, loyalty, daily reports and more.",
+    "Every AADANT28 feature explained simply: QR menu, KOT, GST billing, reservations, offline billing, offers, loyalty and daily reports.",
 };
 
 // Saare features ka saada brief — har feature: kya hai, kaise chalta hai, fayda kya

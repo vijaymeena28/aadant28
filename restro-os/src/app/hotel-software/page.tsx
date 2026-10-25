@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: { absolute: "AADANT28 Hotel (Aadant 28) — Hotel Management Software for India" },
   description:
-    "Hotel software by AADANT28 (Aadant): room booking calendar, check-in/out with ID, room QR service, housekeeping, stock, GST bills, reports and WhatsApp to guests. Made for Indian hotels and guest houses.",
+    "AADANT28 hotel software: room booking calendar, check-in with ID, room QR service, housekeeping, smart pricing and GST bills for Indian hotels.",
   alternates: { canonical: "/hotel-software" },
   openGraph: {
     title: "AADANT28 Hotel (Aadant 28) — Hotel Management Software for India",

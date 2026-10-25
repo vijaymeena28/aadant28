@@ -8,7 +8,9 @@ import { OfferBanner } from "@/components/landing/OfferBanner";
 import { platformFeePercent } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Pricing — Restaurant, Hotel & Billiard Software Plans", alternates: { canonical: "/pricing" } };
+export const metadata: Metadata = { title: "Pricing — Restaurant, Hotel & Billiard Software Plans",
+  description: "AADANT28 plans for restaurant, hotel and billiard club software. All features included, pay monthly or yearly, no setup fee, taxes included.",
+  alternates: { canonical: "/pricing" } };
 
 export default async function PricingPage() {
   const [plans, hotelPlans, billiardPlans, offer] = await Promise.all([

@@ -7,7 +7,7 @@ import { FaqSection } from "@/components/landing/FaqSection";
 export const metadata: Metadata = {
   title: "Restaurant Billing & POS Software with GST and KOT",
   description:
-    "AADANT28 (Aadant 28) restaurant billing software: GST bills with CGST/SGST, KOT to kitchen screen or Bluetooth printer, table and counter orders, split payment, parcel and delivery, daily sales reports. Works on phone, tablet and computer.",
+    "AADANT28 restaurant billing software: GST bills, KOT to kitchen screen or printer, table and parcel orders, split payment and daily reports.",
   alternates: { canonical: "/restaurant-billing-software" },
   openGraph: {
     title: "Restaurant Billing & POS Software — AADANT28",

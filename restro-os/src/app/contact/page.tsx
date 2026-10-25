@@ -5,7 +5,9 @@ import { SocialButtons } from "@/components/landing/SocialButtons";
 import { getSocialLinks } from "@/lib/site-settings";
 import { BUSINESS } from "@/lib/business";
 
-export const metadata: Metadata = { title: "Contact Us — Free Demo of Restaurant & Hotel Software" };
+export const metadata: Metadata = { title: "Contact Us — Free Demo of Restaurant & Hotel Software",
+  description: "Contact AADANT28 for a free demo of our restaurant, hotel and billiard software. Call or WhatsApp 9057703502, or email support@aadant28.in.",
+};
 
 export default async function ContactPage() {
   const links = await getSocialLinks();

@@ -7,7 +7,7 @@ import { FaqSection } from "@/components/landing/FaqSection";
 export const metadata: Metadata = {
   title: "QR Code Menu & Table Ordering System for Restaurants",
   description:
-    "AADANT28 (Aadant 28) QR menu: guests scan the table QR, see your menu in English or Hindi, order and pay by UPI from their phone — no app download. Orders reach the kitchen instantly.",
+    "AADANT28 QR menu: guests scan the table QR, order in English or Hindi and pay by UPI. No app download. Orders reach the kitchen instantly.",
   alternates: { canonical: "/qr-menu-ordering" },
   openGraph: {
     title: "QR Code Menu & Table Ordering — AADANT28",

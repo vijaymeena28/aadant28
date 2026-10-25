@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: { absolute: "AADANT28 Billiard (Aadant 28) — Snooker & Pool Club Software for India" },
   description:
-    "Billiard club software by AADANT28 (Aadant): live timer for every table and player, fair split when players join or leave, start and pay from the table QR, food orders, GST bills and reports. Made for Indian snooker, pool and carom clubs.",
+    "AADANT28 billiard club software: live table timers, per-player bills, QR start and pay, food orders and GST bills for snooker and pool clubs.",
   alternates: { canonical: "/billiard-software" },
   openGraph: {
     title: "AADANT28 Billiard (Aadant 28) — Snooker & Pool Club Software for India",
