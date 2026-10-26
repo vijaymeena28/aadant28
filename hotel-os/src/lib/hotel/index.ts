@@ -10,6 +10,12 @@ const DAY_MS = 86_400_000;
 // Booking abhi room ko gher rahi hai (inke dates pe doosri booking nahi)
 export const ACTIVE_BOOKING = ["RESERVED", "CHECKED_IN"] as const;
 
+// OTA (iCal) ki booking room rokti hai — jab tak us guest ki yahan booking na bani ho
+// (bani toh wahi booking rokti hai; woh cancel / no-show hui toh OTA wali phir se rokti hai)
+export const BLOCK_BUSY: Prisma.ExternalBlockWhereInput = {
+  OR: [{ bookingId: null }, { booking: { is: { status: { in: ["CANCELLED", "NO_SHOW"] } } } }],
+};
+
 export const ID_TYPES = ["AADHAAR", "DL", "PASSPORT", "VOTER", "OTHER"] as const;
 export const BOOKING_SOURCES = ["WALK_IN", "PHONE", "ONLINE", "AGENT", "QR", "OTHER"] as const;
 export const PAY_METHODS = ["CASH", "UPI", "CARD", "OTHER"] as const;
@@ -66,7 +72,9 @@ export async function findClash(
   roomId: string,
   checkIn: Date,
   checkOut: Date,
-  excludeBookingId?: string
+  excludeBookingId?: string,
+  // OTA guest ka check-in — usi OTA booking se clash nahi
+  excludeBlockId?: string
 ) {
   const own = await tx.booking.findFirst({
     where: {
@@ -81,7 +89,7 @@ export async function findClash(
   if (own) return own;
   // OTA (Airbnb / Booking.com) ki booking — iCal se aayi
   const ext = await tx.externalBlock.findFirst({
-    where: { roomId, start: { lt: checkOut }, end: { gt: checkIn } },
+    where: { roomId, start: { lt: checkOut }, end: { gt: checkIn }, ...BLOCK_BUSY, ...(excludeBlockId ? { id: { not: excludeBlockId } } : {}) },
     select: { start: true, end: true, summary: true, importId: true },
   });
   if (!ext) return null;

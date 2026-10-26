@@ -7,6 +7,7 @@ import { confirmDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { api, btnPrimary, btnSoft, input, peekApi } from "@/lib/hotel/ui";
 import { OtaEmails } from "./ota-emails";
+import { SetupGuide } from "./setup-guide";
 
 // OTA calendar sync (iCal) — Airbnb / Booking.com / Agoda. Ek room do jagah se book na ho.
 interface Imp {
@@ -97,8 +98,13 @@ export default function ChannelsPage() {
       <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4 text-sm text-gray-700 space-y-1">
         <p><b>1. Our calendar → the site:</b> copy the room&apos;s link and paste it in the site&apos;s &ldquo;Import calendar&rdquo;. Our bookings then block the room there.</p>
         <p><b>2. Site&apos;s calendar → here:</b> copy the site&apos;s &ldquo;Export calendar&rdquo; link and add it here. Their bookings block the room here.</p>
-        <p className="text-xs text-gray-500">Sites refresh calendars every few hours, so keep a small gap. Calendars here refresh every hour and when you press Sync.</p>
+        <p className="text-xs text-gray-500">
+          Calendars here update by themselves once a day, and right away when you press <b>Sync</b>. Sites also take a few hours to read our calendar,
+          so press <b>Sync all now</b> when a site sends you a new booking and before giving a room to a walk-in.
+        </p>
       </div>
+
+      <SetupGuide />
 
       {/* MMT / Goibibo iCal nahi dete — bina channel manager ke double booking se bachne ke tips */}
       <details className="bg-amber-50 rounded-xl border border-amber-200 p-4 mb-4 text-sm text-gray-700">

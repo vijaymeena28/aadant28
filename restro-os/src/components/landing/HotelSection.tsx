@@ -325,7 +325,7 @@ const FEATURES: Feature[] = [
     id: "ota", audience: "owner", icon: Globe, Preview: OtaPreview, isNew: true,
     title: "Airbnb, Booking.com & Agoda sync",
     text: "Calendar links keep the same room from being booked on two sites. Their bookings block the room here and yours block it there.",
-    points: ["Syncs every hour", "Alert if a site's link stops working", "Works with any site that gives an iCal link"],
+    points: ["Updates by itself, and right away with one tap", "Alert if a site's link stops working", "Works with any site that gives an iCal link"],
   },
   {
     id: "branches", audience: "owner", icon: Building2,

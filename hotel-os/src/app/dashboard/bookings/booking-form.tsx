@@ -30,17 +30,20 @@ export function BookingForm({
   today,
   initialRoomId,
   initialWalkIn,
+  initialBlock,
   onClose,
 }: {
   today: string;
   initialRoomId?: string | null;
   initialWalkIn?: boolean;
+  // Airbnb / Booking.com ki booking ka guest — wahi room, check-out tak
+  initialBlock?: { id: string; site: string; checkOut: string } | null;
   onClose: () => void;
 }) {
   const router = useRouter();
   const [walkIn, setWalkIn] = useState(!!initialWalkIn);
   const [checkIn, setCheckIn] = useState(today);
-  const [checkOut, setCheckOut] = useState(addDaysKey(today, 1));
+  const [checkOut, setCheckOut] = useState(initialBlock && initialBlock.checkOut > today ? initialBlock.checkOut : addDaysKey(today, 1));
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
   const [rooms, setRooms] = useState<AvailRoom[] | null>(null);
   const [roomId, setRoomId] = useState(initialRoomId ?? "");
@@ -50,7 +53,7 @@ export function BookingForm({
   const [adults, setAdults] = useState("2");
   const [children, setChildren] = useState("0");
   const [extraBeds, setExtraBeds] = useState("0");
-  const [source, setSource] = useState("PHONE");
+  const [source, setSource] = useState(initialBlock ? "ONLINE" : "PHONE");
   const [notes, setNotes] = useState("");
   const [guest, setGuest] = useState({ phone: "", name: "", email: "", address: "", idType: "AADHAAR", idNumber: "" });
   const [returning, setReturning] = useState<number | null>(null);
@@ -76,7 +79,7 @@ export function BookingForm({
     if (checkOut <= checkIn) return;
     let stale = false;
     setRooms(null);
-    api<AvailRoom[]>(`/hotel/api/availability?checkIn=${checkIn}&checkOut=${checkOut}`).then((r) => {
+    api<AvailRoom[]>(`/hotel/api/availability?checkIn=${checkIn}&checkOut=${checkOut}${initialBlock ? `&block=${initialBlock.id}` : ""}`).then((r) => {
       if (stale) return;
       if (r.ok) setRooms(r.data);
       else toast.error(r.error);
@@ -87,6 +90,7 @@ export function BookingForm({
     return () => {
       stale = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkIn, checkOut]);
 
   const usable = (r: AvailRoom) => r.free && (!walkIn || r.status === "AVAILABLE");
@@ -165,6 +169,7 @@ export function BookingForm({
       walkIn,
       guest: { ...guest, idType: guest.idNumber ? guest.idType : "", foreignInfo: foreign },
       advance: Number(advance.amount) > 0 ? advance : undefined,
+      fromBlockId: initialBlock?.id,
     });
     setSaving(false);
     if (!r.ok) return toast.error(r.error);
@@ -191,6 +196,13 @@ export function BookingForm({
         </div>
 
         <div className="p-5 space-y-5">
+          {/* OTA guest — naam / phone / ID yahan bharo; paisa site pe diya ho toh rate badlo */}
+          {initialBlock && (
+            <div className="rounded-xl bg-purple-50 border border-purple-200 p-3 text-sm text-purple-900">
+              <p className="font-semibold">Guest who booked on {initialBlock.site}</p>
+              <p className="mt-0.5">Fill in their name, phone and ID. If they already paid on {initialBlock.site}, set the room rate to what you receive (or 0) so the bill does not ask them again.</p>
+            </div>
+          )}
           {/* Walk-in / reservation */}
           <div role="radiogroup" aria-label="Booking type" className="grid grid-cols-2 gap-2">
             {[

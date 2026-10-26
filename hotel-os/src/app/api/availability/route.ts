@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
-import { ACTIVE_BOOKING, parseDateKey } from "@/lib/hotel";
+import { ACTIVE_BOOKING, BLOCK_BUSY, parseDateKey } from "@/lib/hotel";
 
 // In dates pe kaunse rooms khaali — booking form ki room list
 // ?checkIn=2026-10-08&checkOut=2026-10-10&exclude=<bookingId> (booking badalte waqt apni booking na gine)
@@ -35,7 +35,12 @@ export async function GET(request: Request) {
     ]);
 
     // OTA (iCal) se aayi bookings bhi
-    const external = await db.externalBlock.findMany({ where: { start: { lt: checkOut }, end: { gt: checkIn }, roomId: { in: rooms.map((r) => r.id) } }, select: { roomId: true } });
+    // ?block= — OTA guest ka check-in: usi OTA booking ko busy mat gino
+    const block = url.searchParams.get("block");
+    const external = await db.externalBlock.findMany({
+      where: { start: { lt: checkOut }, end: { gt: checkIn }, roomId: { in: rooms.map((r) => r.id) }, ...BLOCK_BUSY, ...(block ? { id: { not: block } } : {}) },
+      select: { roomId: true },
+    });
     const busy = new Set([...clashes.map((c) => c.roomId), ...external.map((e) => e.roomId)]);
     rooms.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
 

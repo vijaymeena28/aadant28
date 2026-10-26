@@ -21,13 +21,30 @@ interface BoardRoom {
   roomType: string;
   stay: { bookingId: string; guestName: string; guestPhone: string; checkIn: string; checkOut: string; guests: number; departing: boolean } | null;
   arrival: { bookingId: string; guestName: string } | null;
+  // Airbnb / Booking.com ki booking — guest ka check-in yahan abhi baaki
+  ota: OtaArrival | null;
 }
+
+interface OtaArrival {
+  blockId: string;
+  site: string;
+  roomId: string;
+  roomNumber: string;
+  checkIn: string;
+  checkOut: string;
+  late: boolean;
+}
+
+// OTA guest ka check-in — booking form wahi room, dates aur woh OTA booking ke saath
+const otaCheckInHref = (o: OtaArrival) =>
+  `/dashboard/bookings?new=1&walkin=1&room=${o.roomId}&block=${o.blockId}&site=${encodeURIComponent(o.site)}&out=${o.checkOut}`;
 
 interface Board {
   today: string;
   rooms: BoardRoom[];
   stats: { total: number; occupied: number; available: number; cleaning: number; maintenance: number; occupancy: number; arrivals: number; departures: number };
   arrivals: { bookingId: string; bookingNumber: string; guestName: string; guestPhone: string; roomNumber: string; checkIn: string; late: boolean }[];
+  otaArrivals: OtaArrival[];
   departures: { bookingId: string; guestName: string; roomNumber: string; checkOut: string; late: boolean }[];
 }
 
@@ -123,9 +140,9 @@ export default function RoomBoardPage() {
       </div>
 
       {/* Aaj aane / jaane wale */}
-      {(board.arrivals.length > 0 || board.departures.length > 0) && (
+      {(board.arrivals.length > 0 || (board.otaArrivals ?? []).length > 0 || board.departures.length > 0) && (
         <div className="grid md:grid-cols-2 gap-4 mb-5">
-          {board.arrivals.length > 0 && (
+          {(board.arrivals.length > 0 || (board.otaArrivals ?? []).length > 0) && (
             <div className="bg-white rounded-xl border border-gray-200 p-4">
               <h2 className="font-semibold text-gray-900 mb-2 flex items-center gap-2"><LogIn className="w-4 h-4 text-indigo-600" aria-hidden="true" /> Arrivals</h2>
               <ul className="divide-y">
@@ -148,6 +165,18 @@ export default function RoomBoardPage() {
                         No-show
                       </button>
                     )}
+                  </li>
+                ))}
+                {/* Airbnb / Booking.com se — naam yahan nahi aata, check-in pe bharo */}
+                {(board.otaArrivals ?? []).map((o) => (
+                  <li key={o.blockId}>
+                    <Link href={otaCheckInHref(o)} className="flex items-center justify-between gap-2 py-2 hover:bg-gray-50 rounded-lg px-1">
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium truncate">{o.site} guest</span>
+                        <span className="block text-xs text-gray-500">Room {o.roomNumber} · till {shortDate(o.checkOut)}{o.late ? ` · since ${shortDate(o.checkIn)}` : ""}</span>
+                      </span>
+                      <span className="shrink-0 text-xs text-[#1558B0] font-medium">Check in →</span>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -223,6 +252,8 @@ export default function RoomBoardPage() {
                     </>
                   ) : r.arrival ? (
                     <p className="text-[11px] text-indigo-700 font-medium mt-1 truncate">Arriving: {r.arrival.guestName}</p>
+                  ) : r.ota ? (
+                    <p className="text-[11px] text-purple-700 font-medium mt-1 truncate">{r.ota.site} guest · till {shortDate(r.ota.checkOut)}</p>
                   ) : (
                     <p className="text-[11px] text-gray-600 mt-1">{ROOM_STATUS[r.status].label}</p>
                   )}
@@ -270,7 +301,17 @@ export default function RoomBoardPage() {
                   Check in {selected.arrival.guestName}
                 </Link>
               )}
-              {selected.status === "AVAILABLE" && !selected.arrival && (
+              {selected.ota && !selected.stay && (
+                <>
+                  <p className="text-sm text-purple-800 bg-purple-50 border border-purple-200 rounded-lg p-2">
+                    Booked on {selected.ota.site}: {shortDate(selected.ota.checkIn)} → {shortDate(selected.ota.checkOut)}
+                  </p>
+                  <Link href={otaCheckInHref(selected.ota)} className={`${btnPrimary} text-center`}>
+                    Check in {selected.ota.site} guest
+                  </Link>
+                </>
+              )}
+              {selected.status === "AVAILABLE" && !selected.arrival && !selected.ota && (
                 <Link href={`/dashboard/bookings?new=1&walkin=1&room=${selected.id}`} className={`${btnPrimary} text-center`}>
                   Walk-in check-in
                 </Link>

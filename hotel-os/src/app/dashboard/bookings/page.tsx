@@ -186,6 +186,7 @@ function Bookings() {
           today={today}
           initialRoomId={params.get("room")}
           initialWalkIn={params.get("walkin") === "1"}
+          initialBlock={params.get("block") ? { id: params.get("block")!, site: params.get("site") || "Other site", checkOut: params.get("out") || "" } : null}
           onClose={closeForm}
         />
       )}

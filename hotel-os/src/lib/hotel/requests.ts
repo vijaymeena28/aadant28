@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { ACTIVE_BOOKING, money, roomGstPercent } from "@/lib/hotel";
+import { ACTIVE_BOOKING, BLOCK_BUSY, money, roomGstPercent } from "@/lib/hotel";
 
 // QR se customer booking — token, khaali rooms, andaaze ka hisaab
 
@@ -64,7 +64,7 @@ export async function freeRooms(outletId: string, checkIn: Date, checkOut: Date,
     }),
   ]);
   // OTA (iCal) se aayi bookings bhi
-  const external = await db0.externalBlock.findMany({ where: { start: { lt: checkOut }, end: { gt: checkIn }, roomId: { in: rooms.map((r) => r.id) } }, select: { roomId: true } });
+  const external = await db0.externalBlock.findMany({ where: { start: { lt: checkOut }, end: { gt: checkIn }, roomId: { in: rooms.map((r) => r.id) }, ...BLOCK_BUSY }, select: { roomId: true } });
   const busy = new Set([...clashes.map((c) => c.roomId), ...external.map((e) => e.roomId)]);
   return rooms
     .filter((r) => !busy.has(r.id))

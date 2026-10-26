@@ -1505,12 +1505,14 @@ model Booking {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  outlet   Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  guest    Guest            @relation(fields: [guestId], references: [id])
-  room     Room             @relation(fields: [roomId], references: [id])
-  roomType RoomType         @relation(fields: [roomTypeId], references: [id])
-  charges  BookingCharge[]
-  payments BookingPayment[]
+  outlet        Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  guest         Guest            @relation(fields: [guestId], references: [id])
+  room          Room             @relation(fields: [roomId], references: [id])
+  roomType      RoomType         @relation(fields: [roomTypeId], references: [id])
+  charges       BookingCharge[]
+  payments      BookingPayment[]
+  // Airbnb / Booking.com ki booking se bani (OTA guest ka check-in)
+  externalBlock ExternalBlock?
 
   @@unique([outletId, bookingNumber])
   @@index([outletId, status, checkIn])
@@ -2027,7 +2029,11 @@ model ExternalBlock {
   start     DateTime @db.Date
   end       DateTime @db.Date
   summary   String?
+  // Is OTA booking ka guest aaya aur yahan booking bani — tab room ye block nahi, wo booking rokti hai
+  bookingId String?  @unique
   createdAt DateTime @default(now())
+
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
 
   @@unique([importId, uid])
   @@index([roomId, start])

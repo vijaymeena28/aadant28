@@ -9,7 +9,7 @@ import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
 import { jsonError, requireAuth } from "@/lib/api";
 import { nextSeq } from "@/lib/counter";
 import {
-  BOOKING_SOURCES, HotelError, ID_TYPES, foreignSchema, PAY_METHODS, clashMessage, cleanPhone, computeBill, dateKey, findClash, lockRoom,
+  BLOCK_BUSY, BOOKING_SOURCES, HotelError, ID_TYPES, foreignSchema, PAY_METHODS, clashMessage, cleanPhone, computeBill, dateKey, findClash, lockRoom,
   money, nightsBetween, parseDateKey, today,
 } from "@/lib/hotel";
 
@@ -124,6 +124,8 @@ const createSchema = z.object({
   advance: z
     .object({ amount: z.coerce.number().min(0).max(5000000), method: z.enum(PAY_METHODS) })
     .optional(),
+  // Airbnb / Booking.com ki booking (iCal) ka guest aaya — wahi room, woh OTA booking is booking se jud jaati hai
+  fromBlockId: z.string().max(60).optional(),
 });
 
 // Nayi booking (aage ki) ya walk-in (abhi check-in)
@@ -170,7 +172,14 @@ export async function POST(request: Request) {
         );
       }
 
-      const clash = await findClash(tx, room.id, checkIn, checkOut);
+      // OTA booking se — wahi room ki, aur abhi tak kisi chalti booking se judi na ho
+      const block = d.fromBlockId
+        ? await tx.externalBlock.findFirst({ where: { id: d.fromBlockId, roomId: room.id, ...BLOCK_BUSY }, select: { id: true, importId: true } })
+        : null;
+      if (d.fromBlockId && !block) throw new HotelError("This booking from the other site is already checked in, or was removed in the last sync", 409);
+      const site = block ? (await tx.roomCalendarImport.findUnique({ where: { id: block.importId }, select: { name: true } }))?.name ?? "Other site" : null;
+
+      const clash = await findClash(tx, room.id, checkIn, checkOut, undefined, block?.id);
       if (clash) throw new HotelError(clashMessage(clash), 409);
 
       // Purana guest (same phone) — details naye se update
@@ -209,7 +218,7 @@ export async function POST(request: Request) {
           roomId: room.id,
           roomTypeId: room.roomTypeId,
           status: d.walkIn ? "CHECKED_IN" : "RESERVED",
-          source: d.walkIn ? "WALK_IN" : d.source,
+          source: block ? "ONLINE" : d.walkIn ? "WALK_IN" : d.source,
           checkIn,
           checkOut,
           adults: d.adults,
@@ -219,10 +228,12 @@ export async function POST(request: Request) {
           nightRates: useCalendar && calendar.length ? toStored(calendar) : undefined,
           extraBedRate: room.roomType.extraBedRate,
           checkedInAt: d.walkIn ? new Date() : null,
-          notes: d.notes || null,
+          notes: (site ? [`${site} booking`, d.notes].filter(Boolean).join(" · ") : d.notes) || null,
           createdById: ctx.userId,
         },
       });
+      // OTA booking ab is booking se judi — room ab yahi booking rokti hai
+      if (block) await tx.externalBlock.update({ where: { id: block.id }, data: { bookingId: created.id } });
 
       if (d.advance && d.advance.amount > 0) {
         await tx.bookingPayment.create({

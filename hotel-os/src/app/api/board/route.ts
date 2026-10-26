@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
-import { dateKey, today } from "@/lib/hotel";
+import { BLOCK_BUSY, dateKey, today } from "@/lib/hotel";
 
 // Room board — har room ka haal + aaj aane/jaane wale
 export async function GET() {
@@ -28,9 +28,31 @@ export async function GET() {
       }),
     ]);
 
+    // Airbnb / Booking.com ki booking jo aaj chal rahi hai aur guest ka check-in yahan abhi nahi hua
+    const otaBlocks = await db.externalBlock.findMany({
+      where: { roomId: { in: rooms.map((r) => r.id) }, start: { lte: now }, end: { gt: now }, ...BLOCK_BUSY },
+      orderBy: { start: "asc" },
+      select: { id: true, roomId: true, start: true, end: true, importId: true },
+    });
+    const sites = new Map(
+      (await db.roomCalendarImport.findMany({ where: { id: { in: [...new Set(otaBlocks.map((b) => b.importId))] } }, select: { id: true, name: true } })).map((i) => [i.id, i.name])
+    );
+    const otaArrivals = otaBlocks
+      .filter((b) => !inHouse.some((s) => s.roomId === b.roomId))
+      .map((b) => ({
+        blockId: b.id,
+        site: sites.get(b.importId) ?? "Other site",
+        roomId: b.roomId,
+        roomNumber: rooms.find((r) => r.id === b.roomId)?.number ?? "",
+        checkIn: dateKey(b.start),
+        checkOut: dateKey(b.end),
+        late: b.start < now,
+      }));
+
     rooms.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
     const stayByRoom = new Map(inHouse.map((b) => [b.roomId, b]));
     const arrivalByRoom = new Map(arrivals.map((b) => [b.roomId, b]));
+    const otaByRoom = new Map(otaArrivals.map((b) => [b.roomId, b]));
 
     const board = rooms.map((r) => {
       const stay = stayByRoom.get(r.id);
@@ -55,6 +77,7 @@ export async function GET() {
             }
           : null,
         arrival: arrival ? { bookingId: arrival.id, guestName: arrival.guest.name } : null,
+        ota: otaByRoom.get(r.id) ?? null,
       };
     });
 
@@ -74,7 +97,7 @@ export async function GET() {
           cleaning: count("CLEANING"),
           maintenance: count("MAINTENANCE"),
           occupancy: sellable > 0 ? Math.round((occupied / sellable) * 100) : 0,
-          arrivals: arrivals.length,
+          arrivals: arrivals.length + otaArrivals.length,
           departures: inHouse.filter((b) => b.checkOut <= now).length,
         },
         arrivals: arrivals.map((a) => ({
@@ -86,6 +109,7 @@ export async function GET() {
           checkIn: dateKey(a.checkIn),
           late: a.checkIn < now,
         })),
+        otaArrivals,
         departures: inHouse
           .filter((b) => b.checkOut <= now)
           .map((b) => ({
