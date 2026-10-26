@@ -7,7 +7,6 @@ import { BedDouble, Camera, Clock, MapPin, Minus, Phone, Plus, Users, X } from "
 import { ID_TYPES, addDaysKey, inr, input, shortDate } from "@/lib/hotel/ui";
 import { idPhotoDataUrl } from "@/lib/hotel/photo";
 import { MAX_ID_PHOTOS } from "@/lib/hotel/id-photos";
-import type { OtherGuest } from "@/lib/hotel/other-guests";
 import { RoomPortal } from "./room-portal";
 
 // Booking QR (reception) scan karke customer khud booking request bhejta hai (bina login).
@@ -37,6 +36,8 @@ interface Info {
 }
 
 const label = "block text-sm font-medium text-gray-700";
+// Guest 2, 3… ka card
+type CardGuest = { name: string; idType: string; idNumber: string };
 // Sab photos milake ek request mein — server 4.5 MB tak leta hai
 const MAX_TOTAL_CHARS = 4_000_000;
 
@@ -68,11 +69,13 @@ export default function GuestBookingPage() {
   const [typeId, setTypeId] = useState("");
   const [roomId, setRoomId] = useState("");
   const [g, setG] = useState({ name: "", phone: "", email: "", address: "", idType: "AADHAAR", idNumber: "", notes: "" });
-  // guest: 0 = main guest, 1.. = others[n-1]
-  const [photos, setPhotos] = useState<{ data: string; guest: number }[]>([]);
-  const [others, setOthers] = useState<OtherGuest[]>([]);
+  // Guest 2, 3… (adults) aur bachhe — ginti ke hisaab se apne aap
+  const [otherAdults, setOtherAdults] = useState<CardGuest[]>([]);
+  const [kids, setKids] = useState<CardGuest[]>([]);
+  // owner: "me" = Guest 1, "a0".. = otherAdults[n], "k0".. = kids[n] — ginti badle toh bhi photo apne guest ke saath
+  const [photos, setPhotos] = useState<{ data: string; owner: string }[]>([]);
   // Kis guest ki photo abhi padh rahe hain
-  const [photoBusy, setPhotoBusy] = useState<number | null>(null);
+  const [photoBusy, setPhotoBusy] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
   // Dates badle → khaali rooms aur daam dobara
@@ -102,25 +105,25 @@ export default function GuestBookingPage() {
     if (roomId && type && !type.freeRooms.some((r) => r.id === roomId)) setRoomId("");
   }, [type, roomId]);
 
-  // Ek ya kai photos ek saath (gallery se), aage-peeche dono bhi — guest: 0 = main, 1.. = others[n-1]
-  const onPhoto = async (guest: number, e: React.ChangeEvent<HTMLInputElement>) => {
+  // Ek ya kai photos ek saath (gallery se), aage-peeche dono bhi
+  const onPhoto = async (owner: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
     if (!files.length) return;
     if (files.some((f) => !f.type.startsWith("image/"))) return toast.error("Please choose photos only");
     const room = MAX_ID_PHOTOS - photos.length;
     if (files.length > room) toast.error(`You can add up to ${MAX_ID_PHOTOS} ID photos in all`);
-    setPhotoBusy(guest);
+    setPhotoBusy(owner);
     try {
       const next = [...photos];
       for (const f of files.slice(0, room)) {
-        // Thodi chhoti — 10 photos bhi ek saath jaa sakein, akshar phir bhi saaf
-        const url = await idPhotoDataUrl(f, 1200, 0.78);
+        // Chhoti — 20 photos bhi ek saath jaa sakein, akshar phir bhi saaf
+        const url = await idPhotoDataUrl(f, 1000, 0.72);
         if (next.reduce((n, p) => n + p.data.length, 0) + url.length > MAX_TOTAL_CHARS) {
           toast.error("These photos are too large together. Please send fewer photos.");
           break;
         }
-        next.push({ data: url, guest });
+        next.push({ data: url, owner });
       }
       setPhotos(next);
     } catch {
@@ -130,23 +133,20 @@ export default function GuestBookingPage() {
     }
   };
 
-  // Guests ki ginti kam ki — zyada wale cards (aur unki photos) hata do
+  // Ginti badli — utne hi cards (purane bhare hue bache rahein); hate hue guests ki photos bhi hatao
   useEffect(() => {
-    const max = Math.max(0, adults + children - 1);
-    if (others.length <= max) return;
-    setOthers((o) => o.slice(0, max));
-    setPhotos((p) => p.filter((x) => x.guest <= max));
-  }, [adults, children, others.length]);
-
-  // Saath aaye guest ka card hatao — uski photos bhi, aur baad walon ka number ek kam
-  const removeOther = (i: number) => {
-    setOthers(others.filter((_, j) => j !== i));
-    setPhotos(photos.filter((p) => p.guest !== i + 1).map((p) => (p.guest > i + 1 ? { ...p, guest: p.guest - 1 } : p)));
-  };
+    const blank = (): CardGuest => ({ name: "", idType: "AADHAAR", idNumber: "" });
+    const fit = (list: CardGuest[], n: number) => (list.length === n ? list : list.length > n ? list.slice(0, n) : [...list, ...Array.from({ length: n - list.length }, blank)]);
+    setOtherAdults((l) => fit(l, Math.max(0, adults - 1)));
+    setKids((l) => fit(l, children));
+    setPhotos((p) =>
+      p.filter((x) => x.owner === "me" || (x.owner[0] === "a" ? Number(x.owner.slice(1)) < adults - 1 : Number(x.owner.slice(1)) < children))
+    );
+  }, [adults, children]);
 
   // Ek guest ki photos + "add" button
-  const photoPicker = (guest: number, who: string) => {
-    const mine = photos.map((p, i) => ({ ...p, i })).filter((p) => p.guest === guest);
+  const photoPicker = (owner: string, who: string) => {
+    const mine = photos.map((p, i) => ({ ...p, i })).filter((p) => p.owner === owner);
     return (
       <div>
         {mine.length > 0 && (
@@ -166,8 +166,8 @@ export default function GuestBookingPage() {
         {photos.length < MAX_ID_PHOTOS && (
           <label className="mt-2 flex items-center justify-center gap-2 h-12 rounded-xl border-2 border-dashed text-sm font-medium cursor-pointer border-[#9CC4F0] text-[#1558B0]">
             {mine.length ? <Plus className="w-4 h-4" aria-hidden="true" /> : <Camera className="w-4 h-4" aria-hidden="true" />}
-            {photoBusy === guest ? "Reading photo…" : mine.length ? "Add back side / another photo" : "Take or upload ID photo"}
-            <input type="file" accept="image/*" multiple onChange={(e) => onPhoto(guest, e)} disabled={photoBusy !== null} className="hidden" />
+            {photoBusy === owner ? "Reading photo…" : mine.length ? "Add back side / another photo" : "Take or upload ID photo"}
+            <input type="file" accept="image/*" multiple onChange={(e) => onPhoto(owner, e)} disabled={photoBusy !== null} className="hidden" />
           </label>
         )}
       </div>
@@ -177,14 +177,19 @@ export default function GuestBookingPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!type) return toast.error("Please choose a room type");
-    if (!photos.some((p) => p.guest === 0)) return toast.error("Please add a photo of your ID");
-    if (1 + others.length > adults + children) return toast.error(`You added ${1 + others.length} guests but chose ${adults + children}. Please fix the number of guests.`);
+    if (!photos.some((p) => p.owner === "me")) return toast.error("Please add the ID photo of guest 1");
+    const noPhoto = otherAdults.findIndex((_, i) => !photos.some((p) => p.owner === `a${i}`));
+    if (noPhoto >= 0) return toast.error(`Please add the ID photo of guest ${noPhoto + 2}`);
+    // Server ko: Guest 2.. = adults pehle, phir bachhe; photo ka guest number usi kram mein
+    const otherGuests = [...otherAdults.map((x) => ({ ...x, child: false })), ...kids.map((x) => ({ ...x, child: true, idType: x.idNumber ? x.idType : "" }))];
+    const guestNo = (owner: string) => (owner === "me" ? 0 : owner[0] === "a" ? Number(owner.slice(1)) + 1 : otherAdults.length + Number(owner.slice(1)) + 1);
+    const idPhotos = photos.map((p) => ({ data: p.data, guest: guestNo(p.owner) }));
     setSending(true);
     try {
       const res = await fetch(`/hotel/api/public/booking/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checkIn, checkOut, adults, children, roomTypeId: type.id, roomId: roomId || null, ...g, otherGuests: others, idPhotos: photos }),
+        body: JSON.stringify({ checkIn, checkOut, adults, children, roomTypeId: type.id, roomId: roomId || null, ...g, otherGuests, idPhotos }),
       });
       const j = await res.json();
       if (!j.success) {
@@ -349,12 +354,16 @@ export default function GuestBookingPage() {
               <p className="text-xs text-gray-500 mt-1">The hotel may give you another room of the same type.</p>
             </div>
           )}
-          {tooMany && <p className="text-sm text-amber-700 mt-3">This room fits {type!.maxAdults} adults and {type!.maxChildren} children. Choose a bigger room or ask the reception.</p>}
+          {tooMany && (
+            <p className="text-sm text-amber-700 mt-3">
+              This room is for {type!.maxAdults} adults and {type!.maxChildren} children. You can still send the request — the hotel will tell you if an extra bed or a bigger room is needed.
+            </p>
+          )}
         </section>
 
         {/* 3. Guest details */}
         <section className="bg-white rounded-2xl border border-[#D5E7FB] p-4 space-y-3">
-          <h2 className="font-semibold text-gray-900">3. Your details</h2>
+          <h2 className="font-semibold text-gray-900">3. Guest 1 — your details</h2>
           <label className={label}>
             Full name *
             <input className={`${input} mt-1`} value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} required maxLength={80} autoComplete="name" />
@@ -378,7 +387,7 @@ export default function GuestBookingPage() {
           <div>
             <p className={label}>Photo of your ID *</p>
             <p className="text-xs text-gray-500">Front and back are fine too. Only the hotel staff can see ID photos.</p>
-            {photoPicker(0, "Your")}
+            {photoPicker("me", "Guest 1")}
           </div>
           <label className={label}>
             Email <span className="font-normal text-gray-500">(optional)</span>
@@ -394,28 +403,19 @@ export default function GuestBookingPage() {
           </label>
         </section>
 
-        {/* 4. Saath aaye guests — optional, har ek ka naam + ID + photo */}
+        {/* 4. Baaki guests — ginti ke hisaab se apne aap: adults (naam + ID + photo zaroori), phir bachhe (sirf naam) */}
         {adults + children > 1 && (
           <section className="bg-white rounded-2xl border border-[#D5E7FB] p-4 space-y-3">
             <div>
-              <h2 className="font-semibold text-gray-900">4. Other guests <span className="font-normal text-gray-500 text-sm">(optional)</span></h2>
-              {others.length < adults + children - 1 && (
-                <p className="text-sm text-gray-500 mt-0.5">
-                  You are {adults + children} guests. Add the details of the other {adults + children - 1 - others.length} to save time at check-in.
-                </p>
-              )}
+              <h2 className="font-semibold text-gray-900">4. Other guests</h2>
+              <p className="text-sm text-gray-500 mt-0.5">Details of everyone staying. For children only the name is needed.</p>
             </div>
-            {others.map((o, i) => {
-              const set = (patch: Partial<OtherGuest>) => setOthers(others.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+            {otherAdults.map((o, i) => {
+              const n = i + 2;
+              const set = (patch: Partial<CardGuest>) => setOtherAdults(otherAdults.map((x, j) => (j === i ? { ...x, ...patch } : x)));
               return (
-                <div key={i} className="rounded-xl border border-gray-200 p-3 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="font-semibold text-gray-900">Guest {i + 2}</p>
-                    <button type="button" onClick={() => removeOther(i)} aria-label={`Remove guest ${i + 2}`}
-                      className="w-9 h-9 rounded-full border flex items-center justify-center text-gray-600">
-                      <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
+                <div key={`a${i}`} className="rounded-xl border border-gray-200 p-3 space-y-3">
+                  <p className="font-semibold text-gray-900">Guest {n}</p>
                   <label className={label}>
                     Full name *
                     <input className={`${input} mt-1`} value={o.name} onChange={(e) => set({ name: e.target.value })} required minLength={2} maxLength={80} />
@@ -433,18 +433,41 @@ export default function GuestBookingPage() {
                     </label>
                   </div>
                   <div>
-                    <p className={label}>ID photo <span className="font-normal text-gray-500">(optional)</span></p>
-                    {photoPicker(i + 1, `Guest ${i + 2}`)}
+                    <p className={label}>ID photo *</p>
+                    {photoPicker(`a${i}`, `Guest ${n}`)}
                   </div>
                 </div>
               );
             })}
-            {others.length < Math.min(adults + children, MAX_ID_PHOTOS) - 1 && (
-              <button type="button" onClick={() => setOthers([...others, { name: "", idType: "AADHAAR", idNumber: "" }])}
-                className="w-full h-12 rounded-xl border-2 border-dashed border-[#9CC4F0] text-[#1558B0] text-sm font-medium flex items-center justify-center gap-2">
-                <Plus className="w-4 h-4" aria-hidden="true" /> Add guest
-              </button>
-            )}
+            {kids.map((o, i) => {
+              const n = otherAdults.length + i + 2;
+              const set = (patch: Partial<CardGuest>) => setKids(kids.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+              return (
+                <div key={`k${i}`} className="rounded-xl border border-gray-200 p-3 space-y-3">
+                  <p className="font-semibold text-gray-900">Guest {n} <span className="font-normal text-gray-500 text-sm">(child)</span></p>
+                  <label className={label}>
+                    Full name *
+                    <input className={`${input} mt-1`} value={o.name} onChange={(e) => set({ name: e.target.value })} required minLength={2} maxLength={80} />
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className={label}>
+                      ID proof <span className="font-normal text-gray-500">(optional)</span>
+                      <select className={`${input} mt-1`} value={o.idType} onChange={(e) => set({ idType: e.target.value })}>
+                        {ID_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </select>
+                    </label>
+                    <label className={label}>
+                      ID number
+                      <input className={`${input} mt-1`} value={o.idNumber} onChange={(e) => set({ idNumber: e.target.value })} maxLength={40} />
+                    </label>
+                  </div>
+                  <div>
+                    <p className={label}>ID photo <span className="font-normal text-gray-500">(optional)</span></p>
+                    {photoPicker(`k${i}`, `Guest ${n}`)}
+                  </div>
+                </div>
+              );
+            })}
           </section>
         )}
 
@@ -470,7 +493,7 @@ export default function GuestBookingPage() {
                 <p className="text-gray-500">Choose a room to see the price</p>
               )}
             </div>
-            <button disabled={sending || !type || !!tooMany || !!info.dateError}
+            <button disabled={sending || !type || !!info.dateError}
               className="h-12 px-5 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold shrink-0">
               {sending ? "Sending…" : "Send request"}
             </button>

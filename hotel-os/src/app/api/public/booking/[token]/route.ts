@@ -108,8 +108,8 @@ const schema = z.object({
   idType: z.enum(ID_TYPES, { errorMap: () => ({ message: "Please choose your ID type" }) }),
   idNumber: z.string().trim().min(4, "Please enter your ID number").max(40),
   notes: z.string().trim().max(300).optional(),
-  // Saath aaye baaki guests (optional) — naam + ID
-  otherGuests: z.array(otherGuestSchema).max(MAX_ID_PHOTOS - 1).default([]),
+  // Guest 2, 3, 4… — har guest ka card (adults pehle, phir bachhe). Adult: naam + ID; bachha: naam
+  otherGuests: z.array(otherGuestSchema).max(39).default([]),
   // Browser chhota karke bhejta hai — data:image/jpeg;base64,... guest: 0 = main guest, 1.. = otherGuests[n-1]
   idPhotos: z
     .array(z.object({ data: z.string().min(1), guest: z.number().int().min(0).max(MAX_ID_PHOTOS) }))
@@ -146,11 +146,16 @@ export async function POST(request: Request, { params }: Params) {
     const dateError = checkDates(checkIn, checkOut);
     if (dateError || !checkIn || !checkOut) return jsonError(dateError ?? "Please choose your dates", 400);
 
-    if (1 + d.otherGuests.length > d.adults + d.children) {
-      return jsonError(`You added ${1 + d.otherGuests.length} guests but chose ${d.adults + d.children}. Please fix the number of guests.`, 400);
+    // Har guest ka card — adults - 1 adult cards + saare bachhe
+    const otherAdults = d.otherGuests.filter((g) => !g.child).length;
+    if (otherAdults !== d.adults - 1 || d.otherGuests.length - otherAdults !== d.children) {
+      return jsonError("Please fill the details of every guest", 400);
     }
-    if (!d.idPhotos.some((p) => p.guest === 0)) return jsonError("Please upload a photo of your ID", 400);
     if (d.idPhotos.some((p) => p.guest > d.otherGuests.length)) return jsonError("Please check the ID photos of your guests", 400);
+    // Har adult ki kam se kam ek ID photo (0 = Guest 1)
+    const needPhoto = [0, ...d.otherGuests.flatMap((g, i) => (g.child ? [] : [i + 1]))];
+    const missing = needPhoto.find((n) => !d.idPhotos.some((p) => p.guest === n));
+    if (missing !== undefined) return jsonError(`Please add the ID photo of guest ${missing + 1}`, 400);
 
     const docs: { mimeType: string; data: Buffer; guestIndex: number }[] = [];
     for (const p of d.idPhotos) {
@@ -163,9 +168,7 @@ export async function POST(request: Request, { params }: Params) {
 
     const type = await db.roomType.findFirst({ where: { id: d.roomTypeId, outletId: outlet.id, isActive: true } });
     if (!type) return jsonError("This room type is not available", 400);
-    if (d.adults > type.maxAdults || d.children > type.maxChildren) {
-      return jsonError(`${type.name} fits ${type.maxAdults} adults and ${type.maxChildren} children. Choose a bigger room or ask the reception.`, 400);
-    }
+    // Room ki limit se zyada log — request jaane do, hotel accept karte waqt extra bed / bada room tay karega
 
     const free = (await freeRooms(outlet.id, checkIn, checkOut)).filter((r) => r.roomTypeId === type.id);
     if (!free.length) return jsonError(`No ${type.name} room is free on these dates. Please choose other dates or another room type.`, 409);

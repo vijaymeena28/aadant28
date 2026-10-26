@@ -41,7 +41,7 @@ interface Detail extends Row {
   idNumber: string;
   // guest: 0 = main guest, 1.. = otherGuests[n-1]
   idPhotos: { id: string; guest: number }[];
-  otherGuests: { name: string; idType: string; idNumber: string }[];
+  otherGuests: { name: string; child: boolean; idType: string; idNumber: string }[];
   notes: string | null;
   roomTypeId: string;
   chosenRoomId: string | null;
@@ -242,6 +242,7 @@ function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => v
   const typeRooms = d.freeRooms.filter((x) => x.roomTypeId === d.roomTypeId);
   const otherRooms = d.freeRooms.filter((x) => x.roomTypeId !== d.roomTypeId);
   const typeName = (tid: string) => d.roomTypes.find((t) => t.id === tid)?.name ?? "";
+  const asked = d.roomTypes.find((t) => t.id === d.roomTypeId);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4">
@@ -259,7 +260,14 @@ function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => v
             {d.qrLabel && <><p className="text-gray-500">Sent from</p><p>{d.qrLabel} QR</p></>}
             <p className="text-gray-500">Mobile</p><p><a href={`tel:${d.guestPhone}`} className="text-[#1558B0]">{d.guestPhone}</a></p>
             <p className="text-gray-500">Dates</p><p>{shortDate(d.checkIn)} → {shortDate(d.checkOut)}</p>
-            <p className="text-gray-500">Guests</p><p>{d.adults} adult{d.adults === 1 ? "" : "s"}{d.children ? `, ${d.children} child${d.children === 1 ? "" : "ren"}` : ""}</p>
+            <p className="text-gray-500">Guests</p>
+            <p>
+              {d.adults} adult{d.adults === 1 ? "" : "s"}{d.children ? `, ${d.children} child${d.children === 1 ? "" : "ren"}` : ""}
+              {/* Room ki limit se zyada — accept se pehle extra bed / bada room tay karo */}
+              {asked && (d.adults > asked.maxAdults || d.children > asked.maxChildren) && (
+                <span className="block text-amber-700 font-medium">More than {asked.name} fits ({asked.maxAdults} adults, {asked.maxChildren} children) — add an extra bed or give a bigger room</span>
+              )}
+            </p>
             <p className="text-gray-500">Asked for</p><p>{d.roomType}{d.chosenRoomNumber ? ` · room ${d.chosenRoomNumber}` : " · any room"}</p>
             <p className="text-gray-500">Estimate shown</p><p className="font-semibold">{inr(d.estimate)}</p>
             <p className="text-gray-500">ID</p><p>{ID_TYPES.find((t) => t.value === d.idType)?.label ?? d.idType}: {d.idNumber}</p>
@@ -276,7 +284,11 @@ function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => v
               <p className="font-semibold text-gray-900">Other guests ({d.otherGuests.length})</p>
               {d.otherGuests.map((o, i) => (
                 <div key={i} className="rounded-xl border p-3 space-y-2">
-                  <p><span className="font-medium">{i + 2}. {o.name}</span> · {ID_TYPES.find((t) => t.value === o.idType)?.label ?? o.idType}: {o.idNumber}</p>
+                  <p>
+                    <span className="font-medium">{i + 2}. {o.name}</span>
+                    {o.child && <span className="text-gray-500"> (child)</span>}
+                    {o.idNumber && <> · {ID_TYPES.find((t) => t.value === o.idType)?.label ?? o.idType}: {o.idNumber}</>}
+                  </p>
                   <IdPhotos requestId={d.id} ids={d.idPhotos.filter((p) => p.guest === i + 1).map((p) => p.id)} />
                 </div>
               ))}

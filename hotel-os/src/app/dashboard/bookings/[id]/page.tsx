@@ -55,7 +55,7 @@ interface Booking {
   gstEnabled: boolean;
   today: string;
   canDeletePayments: boolean;
-  otherGuests: { name: string; idType: string; idNumber: string }[];
+  otherGuests: { name: string; child: boolean; idType: string; idNumber: string }[];
   // guest: 0 = main guest, 1.. = otherGuests[n-1]
   qrRequest: { id: string; idPhotos: { id: string; guest: number }[] } | null;
   upi: { upiId: string; payeeName: string } | null;
@@ -292,7 +292,11 @@ export default function BookingDetailPage() {
               <p className="font-semibold text-gray-900">Other guests ({b.otherGuests.length})</p>
               {b.otherGuests.map((o, i) => (
                 <div key={i}>
-                  <p><span className="font-medium">{i + 2}. {o.name}</span> · {ID_TYPES.find((t) => t.value === o.idType)?.label ?? o.idType}: {o.idNumber}</p>
+                  <p>
+                    <span className="font-medium">{i + 2}. {o.name}</span>
+                    {o.child && <span className="text-gray-500"> (child)</span>}
+                    {o.idNumber && <> · {ID_TYPES.find((t) => t.value === o.idType)?.label ?? o.idType}: {o.idNumber}</>}
+                  </p>
                   {idPhotoLinks(i + 1)}
                 </div>
               ))}

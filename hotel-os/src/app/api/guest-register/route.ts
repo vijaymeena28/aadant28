@@ -56,7 +56,9 @@ export async function GET(request: Request) {
         room: s.room.number,
         guests: `${s.adults}${s.children ? ` + ${s.children}` : ""}`,
         // "Ravi Kumar (Aadhaar 1234 5678 9012); ..."
-        otherGuests: readOtherGuests(s.otherGuests).map((g) => `${g.name} (${ID_LABEL[g.idType] ?? g.idType} ${g.idNumber})`).join("; "),
+        otherGuests: readOtherGuests(s.otherGuests)
+          .map((g) => `${g.name}${g.child ? " (child)" : ""}${g.idNumber ? ` (${ID_LABEL[g.idType] ?? g.idType} ${g.idNumber})` : ""}`)
+          .join("; "),
       };
     });
 
