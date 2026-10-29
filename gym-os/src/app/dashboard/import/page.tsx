@@ -36,6 +36,7 @@ interface Parsed {
 interface Check {
   ok: number;
   withPlan: number;
+  morePlans: number;
   duplicates: number;
   errorCount: number;
   errors: { row: number; reason: string }[];
@@ -162,6 +163,9 @@ export default function ImportPage() {
             <div className="bg-gray-50 rounded-lg p-3"><p className="text-xs text-gray-600">Already exist (skip)</p><p className="text-xl font-bold">{check.duplicates}</p></div>
             <div className="bg-red-50 rounded-lg p-3"><p className="text-xs text-red-700">Problems (skip)</p><p className="text-xl font-bold text-red-700">{check.errorCount}</p></div>
           </div>
+          {check.morePlans > 0 && (
+            <p className="text-sm text-blue-700 mb-3">{check.morePlans} older / repeat plans found for the same mobile — added to that member&apos;s plan history.</p>
+          )}
           {check.sample.length > 0 && (
             <div className="text-sm mb-3">
               <p className="font-semibold mb-1">Preview</p>

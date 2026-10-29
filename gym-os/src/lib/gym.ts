@@ -203,7 +203,8 @@ export class GymError extends Error {}
 
 export function cleanPhone(p: string) {
   const d = p.replace(/\D/g, "");
-  return d.length > 10 ? d.slice(-10) : d;
+  // Aage +91 / 0 laga ho toh hatao; koi aur lamba number galat hi rehne do
+  return /^(91|0|091)\d{10}$/.test(d) ? d.slice(-10) : d;
 }
 
 export { inr, fmtDate } from "@/lib/gym-shared";

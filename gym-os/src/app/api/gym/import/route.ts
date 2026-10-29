@@ -139,6 +139,10 @@ export async function POST(request: Request) {
 
     const errors: { row: number; reason: string }[] = [];
     let duplicates = 0;
+    // File mein same mobile dobara — usi member ka agla plan (chhod ke wapas aaya)
+    const filePhones = new Map<string, string>();
+    const filePlans = new Set<string>();
+    let morePlans = 0;
     const members: Prisma.GymMemberCreateManyInput[] = [];
     const memberships: Prisma.GymMembershipCreateManyInput[] = [];
     const fileNos = new Set<number>();
@@ -150,42 +154,56 @@ export async function POST(request: Request) {
       const phone = cleanPhone(get(r, "phone"));
       if (!name) return void errors.push({ row: line, reason: "Name missing" });
       if (phone.length !== 10) return void errors.push({ row: line, reason: `Phone "${get(r, "phone")}" is not 10 digits` });
-      if (phones.has(phone)) return void duplicates++;
+      const sameFileId = filePhones.get(phone);
+      if (!sameFileId && phones.has(phone)) return void duplicates++;
       phones.add(phone);
 
-      let memberNo = Number(get(r, "memberNo").replace(/\D/g, "")) || 0;
-      if (!memberNo || usedNos.has(memberNo) || fileNos.has(memberNo) || memberNo > 9_999_999) memberNo = 0;
-      if (memberNo) fileNos.add(memberNo);
-      const id = randomUUID();
-      const genderRaw = get(r, "gender").toLowerCase();
-      const gender = genderRaw.startsWith("m") ? "Male" : genderRaw.startsWith("f") ? "Female" : genderRaw ? "Other" : null;
-      const dob = parseDate(get(r, "dob"));
-      const joined = parseDate(get(r, "joinedAt"));
-      const email = get(r, "email");
-      members.push({
-        id,
-        restaurantId: ctx.restaurantId,
-        outletId: ctx.outletId,
-        memberNo,
-        name: name.slice(0, 100),
-        phone,
-        gender,
-        dob: dob ? new Date(`${dob}T00:00:00Z`) : null,
-        email: /\S+@\S+\.\S+/.test(email) ? email.slice(0, 120) : null,
-        address: get(r, "address").slice(0, 300) || null,
-        emergencyPhone: get(r, "emergencyPhone").slice(0, 15) || null,
-        notes: get(r, "notes").slice(0, 1000) || null,
-        joinedAt: joined ? new Date(`${joined}T00:00:00Z`) : today,
-        pin: newPin(),
-        portalToken: newToken(),
-        source: "IMPORT",
-      });
+      const id = sameFileId ?? randomUUID();
+      if (!sameFileId) {
+        filePhones.set(phone, id);
+        let memberNo = Number(get(r, "memberNo").replace(/\D/g, "")) || 0;
+        if (!memberNo || usedNos.has(memberNo) || fileNos.has(memberNo) || memberNo > 9_999_999) memberNo = 0;
+        if (memberNo) fileNos.add(memberNo);
+        const genderRaw = get(r, "gender").toLowerCase();
+        const gender = genderRaw.startsWith("m") ? "Male" : genderRaw.startsWith("f") ? "Female" : genderRaw ? "Other" : null;
+        const dob = parseDate(get(r, "dob"));
+        const joined = parseDate(get(r, "joinedAt"));
+        const email = get(r, "email");
+        members.push({
+          id,
+          restaurantId: ctx.restaurantId,
+          outletId: ctx.outletId,
+          memberNo,
+          name: name.slice(0, 100),
+          phone,
+          gender,
+          dob: dob ? new Date(`${dob}T00:00:00Z`) : null,
+          email: /\S+@\S+\.\S+/.test(email) ? email.slice(0, 120) : null,
+          address: get(r, "address").slice(0, 300) || null,
+          emergencyPhone: get(r, "emergencyPhone").slice(0, 15) || null,
+          notes: get(r, "notes").slice(0, 1000) || null,
+          joinedAt: joined ? new Date(`${joined}T00:00:00Z`) : today,
+          pin: newPin(),
+          portalToken: newToken(),
+          source: "IMPORT",
+        });
+      }
 
       const endKey = parseDate(get(r, "planEnd"));
       if (endKey) {
         const end = new Date(`${endKey}T00:00:00Z`);
         const startKey = parseDate(get(r, "planStart"));
         const start = startKey ? new Date(`${startKey}T00:00:00Z`) : addDays(end, -(defaultDays - 1));
+        // Bilkul wahi plan dobara (same row do baar) — ek hi rakho
+        const planKey = `${id}|${dateKey(start)}|${endKey}`;
+        if (filePlans.has(planKey)) return void duplicates++;
+        filePlans.add(planKey);
+        if (sameFileId) {
+          morePlans++;
+          // File mein naya plan pehle likha ho — joining sabse purane plan ki
+          const m = members.find((x) => x.id === sameFileId);
+          if (m && start < (m.joinedAt as Date)) m.joinedAt = start;
+        }
         const paid = money(get(r, "paid"));
         const dues = money(get(r, "dues"));
         const total = money(get(r, "planAmount")) || paid + dues;
@@ -213,6 +231,7 @@ export async function POST(request: Request) {
     const summary = {
       ok: members.length,
       withPlan: memberships.length,
+      morePlans,
       duplicates,
       errors: errors.slice(0, 200),
       errorCount: errors.length,
