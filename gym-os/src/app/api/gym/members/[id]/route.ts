@@ -20,14 +20,14 @@ export async function GET(_request: Request, { params }: Params) {
       where: { id, outletId: ctx.outletId },
       include: {
         memberships: { orderBy: { startDate: "desc" } },
-        payments: { orderBy: { createdAt: "desc" }, take: 100 },
+        payments: { orderBy: { createdAt: "desc" }, take: 500 },
         attendance: { orderBy: { date: "desc" }, take: 60 },
         progress: { orderBy: { date: "desc" } },
       },
     });
     if (!member) return jsonError("Member not found", 404);
 
-    const [charts, pt, trainers, referredBy, referrals, restaurant, settings] = await Promise.all([
+    const [charts, pt, trainers, referredBy, referrals, restaurant, settings, visits] = await Promise.all([
       db.gymChart.findMany({ where: { memberId: id }, orderBy: { updatedAt: "desc" } }),
       db.gymPtSession.findMany({ where: { memberId: id }, orderBy: { createdAt: "desc" }, take: 50 }),
       db.staffMember.findMany({ where: { restaurantId: ctx.restaurantId, isActive: true }, select: { id: true, name: true, designation: true } }),
@@ -35,6 +35,8 @@ export async function GET(_request: Request, { params }: Params) {
       db.gymMember.findMany({ where: { referredById: id }, select: { id: true, name: true, memberNo: true } }),
       db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { name: true } }),
       gymSettings(ctx.restaurantId),
+      // History tab — kul kitni baar aaya
+      db.gymAttendance.aggregate({ where: { memberId: id }, _count: true, _min: { date: true } }),
     ]);
 
     const state = memberState(member, todayDate());
@@ -53,6 +55,7 @@ export async function GET(_request: Request, { params }: Params) {
         gymName: restaurant?.name ?? "Gym",
         renewalOffer: settings.renewalOffer,
         showMoney,
+        visits: { count: visits._count, first: visits._min.date },
         totalPaid: showMoney ? member.payments.filter((p) => p.status === "PAID").reduce((s, p) => s + num(p.amount), 0) : 0,
       },
     });

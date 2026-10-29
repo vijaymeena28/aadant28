@@ -10,6 +10,8 @@ export interface HrStaff {
   name: string;
   phone: string | null;
   designation: string;
+  // Guest ka tip isi UPI pe
+  upiId: string | null;
   joiningDate: string;
   salaryType: "MONTHLY" | "DAILY";
   salaryAmount: number;
@@ -17,7 +19,7 @@ export interface HrStaff {
   isActive: boolean;
 }
 
-const empty = { name: "", phone: "", designation: "", joiningDate: "", salaryType: "MONTHLY", salaryAmount: "" };
+const empty = { name: "", phone: "", designation: "", upiId: "", joiningDate: "", salaryType: "MONTHLY", salaryAmount: "" };
 
 // Staff ke HR profile — login wale apne aap aate hain, helper/cleaner yahan jodo
 export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => void }) {
@@ -33,6 +35,7 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
       name: s.name,
       phone: s.phone || "",
       designation: s.designation,
+      upiId: s.upiId || "",
       joiningDate: s.joiningDate.slice(0, 10),
       salaryType: s.salaryType,
       salaryAmount: String(s.salaryAmount),
@@ -45,6 +48,7 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
       name: form.name,
       phone: form.phone || undefined,
       designation: form.designation,
+      upiId: form.upiId.trim(),
       joiningDate: form.joiningDate || undefined,
       salaryType: form.salaryType,
       salaryAmount: parseFloat(form.salaryAmount) || 0,
@@ -82,6 +86,9 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
           + Add staff (no login)
         </button>
       </div>
+      <div className="text-xs text-gray-500 -mt-2 mb-4">
+        Tips: add a waiter&apos;s UPI ID (Edit) and guests can tip them from the bill link. Tips go straight to the waiter.
+      </div>
 
       {showAdd && (
         <div className="bg-[#F6FAFF] border rounded-xl p-4 mb-4">
@@ -90,6 +97,10 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Full name" className={input} />
             <input value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="Job (Chef, Helper, Cleaner)" className={input} />
             <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone" className={input} />
+            <div className="sm:col-span-3">
+              <label className="block text-xs text-gray-500 mb-1">UPI ID (optional) — for paying salary, and guests can tip them from the bill link</label>
+              <input value={form.upiId} onChange={(e) => setForm({ ...form, upiId: e.target.value })} placeholder="name@okaxis" className={input} />
+            </div>
             <div>
               <label className="block text-xs text-gray-500 mb-1">Joining date</label>
               <input type="date" value={form.joiningDate} onChange={(e) => setForm({ ...form, joiningDate: e.target.value })} className={input} />
@@ -124,6 +135,7 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
               <div className="min-w-0">
                 <p className="font-medium text-gray-900">{s.name} {s.hasLogin && <span className="text-xs text-gray-500">· <CircleCheck className="w-4 h-4" aria-hidden="true" /> login</span>}</p>
                 <p className="text-sm text-gray-600">{s.designation}{s.phone ? ` · ${s.phone}` : ""}</p>
+                {s.upiId && <p className="text-xs text-gray-500">UPI {s.upiId}</p>}
                 <p className="text-xs text-gray-500 mt-0.5">
                   Joined {new Date(s.joiningDate).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} ·{" "}
                   {s.salaryAmount > 0 ? `${rupees(s.salaryAmount)} / ${s.salaryType === "DAILY" ? "day" : "month"}` : <span className="text-amber-600">Salary not set</span>}
@@ -155,6 +167,7 @@ export function StaffTab({ staff, reload }: { staff: HrStaff[]; reload: () => vo
                 <td className="px-4 py-2.5">
                   <p className="font-medium text-gray-900">{s.name}</p>
                   {s.phone && <p className="text-xs text-gray-500">{s.phone}</p>}
+                  {s.upiId && <p className="text-xs text-gray-500">UPI {s.upiId}</p>}
                 </td>
                 <td className="px-4 py-2.5 text-sm">{s.designation}</td>
                 <td className="px-4 py-2.5 text-sm text-gray-600">{new Date(s.joiningDate).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</td>

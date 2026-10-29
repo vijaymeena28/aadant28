@@ -2,6 +2,7 @@
 
 import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
+import QRCode from "qrcode";
 import { api, input, monthLabel, printSalarySlip, rupees, STATUS_INFO } from "./shared";
 import { Check, X } from "lucide-react";
 
@@ -9,6 +10,7 @@ interface SalaryRow {
   staffId: string;
   name: string;
   designation: string;
+  upiId: string | null;
   salaryType: string;
   salaryAmount: number;
   ordersHandled: number | null;
@@ -36,7 +38,8 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
   const [rows, setRows] = useState<SalaryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<{ row: SalaryRow; mode: "adjust" | "pay" } | null>(null);
-  const [f, setF] = useState({ type: "ADVANCE", amount: "", note: "", method: "CASH" });
+  const [f, setF] = useState({ type: "ADVANCE", amount: "", note: "", method: "CASH", utr: "" });
+  const [upiQr, setUpiQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -56,7 +59,7 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
     const d =
       open.mode === "adjust"
         ? await api("/billiard/api/hr/salary", "POST", { action: "adjust", staffId: open.row.staffId, month, type: f.type, amount: parseFloat(f.amount) || 0, note: f.note || undefined })
-        : await api("/billiard/api/hr/salary", "POST", { action: "pay", staffId: open.row.staffId, month, method: f.method, note: f.note || undefined });
+        : await api("/billiard/api/hr/salary", "POST", { action: "pay", staffId: open.row.staffId, month, method: f.method, note: f.note || undefined, utr: f.method === "UPI" && f.utr.trim() ? f.utr.trim() : undefined });
     setBusy(false);
     if (d.success) {
       setOpen(null);
@@ -70,6 +73,18 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
     const d = await api("/billiard/api/hr/salary", "POST", { action: "removeAdjustment", adjustmentId: id });
     if (d.success) load();
   };
+
+  // Staff ki UPI pe salary — phone pe UPI app khulta hai, laptop pe QR scan karo
+  const upiLink = (r: SalaryRow) =>
+    r.upiId
+      ? `upi://pay?pa=${encodeURIComponent(r.upiId)}&pn=${encodeURIComponent(r.name)}&am=${r.net.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Salary ${monthLabel(month)}`)}`
+      : null;
+  const payOpen = open?.mode === "pay" && f.method === "UPI" ? open.row : null;
+  const payLink = payOpen ? upiLink(payOpen) : null;
+  useEffect(() => {
+    setUpiQr(null);
+    if (payLink) QRCode.toDataURL(payLink, { width: 240, margin: 1 }).then(setUpiQr).catch(() => {});
+  }, [payLink]);
 
   const totalNet = rows.reduce((s, r) => s + (r.payment ? r.payment.net : r.net), 0);
   const unpaid = rows.filter((r) => !r.payment && r.net > 0);
@@ -123,10 +138,10 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
                     </p>
                   ) : (
                     <div className="flex gap-2 justify-end mt-1">
-                      <button onClick={() => { setOpen({ row: r, mode: "adjust" }); setF({ type: "ADVANCE", amount: "", note: "", method: "CASH" }); }} className="px-2.5 py-1.5 rounded-lg bg-gray-100 text-xs">
+                      <button onClick={() => { setOpen({ row: r, mode: "adjust" }); setF({ type: "ADVANCE", amount: "", note: "", method: "CASH", utr: "" }); }} className="px-2.5 py-1.5 rounded-lg bg-gray-100 text-xs">
                         + Advance / Bonus
                       </button>
-                      <button onClick={() => { setOpen({ row: r, mode: "pay" }); setF({ type: "ADVANCE", amount: "", note: "", method: "CASH" }); }} disabled={r.net <= 0} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 disabled:bg-gray-300 text-white text-xs font-semibold">
+                      <button onClick={() => { setOpen({ row: r, mode: "pay" }); setF({ type: "ADVANCE", amount: "", note: "", method: r.upiId ? "UPI" : "CASH", utr: "" }); }} disabled={r.net <= 0} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 disabled:bg-gray-300 text-white text-xs font-semibold">
                         Mark paid
                       </button>
                     </div>
@@ -171,6 +186,18 @@ export function SalaryTab({ currentMonth }: { currentMonth: string }) {
                     <button key={m} onClick={() => setF({ ...f, method: m })} className={`flex-1 py-2 rounded-lg border text-sm ${f.method === m ? "bg-[#1E6FD9] text-white border-[#1E6FD9]" : ""}`}>{m}</button>
                   ))}
                 </div>
+                {f.method === "UPI" && (payLink ? (
+                  <div className="bg-[#F6FAFF] border rounded-xl p-3 text-center">
+                    <p className="text-xs text-gray-500">Pay to <b className="text-gray-800">{open.row.upiId}</b></p>
+                    <a href={payLink} className="mt-2 flex items-center justify-center w-full py-2.5 rounded-lg bg-emerald-600 text-white font-semibold">Pay {rupees(open.row.net)} in UPI app</a>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {upiQr && <img src={upiQr} alt="UPI QR" className="w-40 h-40 mx-auto mt-3" />}
+                    <p className="text-[11px] text-gray-500 mt-1">On a laptop, scan this QR with your phone. Then type the UTR below and save.</p>
+                  </div>
+                ) : (
+                  <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3">No UPI ID saved for {open.row.name}. Add it in the Staff tab (Edit) to pay from here.</p>
+                ))}
+                {f.method === "UPI" && <input value={f.utr} onChange={(e) => setF({ ...f, utr: e.target.value })} placeholder="UTR / reference no (optional)" inputMode="numeric" maxLength={40} className={input} />}
                 <input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Note (optional)" className={input} />
                 <p className="text-xs text-gray-500">After marking paid, this month&apos;s salary is locked and a slip is saved.</p>
               </div>

@@ -65,6 +65,7 @@ export async function GET(request: Request) {
         staffId: s.id,
         name: s.name,
         designation: s.designation,
+        upiId: s.upiId,
         isActive: s.isActive,
         salaryType: s.salaryType,
         salaryAmount: Number(s.salaryAmount),
@@ -96,6 +97,7 @@ const schema = z.discriminatedUnion("action", [
     month: z.string().refine(isValidMonth),
     method: z.enum(["CASH", "UPI", "BANK"]),
     note: z.string().trim().max(120).optional(),
+    utr: z.string().trim().max(40).optional(),
   }),
 ]);
 
@@ -144,7 +146,7 @@ export async function POST(request: Request) {
         deduction: s.deduction,
         net: s.net,
         method: b.method,
-        note: b.note || null,
+        note: [b.utr && `UTR ${b.utr}`, b.note].filter(Boolean).join(" · ") || null,
         createdBy: ctx.userId,
       },
     });

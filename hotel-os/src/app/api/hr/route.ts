@@ -5,6 +5,9 @@ import { requireAuth, jsonError } from "@/lib/api";
 import { currentMonth, HR_MANAGERS, myStaffProfile, salaryFor, syncLoginStaff } from "@/lib/hr";
 import { todayKey } from "@/lib/time";
 
+// name@okaxis jaisa
+const UPI_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
+
 // GET — Manager: saare staff + shifts. Baaki staff: apni hazri + salary
 export async function GET() {
   try {
@@ -34,6 +37,7 @@ export async function GET() {
             name: s.name,
             phone: s.phone,
             designation: s.designation,
+            upiId: s.upiId,
             joiningDate: s.joiningDate,
             salaryType: s.salaryType,
             salaryAmount: Number(s.salaryAmount),
@@ -84,6 +88,8 @@ const staffSchema = z.object({
   joiningDate: z.string().optional(),
   salaryType: z.enum(["MONTHLY", "DAILY"]),
   salaryAmount: z.number().min(0).max(10_000_000),
+  // Salary isi UPI pe — khaali = nahi
+  upiId: z.string().trim().max(100).refine((v) => v === "" || UPI_RE.test(v), "Please enter a valid UPI ID (e.g. name@okaxis)").optional(),
 });
 
 // POST — Naya staff (bina login wala: helper, cleaner...)
@@ -106,6 +112,7 @@ export async function POST(request: Request) {
         joiningDate: b.joiningDate ? new Date(b.joiningDate) : new Date(),
         salaryType: b.salaryType,
         salaryAmount: b.salaryAmount,
+        upiId: b.upiId || null,
       },
     });
     return NextResponse.json({ success: true, data: { id: s.id } });
@@ -125,10 +132,10 @@ export async function PATCH(request: Request) {
 
     const parsed = staffSchema.partial().extend({ id: z.string().min(1), isActive: z.boolean().optional() }).safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
-    const { id, joiningDate, ...rest } = parsed.data;
+    const { id, joiningDate, upiId, ...rest } = parsed.data;
     const res = await db.staffMember.updateMany({
       where: { id, restaurantId: ctx.restaurantId },
-      data: { ...rest, ...(joiningDate ? { joiningDate: new Date(joiningDate) } : {}) },
+      data: { ...rest, ...(upiId !== undefined ? { upiId: upiId || null } : {}), ...(joiningDate ? { joiningDate: new Date(joiningDate) } : {}) },
     });
     if (res.count === 0) return jsonError("Staff member not found", 404);
     return NextResponse.json({ success: true });

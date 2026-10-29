@@ -66,6 +66,7 @@ const postSchema = z.object({
   productId: z.string().optional(),
   qty: z.number().int().min(1).max(1000).optional(),
   note: z.string().max(200).nullable().optional(),
+  utr: z.string().trim().max(40).nullable().optional(),
 });
 
 export async function POST(request: Request) {
@@ -107,6 +108,7 @@ export async function POST(request: Request) {
           kind: b.kind,
           productId: b.kind === "PRODUCT" ? b.productId : null,
           qty: b.kind === "PRODUCT" ? b.qty ?? 1 : null,
+          utr: b.utr || null,
           note: b.note || null,
           receiptNo: await nextReceiptNo(tx, ctx.outletId),
           createdById: ctx.userId,

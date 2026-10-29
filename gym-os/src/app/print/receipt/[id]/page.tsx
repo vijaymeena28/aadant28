@@ -56,6 +56,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         )}
         <div className="border-t border-dashed my-3" />
         <div className="flex justify-between text-base"><span className="font-bold">Paid now ({p.method})</span><b>{inr(num(p.amount))}</b></div>
+        {p.utr && <div className="flex justify-between text-xs text-gray-600"><span>UTR / ref</span><span>{p.utr}</span></div>}
         {ms && <div className={`flex justify-between ${due > 0 ? "text-red-600 font-semibold" : "text-emerald-700"}`}><span>Balance due</span><span>{due > 0 ? inr(due) : "Nil"}</span></div>}
         <p className="text-center text-xs text-gray-400 mt-5">Thank you! Stay fit 💪</p>
         <PrintButton />

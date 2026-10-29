@@ -24,6 +24,10 @@ const FIELDS: { key: string; label: string; guess: RegExp; required?: boolean }[
   { key: "planAmount", label: "Plan amount ₹", guess: /amount|fee|price|total/i },
   { key: "paid", label: "Paid ₹", guess: /paid|received/i },
   { key: "dues", label: "Balance / dues ₹", guess: /balance|due(s)?$|pending|outstanding/i },
+  { key: "payDate", label: "Payment date", guess: /pay(ment)?\s*date|paid\s*on|receipt\s*date|txn\s*date|collection\s*date/i },
+  { key: "payMode", label: "Payment mode (Cash / UPI / Card)", guess: /mode|method|pay(ment)?\s*type|paid\s*by/i },
+  { key: "utr", label: "UTR / Txn ID", guess: /utr|txn|transaction|ref(erence)?/i },
+  { key: "receiptNo", label: "Old receipt no", guess: /receipt|invoice|bill\s*no/i },
   { key: "notes", label: "Notes", guess: /note|remark|comment/i },
 ];
 
@@ -37,6 +41,8 @@ interface Check {
   ok: number;
   withPlan: number;
   morePlans: number;
+  instalments: number;
+  payments: number;
   duplicates: number;
   errorCount: number;
   errors: { row: number; reason: string }[];
@@ -55,7 +61,12 @@ function guessMapping(headers: string[]) {
   return m;
 }
 
-const TEMPLATE = "Member No,Name,Mobile,Gender,DOB,Joining Date,Plan,Plan Start,Plan End,Amount,Paid,Balance\n1,Rahul Sharma,9876543210,Male,15-08-1995,01-01-2026,Quarterly,01-10-2026,29-12-2026,2700,2000,700\n";
+// Ek member ki har plan / har kisht alag row — same mobile se poori history banti hai
+const TEMPLATE =
+  "Member No,Name,Mobile,Gender,DOB,Joining Date,Plan,Plan Start,Plan End,Amount,Paid,Balance,Payment Date,Payment Mode,UTR,Receipt No\n" +
+  "1,Rahul Sharma,9876543210,Male,15-08-1995,01-12-2024,Quarterly,01-12-2024,28-02-2025,2500,2500,0,01-12-2024,Cash,,88\n" +
+  "1,Rahul Sharma,9876543210,Male,15-08-1995,01-12-2024,Half Yearly,10-05-2026,09-11-2026,5000,3000,2000,10-05-2026,UPI,412345678901,245\n" +
+  "1,Rahul Sharma,9876543210,Male,15-08-1995,01-12-2024,Half Yearly,10-05-2026,09-11-2026,5000,2000,0,25-05-2026,Cash,,251\n";
 
 export default function ImportPage() {
   const [parsed, setParsed] = useState<Parsed | null>(null);
@@ -106,7 +117,7 @@ export default function ImportPage() {
           <div className="text-center py-6">
             <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto" />
             <h1 className="text-xl font-bold mt-2">{done.imported} members imported</h1>
-            <p className="text-sm text-gray-500">{done.withPlan} with plan dates · {done.duplicates} already existed (skipped) · {done.errorCount} rows had problems</p>
+            <p className="text-sm text-gray-500">{done.withPlan} plans · {done.payments} payments ·{done.duplicates} already existed (skipped) · {done.errorCount} rows had problems</p>
             <div className="flex justify-center gap-2 mt-4">
               <Link href="/dashboard/members" className={btnPrimary}>See members</Link>
               <button className={btnSoft} onClick={() => { setDone(null); setParsed(null); setCheck(null); }}>Import another file</button>
@@ -120,7 +131,8 @@ export default function ImportPage() {
   return (
     <div className="max-w-4xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Import members from old software</h1>
-      <p className="text-sm text-gray-500 mb-4">In your old software, export members to Excel / CSV. Upload it here — we match the columns, show you a check, then import. Old payments are kept as &quot;paid&quot; on the plan (they don&apos;t add to today&apos;s collection).</p>
+      <p className="text-sm text-gray-500 mb-4">In your old software, export members to Excel / CSV. Upload it here — we match the columns, show you a check, then import. Old payments are saved on their own payment date (they don&apos;t add to today&apos;s collection).</p>
+      <p className="text-sm text-gray-500 mb-4">Full history: put <b>one row per plan</b> with the same mobile (joined → left → came back = 2–3 rows). Paid in parts? Add another row for the same plan with its payment date. See the sample template.</p>
 
       <Card title="1. Upload file" className="mb-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -159,12 +171,15 @@ export default function ImportPage() {
         <Card title="3. Check & import">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
             <div className="bg-emerald-50 rounded-lg p-3"><p className="text-xs text-emerald-700">Will import</p><p className="text-xl font-bold text-emerald-700">{check.ok}</p></div>
-            <div className="bg-blue-50 rounded-lg p-3"><p className="text-xs text-blue-700">With plan dates</p><p className="text-xl font-bold text-blue-700">{check.withPlan}</p></div>
+            <div className="bg-blue-50 rounded-lg p-3"><p className="text-xs text-blue-700">Plans · payments</p><p className="text-xl font-bold text-blue-700">{check.withPlan} · {check.payments}</p></div>
             <div className="bg-gray-50 rounded-lg p-3"><p className="text-xs text-gray-600">Already exist (skip)</p><p className="text-xl font-bold">{check.duplicates}</p></div>
             <div className="bg-red-50 rounded-lg p-3"><p className="text-xs text-red-700">Problems (skip)</p><p className="text-xl font-bold text-red-700">{check.errorCount}</p></div>
           </div>
           {check.morePlans > 0 && (
             <p className="text-sm text-blue-700 mb-3">{check.morePlans} older / repeat plans found for the same mobile — added to that member&apos;s plan history.</p>
+          )}
+          {check.instalments > 0 && (
+            <p className="text-sm text-blue-700 mb-3">{check.instalments} part payments (same plan, another payment date) — added to that plan.</p>
           )}
           {check.sample.length > 0 && (
             <div className="text-sm mb-3">

@@ -29,6 +29,7 @@ export interface PlanValue {
   discount: number;
   payAmount: number;
   payMethod: string;
+  utr?: string;
   trainerId: string | null;
   note?: string;
 }
@@ -148,6 +149,11 @@ export function PlanPicker({
               </select>
             </Field>
           </div>
+          {value.payAmount > 0 && (value.payMethod === "UPI" || value.payMethod === "BANK") && (
+            <Field label="UTR / reference no (optional)">
+              <input className={inputCls} inputMode="numeric" maxLength={40} value={value.utr ?? ""} onChange={(e) => set({ utr: e.target.value })} />
+            </Field>
+          )}
           <div className="flex gap-2">
             <button type="button" className="text-xs font-semibold text-[#1E6FD9]" onClick={() => set({ payAmount: total })}>Full {inr(total)}</button>
             <button type="button" className="text-xs font-semibold text-gray-500" onClick={() => set({ payAmount: 0 })}>Pay later</button>
@@ -168,6 +174,7 @@ export function planPayload(v: PlanValue) {
     discount: v.discount,
     payAmount: v.payAmount,
     payMethod: v.payMethod,
+    utr: v.payAmount > 0 && (v.payMethod === "UPI" || v.payMethod === "BANK") ? v.utr || null : null,
     trainerId: v.trainerId,
   };
 }

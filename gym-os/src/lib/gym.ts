@@ -137,6 +137,8 @@ export interface NewMembershipInput {
   // Abhi kitna paisa liya (0 = baad mein)
   payAmount?: number;
   payMethod?: string;
+  // UPI / bank ka reference number
+  utr?: string | null;
 }
 
 // Plan do (join / renew) + saath mein jo paisa aaya uski receipt
@@ -189,6 +191,7 @@ export async function createMembership(
         membershipId: membership.id,
         amount: pay,
         method: input.payMethod || "CASH",
+        utr: input.utr || null,
         receiptNo: await nextReceiptNo(tx, ctx.outletId),
         createdById: ctx.userId,
       },

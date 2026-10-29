@@ -40,6 +40,7 @@ export const membershipFields = z.object({
   note: z.string().max(300).nullable().optional(),
   payAmount: z.number().min(0).max(10_000_000).optional(),
   payMethod: z.enum(["CASH", "UPI", "CARD", "BANK"]).optional(),
+  utr: z.string().trim().max(40).nullable().optional(),
 });
 
 // Form → DB fields. Sirf bheje gaye fields (PATCH mein baaki na badlein)

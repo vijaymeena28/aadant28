@@ -14,6 +14,7 @@ import { emptyMember, MemberForm, memberPayload, type MemberValue } from "../mem
 import { emptyPlanValue, PlanPicker, planPayload } from "../plan-picker";
 import { ChartEditor, ChartView, type ChartDay } from "../../training/chart-editor";
 import { ProgressPanel } from "./progress";
+import { HistoryTab } from "./history";
 
 interface Membership {
   id: string;
@@ -41,6 +42,7 @@ interface Payment {
   kind: string;
   status: string;
   receiptNo: number | null;
+  utr: string | null;
   note: string | null;
   createdAt: string;
   membershipId: string | null;
@@ -74,15 +76,16 @@ interface Data {
   renewalOffer: string | null;
   showMoney: boolean;
   totalPaid: number;
+  visits: { count: number; first: string | null };
 }
 
-const TABS = ["Plans", "Payments", "Attendance", "Progress", "Workout & Diet", "Details"] as const;
+const TABS = ["History", "Plans", "Payments", "Attendance", "Progress", "Workout & Diet", "Details"] as const;
 const key = (d: string | null) => (d ? d.slice(0, 10) : "");
 
 export default function MemberPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [d, setD] = useState<Data | null>(null);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Plans");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("History");
   const [renewOpen, setRenewOpen] = useState(false);
   const [payFor, setPayFor] = useState<Membership | null>(null);
   const [qr, setQr] = useState<string | null>(null);
@@ -195,6 +198,8 @@ export default function MemberPage({ params }: { params: Promise<{ id: string }>
         ))}
       </div>
 
+      {tab === "History" && <HistoryTab plans={m.memberships} payments={m.payments} leftAt={m.leftAt} showMoney={d.showMoney} visits={d.visits} />}
+
       {tab === "Plans" && (
         <div className="space-y-3">
           {m.memberships.length === 0 && <Card><p className="text-sm text-gray-500 py-4">No plan yet.</p></Card>}
@@ -268,7 +273,7 @@ export default function MemberPage({ params }: { params: Promise<{ id: string }>
             <div key={p.id} className="flex items-center gap-2 py-2 border-b last:border-0">
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold">{inr(Number(p.amount))} <span className="text-xs text-gray-400">{p.method} · {p.kind}</span></p>
-                <p className="text-xs text-gray-500">{fmtDate(p.createdAt)} {fmtTime(p.createdAt)}{p.receiptNo ? ` · #${p.receiptNo}` : ""}{p.note ? ` · ${p.note}` : ""}</p>
+                <p className="text-xs text-gray-500">{fmtDate(p.createdAt)} {fmtTime(p.createdAt)}{p.receiptNo ? ` · #${p.receiptNo}` : ""}{p.utr ? ` · UTR ${p.utr}` : ""}{p.note ? ` · ${p.note}` : ""}</p>
               </div>
               {p.status !== "PAID" && <span className="text-[11px] font-bold rounded-full px-2 py-0.5 bg-amber-50 text-amber-700">{p.status}</span>}
               {p.status === "PAID" && (
@@ -365,9 +370,11 @@ function PayModal({ ms, memberId, onClose, onDone }: { ms: Membership | null; me
   const [amount, setAmount] = useState(0);
   const [method, setMethod] = useState("CASH");
   const [note, setNote] = useState("");
+  const [utr, setUtr] = useState("");
   useEffect(() => {
     setAmount(due > 0 ? due : 0);
     setNote("");
+    setUtr("");
   }, [ms, due]);
   return (
     <Modal open={!!ms} onClose={onClose} title={ms?.id ? `Collect for ${ms.planName}` : "Other payment"}>
@@ -376,6 +383,9 @@ function PayModal({ ms, memberId, onClose, onDone }: { ms: Membership | null; me
         <Field label="Paid by">
           <select className={inputCls} value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((x) => <option key={x}>{x}</option>)}</select>
         </Field>
+        {(method === "UPI" || method === "BANK") && (
+          <Field label="UTR / reference no (optional)"><input className={inputCls} inputMode="numeric" maxLength={40} value={utr} onChange={(e) => setUtr(e.target.value)} /></Field>
+        )}
         <Field label="Note"><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder={ms?.id ? "" : "e.g. locker fee"} /></Field>
         <button
           className={`${btnPrimary} w-full`}
@@ -383,7 +393,7 @@ function PayModal({ ms, memberId, onClose, onDone }: { ms: Membership | null; me
             try {
               const r = await api<{ id: string; receiptNo: number }>("payments", {
                 method: "POST",
-                json: { memberId, membershipId: ms?.id || null, amount, method, kind: ms?.id ? "MEMBERSHIP" : "OTHER", note: note || null },
+                json: { memberId, membershipId: ms?.id || null, amount, method, kind: ms?.id ? "MEMBERSHIP" : "OTHER", note: note || null, utr: (method === "UPI" || method === "BANK") && utr.trim() ? utr.trim() : null },
               });
               toast.success(`Saved · Receipt #${r.receiptNo}`);
               window.open(`/gym/print/receipt/${r.id}`, "_blank");

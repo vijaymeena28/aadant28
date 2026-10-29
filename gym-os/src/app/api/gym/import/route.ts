@@ -10,7 +10,9 @@ import { addDays, cleanPhone, dateKey, newPin, newToken } from "@/lib/gym";
 // Purane software se members laao.
 // 1) multipart file (xlsx / csv) → { headers, rows } — browser column milaata hai
 // 2) JSON { mapping, rows, commit:false } → jaanch (kitne aayenge, kaunsi row galat, kaun duplicate)
-// 3) Same + commit:true → save. Purana jama paisa sirf plan ke "paid" mein jaata hai (aaj ki collection mein nahi)
+// 3) Same + commit:true → save. Purana jama paisa payment ban ke jaata hai — payment ki tareekh pe (na ho toh plan shuru ki),
+//    isliye aaj ki collection nahi badhti aur member ki poori history dikhti hai.
+// Ek member = ek se zyada row ho sakti hai: har plan (chhod ke wapas aaya) aur har kisht (same plan, alag payment date) alag row.
 
 const MAX_ROWS = 5000;
 
@@ -81,7 +83,17 @@ const money = (s: string | undefined) => {
 const IMPORT_FIELDS = [
   "memberNo", "name", "phone", "gender", "dob", "email", "address", "emergencyPhone", "joinedAt",
   "planName", "planStart", "planEnd", "planAmount", "paid", "dues", "notes",
+  "payDate", "payMode", "utr", "receiptNo",
 ] as const;
+
+// Purane software ka mode → hamara
+function payMethod(s: string) {
+  const t = s.toLowerCase();
+  if (/upi|gpay|google|phonepe|paytm|bhim|qr/.test(t)) return "UPI";
+  if (/card|debit|credit|pos|swipe/.test(t)) return "CARD";
+  if (/bank|neft|imps|rtgs|transfer|cheque|check|online/.test(t)) return "BANK";
+  return "CASH";
+}
 
 const commitSchema = z.object({
   mapping: z.record(z.enum(IMPORT_FIELDS), z.number().int().min(0).max(200).nullable()),
@@ -141,10 +153,14 @@ export async function POST(request: Request) {
     let duplicates = 0;
     // File mein same mobile dobara — usi member ka agla plan (chhod ke wapas aaya)
     const filePhones = new Map<string, string>();
-    const filePlans = new Set<string>();
+    // Same plan ki agli row = usi plan ki agli kisht
+    const filePlans = new Map<string, Prisma.GymMembershipCreateManyInput>();
+    const filePays = new Set<string>();
     let morePlans = 0;
+    let instalments = 0;
     const members: Prisma.GymMemberCreateManyInput[] = [];
     const memberships: Prisma.GymMembershipCreateManyInput[] = [];
+    const payments: Prisma.GymPaymentCreateManyInput[] = [];
     const fileNos = new Set<number>();
     const today = new Date();
 
@@ -194,20 +210,57 @@ export async function POST(request: Request) {
         const end = new Date(`${endKey}T00:00:00Z`);
         const startKey = parseDate(get(r, "planStart"));
         const start = startKey ? new Date(`${startKey}T00:00:00Z`) : addDays(end, -(defaultDays - 1));
-        // Bilkul wahi plan dobara (same row do baar) — ek hi rakho
         const planKey = `${id}|${dateKey(start)}|${endKey}`;
-        if (filePlans.has(planKey)) return void duplicates++;
-        filePlans.add(planKey);
+        const paid = money(get(r, "paid"));
+        const dues = money(get(r, "dues"));
+        const payKey = parseDate(get(r, "payDate"));
+        const utr = get(r, "utr").replace(/\s/g, "").slice(0, 40);
+        const oldReceipt = get(r, "receiptNo").slice(0, 30);
+        const addPayment = (ms: Prisma.GymMembershipCreateManyInput, amount: number) => {
+          if (!(amount > 0)) return;
+          // Payment ki tareekh na ho toh plan shuru ki — dopahar 12 baje IST (din sahi rahe)
+          const at = new Date(`${payKey ?? dateKey(ms.startDate as Date)}T06:30:00Z`);
+          payments.push({
+            restaurantId: ctx.restaurantId,
+            outletId: ctx.outletId,
+            memberId: id,
+            membershipId: ms.id,
+            amount,
+            method: payMethod(get(r, "payMode")),
+            kind: "MEMBERSHIP",
+            utr: utr || null,
+            // Purani receipt number note mein — hamari receipt numbering na bigde
+            note: oldReceipt ? `Imported · old receipt ${oldReceipt}` : "Imported from old software",
+            createdById: ctx.userId,
+            confirmedAt: at,
+            createdAt: at,
+          });
+        };
+
+        const samePlan = filePlans.get(planKey);
+        if (samePlan) {
+          // Same plan dobara — alag payment (kisht) ho toh jodo, warna bilkul wahi row hai
+          const k = `${planKey}|${payKey ?? ""}|${utr}|${paid}`;
+          if (!paid || !payKey || filePays.has(k)) return void duplicates++;
+          filePays.add(k);
+          const amount = Math.min(paid, Number(samePlan.total) - Number(samePlan.paid));
+          if (!(amount > 0)) return void duplicates++;
+          samePlan.paid = Number(samePlan.paid) + amount;
+          addPayment(samePlan, amount);
+          instalments++;
+          return;
+        }
         if (sameFileId) {
           morePlans++;
           // File mein naya plan pehle likha ho — joining sabse purane plan ki
           const m = members.find((x) => x.id === sameFileId);
           if (m && start < (m.joinedAt as Date)) m.joinedAt = start;
         }
-        const paid = money(get(r, "paid"));
-        const dues = money(get(r, "dues"));
         const total = money(get(r, "planAmount")) || paid + dues;
-        memberships.push({
+        // Dues column ho toh baaki = dues; nahi toh paid jitna diya (paid na likha ho toh poora)
+        const paidNow = Math.min(total, dues ? Math.max(0, total - dues) : paid || total);
+        const ms: Prisma.GymMembershipCreateManyInput = {
+          id: randomUUID(),
           restaurantId: ctx.restaurantId,
           outletId: ctx.outletId,
           memberId: id,
@@ -216,11 +269,14 @@ export async function POST(request: Request) {
           endDate: end,
           price: total,
           total,
-          // Dues column ho toh baaki = dues; nahi toh paid jitna diya
-          paid: dues ? Math.max(0, total - dues) : paid || total,
+          paid: paidNow,
           note: "Imported from old software",
           createdById: ctx.userId,
-        });
+        };
+        memberships.push(ms);
+        filePlans.set(planKey, ms);
+        filePays.add(`${planKey}|${payKey ?? ""}|${utr}|${paid}`);
+        addPayment(ms, paidNow);
       }
     });
 
@@ -232,6 +288,8 @@ export async function POST(request: Request) {
       ok: members.length,
       withPlan: memberships.length,
       morePlans,
+      instalments,
+      payments: payments.length,
       duplicates,
       errors: errors.slice(0, 200),
       errorCount: errors.length,
@@ -245,6 +303,9 @@ export async function POST(request: Request) {
     }
     for (let i = 0; i < memberships.length; i += 500) {
       await db.gymMembership.createMany({ data: memberships.slice(i, i + 500) });
+    }
+    for (let i = 0; i < payments.length; i += 500) {
+      await db.gymPayment.createMany({ data: payments.slice(i, i + 500) });
     }
     return NextResponse.json({ success: true, data: { ...summary, imported: members.length } });
   } catch (error) {
