@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { memberData, memberFields, membershipFields } from "@/lib/gym-schemas";
+import { PhotoError, resolvePhoto } from "@/lib/photo-store";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { GYM_TX } from "@/lib/gym-tx";
@@ -118,6 +119,9 @@ export async function POST(request: Request) {
     const { membership, inquiryId, ...fields } = parsed.data;
     const data = memberData(fields);
     if (data.phone?.length !== 10) return jsonError("Enter a 10 digit mobile number", 400);
+    // Photo Blob pe, DB mein link
+    const photo = await resolvePhoto(fields.photo, ctx.restaurantId, "members");
+    if (photo.value !== undefined) data.photo = photo.value;
 
     const result = await db.$transaction(async (tx) => {
       const memberNo = await nextMemberNo(tx, ctx.outletId);
@@ -149,7 +153,7 @@ export async function POST(request: Request) {
       data: { id: result.member.id, memberNo: result.member.memberNo, pin: result.member.pin, portalToken: result.member.portalToken, receiptNo: result.payment?.receiptNo ?? null },
     });
   } catch (error) {
-    if (error instanceof GymError) return jsonError(error.message, 400);
+    if (error instanceof GymError || error instanceof PhotoError) return jsonError(error.message, 400);
     console.error("Gym members POST error:", error);
     return jsonError("Something went wrong", 500);
   }

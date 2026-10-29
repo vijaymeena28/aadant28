@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { GYM_TX } from "@/lib/gym-tx";
 import { requireAuth, jsonError } from "@/lib/api";
 import { canAccess } from "@/lib/permissions";
+import { deletePhotos } from "@/lib/photo-store";
 import { createMembership, dayDate, GymError, newPin, newToken, nextMemberNo, num, todayDate } from "@/lib/gym";
 
 // QR / join page se aayi membership requests — Accept = member + plan (+ payment), Reject = reason ke saath
@@ -60,11 +61,14 @@ export async function PATCH(request: Request) {
     const b = parsed.data;
 
     if (b.action === "reject") {
+      const r = await db.gymJoinRequest.findFirst({ where: { id: b.id, outletId: ctx.outletId }, select: { photo: true } });
       const res = await db.gymJoinRequest.updateMany({
         where: { id: b.id, outletId: ctx.outletId, status: "PENDING" },
-        data: { status: "REJECTED", reason: b.reason || null, decidedById: ctx.userId, decidedAt: new Date() },
+        data: { status: "REJECTED", reason: b.reason || null, decidedById: ctx.userId, decidedAt: new Date(), photo: null },
       });
       if (!res.count) return jsonError("This request was already handled", 400);
+      // Member nahi bana — photo rakhne ki zaroorat nahi
+      await deletePhotos([r?.photo]);
       return NextResponse.json({ success: true });
     }
 

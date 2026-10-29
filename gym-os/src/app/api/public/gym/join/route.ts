@@ -7,6 +7,7 @@ import { cleanPhone, dayDate, newToken, num } from "@/lib/gym";
 import { photoField } from "@/lib/gym-schemas";
 import { gymByCounterToken, gymBySlug, gymInfo } from "@/lib/gym-public";
 import { notifyRestaurant } from "@/lib/push";
+import { deletePhotos, PhotoError, resolvePhoto } from "@/lib/photo-store";
 
 // Naya banda QR / join page se membership ki request bhejta hai (details + plan + UPI ka UTR).
 // Owner Members → Join requests mein Accept kare toh member banta hai. ?r=<token> = bande ka status page.
@@ -86,6 +87,11 @@ export async function POST(request: Request) {
     const amount = plan ? num(plan.price) + num(plan.admissionFee) : 0;
     const paidUpi = b.payMethod === "UPI" && amount > 0;
 
+    // Isi mobile ki request pehle se pending — wahi badlo (do baar bheja / galti sudhaari)
+    const open = await db.gymJoinRequest.findFirst({ where: { restaurantId: gym.id, phone, status: "PENDING" }, select: { id: true, token: true, photo: true } });
+    // Photo Blob pe; nayi bheji toh purani hatao, na bheji toh purani rehne do
+    const photo = b.photo ? await resolvePhoto(b.photo, gym.id, "join", open?.photo) : { value: open?.photo ?? null, remove: [] as string[] };
+
     const data = {
       name: b.name,
       phone,
@@ -96,7 +102,7 @@ export async function POST(request: Request) {
       emergencyPhone: b.emergencyPhone ? cleanPhone(b.emergencyPhone).slice(0, 15) : null,
       medicalNotes: b.medicalNotes || null,
       interest: b.interest || null,
-      photo: b.photo || null,
+      photo: photo.value ?? null,
       planId: plan?.id ?? null,
       planName: plan?.name ?? null,
       amount,
@@ -106,8 +112,6 @@ export async function POST(request: Request) {
       source: b.ref ? "REFERRAL" : b.t ? "QR" : "ONLINE",
     };
 
-    // Isi mobile ki request pehle se pending — wahi badlo (do baar bheja / galti sudhaari)
-    const open = await db.gymJoinRequest.findFirst({ where: { restaurantId: gym.id, phone, status: "PENDING" }, select: { id: true, token: true } });
     const saved = open
       ? await db.gymJoinRequest.update({ where: { id: open.id }, data, select: { token: true } })
       : await db.gymJoinRequest.create({ data: { ...data, restaurantId: gym.id, outletId: gym.outletId, token: newToken() }, select: { token: true } });
@@ -122,8 +126,10 @@ export async function POST(request: Request) {
       "members",
       gym.outletId
     ).catch(() => {});
+    await deletePhotos(photo.remove);
     return NextResponse.json({ success: true, data: { token: saved.token } });
   } catch (error) {
+    if (error instanceof PhotoError) return jsonError(error.message, 400);
     console.error("Gym join request error:", error);
     return jsonError("Something went wrong", 500);
   }

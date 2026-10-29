@@ -5,11 +5,12 @@ import { PHOTO_MAX_CHARS } from "@/lib/image-resize";
 
 // Member / plan form ki jaanch — API routes saajha use karte hain
 
-// Photo — browser 100 KB se kam karke bhejta hai; usse badi DB mein nahi jaati
+// Photo — browser 100 KB se kam karke data URL bhejta hai (server Blob pe daal ke link rakhta hai);
+// edit pe purana Blob link wapas aata hai. Usse badi / bahar ka link nahi chalta (photo-store.ts)
 export const photoField = z
   .string()
   .max(PHOTO_MAX_CHARS, "Photo is too big — please choose it again")
-  .regex(/^data:image\/(jpeg|png|webp);base64,/, "Please choose a photo")
+  .regex(/^(data:image\/(jpeg|png|webp);base64,|https:\/\/)/, "Please choose a photo")
   .nullable()
   .optional();
 

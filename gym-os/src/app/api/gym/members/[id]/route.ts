@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { canAccess } from "@/lib/permissions";
 import { memberData, memberFields } from "@/lib/gym-schemas";
+import { deletePhotos, PhotoError, resolvePhoto } from "@/lib/photo-store";
 import { gymSettings, memberState, newPin, newToken, num, todayDate } from "@/lib/gym";
 
 type Params = { params: Promise<{ id: string }> };
@@ -79,7 +80,7 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Please check the details", 400);
     const { action, ...fields } = parsed.data;
 
-    const member = await db.gymMember.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true } });
+    const member = await db.gymMember.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true, photo: true } });
     if (!member) return jsonError("Member not found", 404);
     // Trainer sirf trainer / notes badal sake; baaki reception/owner
     const fullEdit = canAccess(ctx.role, "billing");
@@ -99,9 +100,14 @@ export async function PATCH(request: Request, { params }: Params) {
 
     const data = fullEdit ? memberData(fields) : memberData({ trainerId: fields.trainerId, notes: fields.notes });
     if (data.phone !== undefined && data.phone.length !== 10) return jsonError("Enter a 10 digit mobile number", 400);
+    // Nayi photo Blob pe; purani hatao
+    const photo = fullEdit ? await resolvePhoto(fields.photo, ctx.restaurantId, "members", member.photo) : { value: undefined, remove: [] as string[] };
+    if (photo.value !== undefined) data.photo = photo.value;
     await db.gymMember.update({ where: { id }, data });
+    await deletePhotos(photo.remove);
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof PhotoError) return jsonError(error.message, 400);
     console.error("Gym member PATCH error:", error);
     return jsonError("Something went wrong", 500);
   }
