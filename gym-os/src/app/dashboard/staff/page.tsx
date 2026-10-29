@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { PageSkeleton } from "../page-skeleton";
-import { KeyRound, Trash2 } from "lucide-react";
+import { KeyRound, ShieldCheck, Trash2 } from "lucide-react";
+import { ACCESS_OPTIONS, defaultAccess } from "@/lib/permissions";
+import { Modal } from "../gym-ui";
 
 interface StaffMember {
   id: string;
@@ -15,6 +17,8 @@ interface StaffMember {
   isActive: boolean;
   isMe: boolean;
   outletId?: string | null;
+  // Owner ka chuna access — null = role ka default
+  access: string[] | null;
 }
 
 const ROLE_INFO: Record<string, { label: string; desc: string; color: string }> = {
@@ -22,7 +26,7 @@ const ROLE_INFO: Record<string, { label: string; desc: string; color: string }> 
   MANAGER: { label: "Manager", desc: "Members, billing, plans, staff, settings", color: "bg-indigo-100 text-indigo-700" },
   CASHIER: { label: "Reception", desc: "Members, check-in, billing, inquiries", color: "bg-green-100 text-green-700" },
   KITCHEN: { label: "Helper", desc: "Attendance only", color: "bg-yellow-100 text-yellow-700" },
-  WAITER: { label: "Trainer", desc: "Members, workout / diet, PT sessions, classes", color: "bg-blue-100 text-blue-700" },
+  WAITER: { label: "Trainer", desc: "Only own clients, workout / diet, own attendance (you can give more)", color: "bg-blue-100 text-blue-700" },
 };
 
 const emptyForm = { name: "", email: "", phone: "", password: "", role: "WAITER" };
@@ -34,6 +38,8 @@ export default function StaffPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [myRole, setMyRole] = useState("");
+  const [accessFor, setAccessFor] = useState<StaffMember | null>(null);
 
   // Branches — 2+ hon tabhi staff ko branch dene ka option
   const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
@@ -52,6 +58,7 @@ export default function StaffPage() {
       if (data.success) {
         setStaff(data.data.staff);
         setAssignable(data.data.assignableRoles);
+        setMyRole(data.data.myRole);
         setOutlets(data.data.outlets ?? []);
       }
     } finally {
@@ -109,6 +116,14 @@ export default function StaffPage() {
   };
 
   const canManage = (m: StaffMember) => !m.isMe && assignable.includes(m.role);
+  // Access sirf owner chune
+  const canSetAccess = (m: StaffMember) => myRole === "OWNER" && canManage(m);
+  const accessButton = (m: StaffMember, cls: string) =>
+    canSetAccess(m) ? (
+      <button onClick={() => setAccessFor(m)} className={cls}>
+        <ShieldCheck className="w-4 h-4 inline mr-1" aria-hidden="true" />Access{m.access ? " (custom)" : ""}
+      </button>
+    ) : null;
 
   if (loading) return <PageSkeleton />;
 
@@ -189,6 +204,7 @@ export default function StaffPage() {
               )}
               {canManage(m) && (
                 <>
+                  {accessButton(m, "text-sm px-3 h-10 rounded-lg bg-indigo-50 text-indigo-700")}
                   <button onClick={() => resetPassword(m)} className="text-sm px-3 h-10 rounded-lg bg-gray-100"><KeyRound className="w-4 h-4" aria-hidden="true" /> Password</button>
                   <button onClick={() => remove(m)} className="text-sm px-3 h-10 rounded-lg bg-red-50 text-red-600"><Trash2 className="w-4 h-4" aria-hidden="true" /> Remove</button>
                 </>
@@ -238,6 +254,7 @@ export default function StaffPage() {
                 <td className="px-5 py-3 text-right whitespace-nowrap">
                   {canManage(m) && (
                     <>
+                      {accessButton(m, "text-xs text-indigo-600 hover:text-indigo-800 mr-3")}
                       <button onClick={() => resetPassword(m)} className="text-xs text-gray-500 hover:text-gray-800 mr-3"><KeyRound className="w-4 h-4" aria-hidden="true" /> Password</button>
                       <button onClick={() => remove(m)} className="text-xs text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" aria-hidden="true" /> Remove</button>
                     </>
@@ -248,6 +265,56 @@ export default function StaffPage() {
           </tbody>
         </table>
       </div>
+
+      <AccessEditor
+        member={accessFor}
+        onClose={() => setAccessFor(null)}
+        onSave={async (access) => {
+          if (!accessFor) return;
+          await update(accessFor.id, { access });
+          toast.success(access ? `Access saved for ${accessFor.name}` : "Back to default access");
+          setAccessFor(null);
+        }}
+      />
     </div>
+  );
+}
+
+// Owner — is staff ko kya kya dikhe. Khaali = sirf login (kuch nahi khulega)
+function AccessEditor({ member, onClose, onSave }: { member: StaffMember | null; onClose: () => void; onSave: (access: string[] | null) => Promise<void> }) {
+  const [sel, setSel] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (member) setSel(member.access ?? defaultAccess(member.role));
+  }, [member]);
+  if (!member) return null;
+  const toggle = (s: string) => setSel((x) => (x.includes(s) ? x.filter((y) => y !== s) : [...x, s]));
+  return (
+    <Modal open={!!member} onClose={onClose} title={`Access for ${member.name}`}>
+      <p className="text-sm text-gray-500 mb-3">
+        Tick only what {member.name.split(" ")[0]} should see. Everything else stays hidden from their login.
+        {ROLE_INFO[member.role] && <> Default for {ROLE_INFO[member.role].label}: {defaultAccess(member.role).map((x) => ACCESS_OPTIONS.find((o) => o.section === x)?.label).join(", ") || "nothing"}.</>}
+      </p>
+      <div className="space-y-1.5 max-h-[55vh] overflow-y-auto">
+        {ACCESS_OPTIONS.map((o) => (
+          <label key={o.section} className={`flex items-start gap-3 rounded-lg border px-3 py-2 cursor-pointer ${sel.includes(o.section) ? "border-[#1E6FD9] bg-[#F0F6FF]" : ""}`}>
+            <input type="checkbox" className="mt-1 w-4 h-4" checked={sel.includes(o.section)} onChange={() => toggle(o.section)} />
+            <span>
+              <span className="block text-sm font-semibold text-gray-900">{o.label}</span>
+              <span className="block text-xs text-gray-500">{o.hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2 mt-4">
+        <button disabled={busy} className="flex-1 py-2.5 bg-[#1E6FD9] disabled:bg-[#9CC4F0] text-white font-semibold rounded-lg" onClick={async () => { setBusy(true); await onSave(sel); setBusy(false); }}>
+          {busy ? "Saving…" : "Save access"}
+        </button>
+        <button disabled={busy} className="px-3 py-2.5 bg-gray-100 rounded-lg text-sm" onClick={async () => { setBusy(true); await onSave(null); setBusy(false); }}>
+          Reset to default
+        </button>
+      </div>
+      <p className="text-xs text-gray-400 mt-2">Changes apply within 30 seconds on their phone.</p>
+    </Modal>
   );
 }

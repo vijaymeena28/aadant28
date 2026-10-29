@@ -22,6 +22,9 @@ interface Settings {
   referralReward: string | null;
   renewalOffer: string | null;
   reportHour: number | null;
+  // Staff check-in QR
+  staffToken: string | null;
+  staffQrOnly: boolean;
 }
 
 interface Data {
@@ -69,7 +72,7 @@ async function makePoster(qr: string, gym: string, title: string, lines: string[
 export default function QrPage() {
   const [d, setD] = useState<Data | null>(null);
   const [s, setS] = useState<Record<string, unknown>>({});
-  const [qr, setQr] = useState<{ counter: string; gate: string; join: string } | null>(null);
+  const [qr, setQr] = useState<{ counter: string; gate: string; join: string; staff: string } | null>(null);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 
   const load = useCallback(async () => {
@@ -88,6 +91,7 @@ export default function QrPage() {
         counter: await QRCode.toDataURL(`${o}/gym/g/${data.settings.counterToken}`, { width: 800, margin: 1 }),
         gate: await QRCode.toDataURL(`${o}/gym/g/${data.settings.counterToken}?checkin=1`, { width: 800, margin: 1 }),
         join: await QRCode.toDataURL(`${o}/gym/join/${data.restaurant.slug}`, { width: 800, margin: 1 }),
+        staff: data.settings.staffToken ? await QRCode.toDataURL(`${o}/gym/s/${data.settings.staffToken}`, { width: 800, margin: 1 }) : "",
       });
     } catch (e) {
       toast.error((e as Error).message);
@@ -128,6 +132,7 @@ export default function QrPage() {
           instagramUrl: str("instagramUrl"),
           facebookUrl: str("facebookUrl"),
           whatsappNumber: str("whatsappNumber") || null,
+          staffQrOnly: !!s.staffQrOnly,
           ...extra,
         },
       });
@@ -180,6 +185,25 @@ export default function QrPage() {
           </div>
         </Card>
       </div>
+
+      {qr.staff && (
+        <Card title="Staff check-in QR (trainers, reception)" className="mb-4">
+          <div className="flex flex-wrap items-center gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={qr.staff} alt="Staff QR" className="w-40 h-40" />
+            <div className="flex-1 min-w-[220px] space-y-2">
+              <p className="text-sm text-gray-600">Stick it at the counter. Staff scan it with their own phone → log in → <b>Check in / Check out</b>. It goes to Attendance &amp; Salary.</p>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!s.staffQrOnly} onChange={(e) => setS({ ...s, staffQrOnly: e.target.checked })} />Staff can check in <b>only</b> by scanning this QR (not from home) — then press Save settings</label>
+              <div className="flex flex-wrap gap-2">
+                <button className={btnPrimary} onClick={() => download(qr.staff, "Staff attendance", ["Staff only — scan with your phone", "Log in → Check in / Check out"], "staff-checkin-qr.png")}><Download className="w-4 h-4" />Poster</button>
+                <button className={btnSoft} onClick={async () => {
+                  if (await confirmDialog("Make a new staff QR? The old printed one will stop working.")) save({ newStaffToken: true });
+                }}>New staff QR</button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Card title="What members see on the QR" className="mb-4">
         <div className="grid sm:grid-cols-2 gap-3">

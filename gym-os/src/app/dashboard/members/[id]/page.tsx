@@ -53,6 +53,8 @@ interface Chart {
   kind: string;
   name: string;
   days: ChartDay[];
+  madeBy?: string | null;
+  mine?: boolean;
 }
 
 interface Data {
@@ -86,6 +88,12 @@ export default function MemberPage({ params }: { params: Promise<{ id: string }>
   const { id } = use(params);
   const [d, setD] = useState<Data | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>("History");
+  // "My clients" se ?tab=diet / ?tab=progress — seedha wahi tab
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "diet") setTab("Workout & Diet");
+    else if (t === "progress") setTab("Progress");
+  }, []);
   const [renewOpen, setRenewOpen] = useState(false);
   const [payFor, setPayFor] = useState<Membership | null>(null);
   const [qr, setQr] = useState<string | null>(null);
@@ -303,7 +311,14 @@ export default function MemberPage({ params }: { params: Promise<{ id: string }>
 
       {tab === "Progress" && <ProgressPanel memberId={id} rows={m.progress} onChange={load} />}
 
-      {tab === "Workout & Diet" && <MemberCharts memberId={id} charts={d.charts} onChange={load} />}
+      {tab === "Workout & Diet" && (
+        <MemberCharts
+          memberId={id}
+          charts={d.charts}
+          onChange={load}
+          send={d.charts.length > 0 ? <WaButton phone={m.phone} label="Send plan on WhatsApp" text={WA.plan(m.name, d.gymName, d.trainers.find((t) => t.id === m.trainerId)?.name ?? null, link)} /> : null}
+        />
+      )}
 
       {tab === "Details" && <DetailsTab d={d} onSaved={load} memberAction={memberAction} />}
 
@@ -410,7 +425,7 @@ function PayModal({ ms, memberId, onClose, onDone }: { ms: Membership | null; me
   );
 }
 
-function MemberCharts({ memberId, charts, onChange }: { memberId: string; charts: Chart[]; onChange: () => void }) {
+function MemberCharts({ memberId, charts, onChange, send }: { memberId: string; charts: Chart[]; onChange: () => void; send?: React.ReactNode }) {
   const [templates, setTemplates] = useState<Chart[]>([]);
   const [editing, setEditing] = useState<Chart | null>(null);
   useEffect(() => {
@@ -437,9 +452,10 @@ function MemberCharts({ memberId, charts, onChange }: { memberId: string; charts
           <button className={btnSoft} onClick={() => setEditing({ id: "", kind: "DIET", name: "Diet plan", days: [{ title: "Breakfast", items: [] }] })}>+ New diet</button>
         </div>
         <p className="text-xs text-gray-400 mt-2">Member sees these charts on their QR / link.</p>
+        {send && <div className="mt-2">{send}</div>}
       </Card>
       {charts.map((c) => (
-        <Card key={c.id} title={`${c.kind === "DIET" ? "🥗" : "🏋️"} ${c.name}`} action={
+        <Card key={c.id} title={<>{c.kind === "DIET" ? "🥗" : "🏋️"} {c.name}{c.madeBy && <span className="block text-xs font-normal text-gray-400">by {c.madeBy}</span>}</>} action={
           <div className="flex gap-1">
             <button className="text-xs font-semibold text-[#1E6FD9]" onClick={() => setEditing(c)}>Edit</button>
             <button className="p-1 text-red-500" onClick={async () => {

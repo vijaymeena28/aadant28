@@ -1,6 +1,6 @@
 import webpush from "web-push";
 import { db } from "@/lib/db";
-import { rolesFor, type Section } from "@/lib/permissions";
+import { canAccess, type Section } from "@/lib/permissions";
 
 // Web Push — browser band ho tab bhi staff ke phone pe notification
 // Keys .env mein: VAPID_SUBJECT, VAPID_PRIVATE_KEY, NEXT_PUBLIC_VAPID_PUBLIC_KEY
@@ -32,16 +32,18 @@ export interface PushPayload {
 export async function notifyRestaurant(restaurantId: string, payload: PushPayload, section: Section = "dashboard", outletId?: string) {
   if (!setup()) return;
 
-  const members = await db.restaurantUser.findMany({
-    where: {
-      restaurantId,
-      isActive: true,
-      role: { in: rolesFor(section) },
-      user: { isActive: true },
-      ...(outletId ? { OR: [{ outletId: null }, { outletId }] } : {}),
-    },
-    select: { userId: true },
-  });
+  // Owner ne kisi staff ka access khud chuna ho (Staff page) toh wahi maano
+  const members = (
+    await db.restaurantUser.findMany({
+      where: {
+        restaurantId,
+        isActive: true,
+        user: { isActive: true },
+        ...(outletId ? { OR: [{ outletId: null }, { outletId }] } : {}),
+      },
+      select: { userId: true, role: true, customAccess: true, access: true },
+    })
+  ).filter((m) => canAccess(m.role, section, m.customAccess ? m.access : null));
   if (members.length === 0) return;
 
   const subs = await db.pushSubscription.findMany({

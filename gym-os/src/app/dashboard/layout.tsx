@@ -8,7 +8,7 @@ import { LogoutButton } from "./logout-button";
 import { GymAlerts } from "./gym-alerts";
 import { DashTranslator } from "./dash-language";
 import { userHasAccess } from "@/lib/subscription";
-import { getMembership } from "@/lib/api";
+import { accessOf, getMembership } from "@/lib/api";
 import { resolveOutlet, type OutletInfo } from "@/lib/outlets";
 import { Hourglass, Lock } from "lucide-react";
 
@@ -38,6 +38,7 @@ export default async function DashboardLayout({
   let outlet: OutletInfo | null = null;
   let outlets: OutletInfo[] = [];
   let outletLocked = false;
+  let access: string[] | null = null;
   if (session.restaurantId) {
     const membership = await getMembership(session.userId, session.restaurantId);
 
@@ -61,6 +62,7 @@ export default async function DashboardLayout({
       );
     }
     role = membership.role;
+    access = accessOf(membership);
     accessUser = membership.user;
     const r = await resolveOutlet(session.restaurantId, { assigned: membership.outletId, chosen: session.outletId });
     outlet = r.outlet;
@@ -109,6 +111,7 @@ export default async function DashboardLayout({
         userName={session.name}
         restaurantName={session.restaurantName || null}
         role={role}
+        access={access}
         locked={!hasAccess}
         outlets={outletLocked ? [] : outlets.map((o) => ({ id: o.id, name: o.name }))}
         currentOutlet={outlet ? { id: outlet.id, name: outlet.name } : null}

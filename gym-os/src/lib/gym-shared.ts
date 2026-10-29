@@ -72,5 +72,8 @@ export const WA = {
   absent: (name: string) => `Hi ${name}, we missed you at the gym! Sab theek? Kal milte hain 💪`,
   receipt: (name: string, gym: string, amount: number, no: number | null, link: string) =>
     `Hi ${name}, payment of ${inr(amount)} received at ${gym}${no ? ` (Receipt #${no})` : ""}. Thank you! 🙏\nYour plan: ${link}`,
+  // Trainer ne workout / diet diya — member page ka link (wahi QR se bhi khulta hai)
+  plan: (name: string, gym: string, trainer: string | null, link: string) =>
+    `Hi ${name.split(" ")[0]}, your workout & diet plan${trainer ? ` from ${trainer}` : ""} at ${gym} is ready 💪\nOpen it here (or scan the gym QR → your plan): ${link}`,
   followUp: (name: string, gym: string) => `Hi ${name}, this is ${gym}. Aap gym join karne ke baare mein pooch rahe the — kab aa rahe ho? Free trial bhi le sakte ho 💪`,
 };

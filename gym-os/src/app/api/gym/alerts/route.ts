@@ -10,7 +10,7 @@ export async function GET() {
     if (auth.error) return NextResponse.json({ success: true, data: { pendingPayments: 0, joinRequests: 0 } });
     const { ctx } = auth;
     const [pendingPayments, joinRequests] = await Promise.all([
-      canAccess(ctx.role, "billing") ? db.gymPayment.count({ where: { outletId: ctx.outletId, status: "PENDING" } }) : 0,
+      canAccess(ctx.role, "billing", ctx.access) ? db.gymPayment.count({ where: { outletId: ctx.outletId, status: "PENDING" } }) : 0,
       db.gymJoinRequest.count({ where: { outletId: ctx.outletId, status: "PENDING" } }),
     ]);
     return NextResponse.json({ success: true, data: { pendingPayments, joinRequests } });

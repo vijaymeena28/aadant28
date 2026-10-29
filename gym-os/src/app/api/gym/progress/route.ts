@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAuth, jsonError } from "@/lib/api";
+import { canSeeMember, requireAuth, jsonError } from "@/lib/api";
 import { dayDate, todayDate } from "@/lib/gym";
 import { photoField } from "@/lib/gym-schemas";
 import { deletePhotos, PhotoError, resolvePhoto } from "@/lib/photo-store";
@@ -29,8 +29,7 @@ export async function POST(request: Request) {
     const parsed = fields.safeParse(await request.json());
     if (!parsed.success) return jsonError("Please check the numbers", 400);
     const { memberId, date, photo: photoIn, ...rest } = parsed.data;
-    const m = await db.gymMember.findFirst({ where: { id: memberId, outletId: auth.ctx.outletId }, select: { id: true } });
-    if (!m) return jsonError("Member not found", 404);
+    if (!(await canSeeMember(auth.ctx, memberId))) return jsonError("Member not found", 404);
     const photo = await resolvePhoto(photoIn, auth.ctx.restaurantId, "progress");
     const row = await db.gymProgress.create({
       data: { ...rest, photo: photo.value ?? null, memberId, restaurantId: auth.ctx.restaurantId, date: date ? dayDate(date) : todayDate() },
@@ -48,7 +47,8 @@ export async function DELETE(request: Request) {
     const auth = await requireAuth("training");
     if (auth.error) return auth.error;
     const id = new URL(request.url).searchParams.get("id") || "";
-    const row = await db.gymProgress.findFirst({ where: { id, restaurantId: auth.ctx.restaurantId }, select: { photo: true } });
+    const row = await db.gymProgress.findFirst({ where: { id, restaurantId: auth.ctx.restaurantId }, select: { photo: true, memberId: true } });
+    if (row && !(await canSeeMember(auth.ctx, row.memberId))) return jsonError("Member not found", 404);
     await db.gymProgress.deleteMany({ where: { id, restaurantId: auth.ctx.restaurantId } });
     await deletePhotos([row?.photo]);
     return NextResponse.json({ success: true });

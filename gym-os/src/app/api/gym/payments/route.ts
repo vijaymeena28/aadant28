@@ -159,7 +159,7 @@ export async function PATCH(request: Request) {
 
     if (p.status !== "PENDING") return jsonError("This payment is already handled", 400);
     // QR se aaya UPI — sirf owner/manager pakka kare (paisa account mein dekh ke)
-    if (!canAccess(ctx.role, "settings")) return jsonError("Only owner / manager can confirm UPI payments", 403);
+    if (!canAccess(ctx.role, "settings", ctx.access)) return jsonError("Only owner / manager can confirm UPI payments", 403);
 
     if (action === "reject") {
       await db.gymPayment.update({ where: { id }, data: { status: "REJECTED", confirmedAt: new Date() } });

@@ -23,7 +23,8 @@ export default async function DashboardPage() {
   });
   if (!membership) redirect("/dashboard/setup");
   if (!session.restaurantId) redirect("/api/auth/refresh-session");
-  if (!canAccess(membership.role, "dashboard")) redirect(homeFor(membership.role));
+  const access = membership.customAccess ? membership.access : null;
+  if (!canAccess(membership.role, "dashboard", access)) redirect(homeFor(membership.role, access));
 
   const gym = membership.restaurant;
   const branch = await resolveOutlet(gym.id, { assigned: membership.outletId, chosen: session.outletId });

@@ -179,6 +179,10 @@ model RestaurantUser {
   isActive     Boolean  @default(true)
   // Kis branch ka staff — null = sab branches (owner / manager)
   outletId     String?
+  // Owner ne is staff ko khud chuna hua access diya (gym) — false = role ka default
+  customAccess Boolean  @default(false)
+  // customAccess true ho toh yahi sections khulte hain ("members", "training", ...)
+  access       String[] @default([])
   createdAt    DateTime @default(now())
 
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2301,8 +2305,13 @@ model GymSettings {
   remindTextAfter   String?
   // Subah wala reminder push (owner + members) aaj ho gaya
   remindSentOn      String?
+  // Staff check-in QR (counter pe) — aadant28.in/gym/s/<token>
+  staffToken        String?
+  // true = staff sirf QR scan karke hi check-in kar sake (ghar se nahi)
+  staffQrOnly       Boolean  @default(false)
   updatedAt         DateTime @updatedAt
 
+  @@index([staffToken])
   @@map("gym_settings")
 }
 
@@ -2613,11 +2622,15 @@ model GymChart {
   restaurantId String
   outletId     String
   memberId     String?
-  // WORKOUT | DIET
+  // WORKOUT | DIET | TIPS (health tips — Fitness Corner)
   kind         String
   name         String
   // [{ title: "Monday — Chest", items: ["Bench press 4x10", ...] }]
   days         Json
+  // Kisne banaya (User id) — trainer ke "My templates"
+  createdById  String?
+  // Fitness Corner — QR / join page pe sabko dikhe (sirf template)
+  isPublic     Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -2657,10 +2670,13 @@ model GymPtSession {
   membershipId String
   memberId     String
   byName       String?
+  // Kis trainer ne session diya (StaffMember id) — Trainers & PT report
+  byStaffId    String?
   note         String?
   createdAt    DateTime @default(now())
 
   @@index([membershipId])
+  @@index([byStaffId, createdAt])
   @@index([outletId, createdAt])
   @@map("gym_pt_sessions")
 }

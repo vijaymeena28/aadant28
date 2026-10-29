@@ -23,7 +23,7 @@ export async function GET() {
         select: { id: true, name: true, phone: true, planName: true, amount: true, status: true, reason: true, memberId: true, decidedAt: true },
       }),
     ]);
-    const showMoney = canAccess(ctx.role, "billing");
+    const showMoney = canAccess(ctx.role, "billing", ctx.access);
     return NextResponse.json({
       success: true,
       data: {
@@ -73,7 +73,7 @@ export async function PATCH(request: Request) {
     }
 
     // Trainer jaise role paisa nahi le sakte — member + plan ban jaata hai, paisa baaki
-    const payAmount = canAccess(ctx.role, "billing") ? b.payAmount : 0;
+    const payAmount = canAccess(ctx.role, "billing", ctx.access) ? b.payAmount : 0;
     const result = await db.$transaction(async (tx) => {
       const r = await tx.gymJoinRequest.findFirst({ where: { id: b.id, outletId: ctx.outletId } });
       if (!r) throw new GymError("Request not found");

@@ -58,13 +58,17 @@ interface Member {
   memberNo: number;
 }
 
+// API se — kisne banaya, aur ye login badal sakta hai ya nahi
+type Template = ChartLike & { madeBy?: string | null; mine?: boolean };
+
 export default function TrainingPage() {
-  const [rows, setRows] = useState<ChartLike[] | null>(null);
+  const [rows, setRows] = useState<Template[] | null>(null);
+  const [onlyMine, setOnlyMine] = useState(false);
   const [editing, setEditing] = useState<ChartLike | null>(null);
   const [assigning, setAssigning] = useState<ChartLike | null>(null);
 
   const load = useCallback(() => {
-    api<ChartLike[]>("charts").then(setRows).catch((e) => toast.error(e.message));
+    api<Template[]>("charts").then(setRows).catch((e) => toast.error(e.message));
   }, []);
   useEffect(load, [load]);
 
@@ -78,6 +82,14 @@ export default function TrainingPage() {
         </div>
       </div>
 
+      {rows && rows.some((r) => r.mine) && rows.some((r) => !r.mine) && (
+        <div className="flex gap-1.5 mb-2">
+          {[["All templates", false], ["Made by me", true]].map(([label, v]) => (
+            <button key={String(v)} onClick={() => setOnlyMine(v as boolean)} className={`px-3 py-1.5 rounded-full text-sm border ${onlyMine === v ? "bg-[#0F2E57] text-white border-[#0F2E57]" : "bg-white text-gray-700"}`}>{label as string}</button>
+          ))}
+        </div>
+      )}
+
       {rows && rows.length === 0 && (
         <Card title="Start with a ready template">
           <div className="flex flex-wrap gap-2">
@@ -89,16 +101,23 @@ export default function TrainingPage() {
       )}
 
       <div className="space-y-3 mt-3">
-        {rows?.map((c) => (
-          <Card key={c.id} title={`${c.kind === "DIET" ? "🥗" : "🏋️"} ${c.name}`} action={
+        {rows?.filter((c) => !onlyMine || c.mine).map((c) => (
+          <Card key={c.id} title={<>{c.kind === "DIET" ? "🥗" : "🏋️"} {c.name}{c.madeBy && <span className="block text-xs font-normal text-gray-400">by {c.madeBy}</span>}</>} action={
             <div className="flex gap-2 items-center">
               <button className="text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-lg px-2 py-1" onClick={() => setAssigning(c)}><UserPlus className="w-3.5 h-3.5 inline mr-1" />Give to members</button>
-              <button className="text-xs font-semibold text-[#1E6FD9]" onClick={() => setEditing(c)}>Edit</button>
-              <button className="p-1 text-red-500" onClick={async () => {
-                if (!(await confirmDialog("Delete this template? Members who already have it keep their copy."))) return;
-                await api(`charts?id=${c.id}`, { method: "DELETE" }).catch(() => {});
-                load();
-              }}><Trash2 className="w-4 h-4" /></button>
+              {/* Sirf banane wala (owner / manager sab) badal sake; baaki copy bana ke apna bana lein */}
+              {c.mine ? (
+                <>
+                  <button className="text-xs font-semibold text-[#1E6FD9]" onClick={() => setEditing(c)}>Edit</button>
+                  <button className="p-1 text-red-500" onClick={async () => {
+                    if (!(await confirmDialog("Delete this template? Members who already have it keep their copy."))) return;
+                    await api(`charts?id=${c.id}`, { method: "DELETE" }).catch(() => {});
+                    load();
+                  }}><Trash2 className="w-4 h-4" /></button>
+                </>
+              ) : (
+                <button className="text-xs font-semibold text-[#1E6FD9]" onClick={() => setEditing({ ...c, id: "", name: `${c.name} (my copy)` })}>Copy & edit</button>
+              )}
             </div>
           }>
             <ChartView days={c.days} />
@@ -119,7 +138,9 @@ function AssignModal({ chart, onClose }: { chart: ChartLike | null; onClose: () 
   useEffect(() => {
     if (!chart) return;
     setPicked(new Set());
-    api<{ rows: Member[] }>("members?tab=active").then((r) => setMembers(r.rows)).catch(() => {});
+    api<{ rows: Member[] }>("members?tab=active")
+      .then((r) => setMembers(r.rows))
+      .catch(() => api<{ rows: Member[] }>("clients").then((r) => setMembers(r.rows)).catch(() => {}));
   }, [chart]);
   const shown = members.filter((m) => !q || m.name.toLowerCase().includes(q.toLowerCase()) || String(m.memberNo) === q);
   return (

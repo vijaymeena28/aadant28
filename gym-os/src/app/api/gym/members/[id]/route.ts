@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAuth, jsonError } from "@/lib/api";
+import { canSeeMember, requireAuth, jsonError } from "@/lib/api";
 import { canAccess } from "@/lib/permissions";
 import { memberData, memberFields } from "@/lib/gym-schemas";
 import { deletePhotos, PhotoError, resolvePhoto } from "@/lib/photo-store";
@@ -12,10 +12,12 @@ type Params = { params: Promise<{ id: string }> };
 // Member ki poori profile — plan, paisa, hazri, progress, chart, PT
 export async function GET(_request: Request, { params }: Params) {
   try {
-    const auth = await requireAuth("members");
+    const auth = await requireAuth(["members", "clients"]);
     if (auth.error) return auth.error;
     const { ctx } = auth;
     const { id } = await params;
+    // Trainer — sirf apne clients
+    if (!(await canSeeMember(ctx, id))) return jsonError("Member not found", 404);
 
     const member = await db.gymMember.findFirst({
       where: { id, outletId: ctx.outletId },
@@ -40,15 +42,18 @@ export async function GET(_request: Request, { params }: Params) {
       db.gymAttendance.aggregate({ where: { memberId: id }, _count: true, _min: { date: true } }),
     ]);
 
+    // Chart kisne banaya
+    const makers = [...new Set(charts.map((c) => c.createdById).filter(Boolean))] as string[];
+    const makerNames = makers.length ? await db.user.findMany({ where: { id: { in: makers } }, select: { id: true, name: true } }) : [];
     const state = memberState(member, todayDate());
     // Trainer ko paisa nahi dikhana
-    const showMoney = canAccess(ctx.role, "billing");
+    const showMoney = canAccess(ctx.role, "billing", ctx.access);
     return NextResponse.json({
       success: true,
       data: {
         member: { ...member, payments: showMoney ? member.payments : [] },
         state: { ...state, dues: showMoney ? state.dues : 0 },
-        charts,
+        charts: charts.map((c) => ({ ...c, madeBy: makerNames.find((u) => u.id === c.createdById)?.name ?? null })),
         pt,
         trainers,
         referredBy,
@@ -72,10 +77,12 @@ const patchSchema = memberFields.partial().extend({
 
 export async function PATCH(request: Request, { params }: Params) {
   try {
-    const auth = await requireAuth("members");
+    const auth = await requireAuth(["members", "clients"]);
     if (auth.error) return auth.error;
     const { ctx } = auth;
     const { id } = await params;
+    // Trainer — sirf apne clients
+    if (!(await canSeeMember(ctx, id))) return jsonError("Member not found", 404);
     const parsed = patchSchema.safeParse(await request.json());
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Please check the details", 400);
     const { action, ...fields } = parsed.data;
@@ -83,7 +90,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const member = await db.gymMember.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true, photo: true } });
     if (!member) return jsonError("Member not found", 404);
     // Trainer sirf trainer / notes badal sake; baaki reception/owner
-    const fullEdit = canAccess(ctx.role, "billing");
+    const fullEdit = canAccess(ctx.role, "billing", ctx.access);
 
     if (action) {
       if (!fullEdit) return jsonError("You do not have permission to do this", 403);
@@ -98,7 +105,12 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ success: true, data: updated });
     }
 
-    const data = fullEdit ? memberData(fields) : memberData({ trainerId: fields.trainerId, notes: fields.notes });
+    // Trainer (sirf "My clients") — sirf notes; trainer badalna reception / owner ka kaam
+    const data = fullEdit
+      ? memberData(fields)
+      : canAccess(ctx.role, "members", ctx.access)
+        ? memberData({ trainerId: fields.trainerId, notes: fields.notes })
+        : memberData({ notes: fields.notes });
     if (data.phone !== undefined && data.phone.length !== 10) return jsonError("Enter a 10 digit mobile number", 400);
     // Nayi photo Blob pe; purani hatao
     const photo = fullEdit ? await resolvePhoto(fields.photo, ctx.restaurantId, "members", member.photo) : { value: undefined, remove: [] as string[] };

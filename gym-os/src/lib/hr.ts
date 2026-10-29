@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { ROLE_LABEL, type Role } from "@/lib/permissions";
 import { todayKey } from "@/lib/time";
 
 // Staff HR — hazri aur salary ka hisaab
@@ -49,7 +50,8 @@ export async function syncLoginStaff(restaurantId: string) {
       userId: m.userId,
       name: m.user.name,
       phone: m.user.phone,
-      designation: m.role.charAt(0) + m.role.slice(1).toLowerCase(), // "Kitchen", "Waiter"
+      // Gym ke naam — Trainer / Reception / Helper / Manager
+      designation: ROLE_LABEL[m.role as Role] ?? m.role.charAt(0) + m.role.slice(1).toLowerCase(),
       isActive: m.isActive,
     })),
     skipDuplicates: true,

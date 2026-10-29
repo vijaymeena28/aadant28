@@ -25,7 +25,7 @@ export async function GET() {
         rows,
         gymName: restaurant?.name ?? "our gym",
         sentToday,
-        canEdit: canAccess(ctx.role, "settings"),
+        canEdit: canAccess(ctx.role, "settings", ctx.access),
         settings: {
           remindBefore: settings.remindBefore,
           remindAfter: settings.remindAfter,

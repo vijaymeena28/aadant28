@@ -10,7 +10,7 @@ export async function GET() {
     const auth = await requireAuth("settings");
     if (auth.error) return auth.error;
     const { ctx } = auth;
-    const [settings, restaurant, pay] = await Promise.all([
+    const [s0, restaurant, pay] = await Promise.all([
       gymSettings(ctx.restaurantId),
       db.restaurant.findUnique({
         where: { id: ctx.restaurantId },
@@ -18,6 +18,8 @@ export async function GET() {
       }),
       db.paymentSettings.findUnique({ where: { restaurantId: ctx.restaurantId }, select: { upiEnabled: true, upiId: true } }),
     ]);
+    // Staff check-in QR ka token — pehli baar yahin banta hai
+    const settings = s0.staffToken ? s0 : await db.gymSettings.update({ where: { restaurantId: ctx.restaurantId }, data: { staffToken: newToken() } });
     return NextResponse.json({ success: true, data: { settings, restaurant, upiId: pay?.upiEnabled ? pay.upiId : null } });
   } catch (error) {
     console.error("Gym settings GET error:", error);
@@ -48,6 +50,9 @@ const schema = z.object({
   whatsappNumber: z.string().max(15).nullable().optional(),
   // Purana QR band, naya banao (kisi ne photo le li ho)
   newCounterToken: z.boolean().optional(),
+  newStaffToken: z.boolean().optional(),
+  // Staff sirf counter ka Staff QR scan karke check-in kar sake
+  staffQrOnly: z.boolean().optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -57,7 +62,7 @@ export async function PATCH(request: Request) {
     const { ctx } = auth;
     const parsed = schema.safeParse(await request.json());
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.path.join(".") + ": please check this value", 400);
-    const { googleReviewUrl, instagramUrl, facebookUrl, whatsappNumber, newCounterToken, ...gym } = parsed.data;
+    const { googleReviewUrl, instagramUrl, facebookUrl, whatsappNumber, newCounterToken, newStaffToken, ...gym } = parsed.data;
     const blank = (v: string | null | undefined) => (v === undefined ? undefined : v || null);
     await gymSettings(ctx.restaurantId);
     await db.$transaction([
@@ -73,6 +78,7 @@ export async function PATCH(request: Request) {
           ...(gym.remindBefore ? { remindBefore: [...new Set(gym.remindBefore)].sort((a, b) => b - a) } : {}),
           ...(gym.remindAfter ? { remindAfter: [...new Set(gym.remindAfter)].sort((a, b) => a - b) } : {}),
           ...(newCounterToken ? { counterToken: newToken() } : {}),
+          ...(newStaffToken ? { staffToken: newToken() } : {}),
         },
       }),
       db.restaurant.update({

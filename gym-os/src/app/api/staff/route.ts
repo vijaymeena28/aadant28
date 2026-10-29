@@ -5,6 +5,7 @@ import { UserRole } from "@prisma/client";
 import { db } from "@/lib/db";
 import { listOutlets } from "@/lib/outlets";
 import { requireAuth, jsonError, type AuthContext, forgetMembership } from "@/lib/api";
+import { ACCESS_OPTIONS } from "@/lib/permissions";
 
 // Owner sab add kar sakta hai (owner chhod ke), Manager sirf neeche wale roles
 function assignableRoles(actorRole: string): UserRole[] {
@@ -55,6 +56,8 @@ export async function GET() {
           phone: m.user.phone,
           role: m.role,
           outletId: m.outletId,
+          // Owner ka chuna access — null = role ka default
+          access: m.customAccess ? m.access : null,
           isActive: m.isActive && m.user.isActive,
           isMe: m.userId === ctx.userId,
           createdAt: m.createdAt,
@@ -135,7 +138,18 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const { restaurantUserId, role, isActive, password, outletId } = await request.json();
+    const { restaurantUserId, role, isActive, password, outletId, access } = await request.json();
+
+    // Access sirf owner chune (array = ye sections; null = role ka default)
+    let accessData: { customAccess: boolean; access: string[] } | undefined;
+    if (access !== undefined) {
+      if (ctx.role !== "OWNER") return jsonError("Only the owner can change staff access", 403);
+      if (access === null) accessData = { customAccess: false, access: [] };
+      else if (Array.isArray(access) && access.every((a) => typeof a === "string")) {
+        const allowed = new Set(ACCESS_OPTIONS.map((o) => o.section as string));
+        accessData = { customAccess: true, access: [...new Set(access as string[])].filter((a) => allowed.has(a)) };
+      } else return jsonError("Invalid access list", 400);
+    }
 
     // Branch dena — null = sab branches
     if (outletId !== undefined && outletId !== null) {
@@ -162,6 +176,7 @@ export async function PATCH(request: Request) {
           role: role ?? undefined,
           isActive: typeof isActive === "boolean" ? isActive : undefined,
           outletId: outletId === undefined ? undefined : outletId,
+          ...accessData,
         },
       });
       if (password) {

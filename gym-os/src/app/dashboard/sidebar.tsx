@@ -25,6 +25,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, section: "dashboard", tone: "bg-blue-50 text-blue-600" },
       { name: "Members", href: "/dashboard/members", icon: Users, section: "members", tone: "bg-pink-50 text-pink-600" },
+      { name: "My clients", href: "/dashboard/clients", icon: Dumbbell, section: "clients", tone: "bg-indigo-50 text-indigo-600" },
       { name: "Reminders", href: "/dashboard/reminders", icon: BellRing, section: "members", tone: "bg-green-50 text-green-700" },
       { name: "Attendance", href: "/dashboard/attendance", icon: ScanLine, section: "attendance", tone: "bg-emerald-50 text-emerald-600" },
       { name: "Inquiries", href: "/dashboard/inquiries", icon: PhoneCall, section: "inquiries", tone: "bg-orange-50 text-orange-600" },
@@ -52,6 +53,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     title: "Team",
     items: [
       { name: "Staff", href: "/dashboard/staff", icon: UserCog, section: "staff", tone: "bg-violet-50 text-violet-600" },
+      { name: "Trainers & PT", href: "/dashboard/trainers", icon: Dumbbell, section: "staff", tone: "bg-indigo-50 text-indigo-600" },
       { name: "Attendance & Salary", href: "/dashboard/hr", icon: CalendarCheck, section: "hr", tone: "bg-lime-50 text-lime-700" },
     ],
   },
@@ -75,6 +77,8 @@ interface SidebarProps {
   userName: string;
   restaurantName: string | null;
   role: string;
+  // Owner ka chuna access (Staff page) — null = role ka default
+  access?: string[] | null;
   locked?: boolean;
   // Multi-branch — khaali = badal nahi sakte
   outlets?: { id: string; name: string }[];
@@ -85,7 +89,7 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 }
 
-export function DashboardSidebar({ userName, restaurantName, role, locked, outlets = [], currentOutlet = null }: SidebarProps) {
+export function DashboardSidebar({ userName, restaurantName, role, access = null, locked, outlets = [], currentOutlet = null }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -136,10 +140,10 @@ export function DashboardSidebar({ userName, restaurantName, role, locked, outle
   // URL se seedha aaye page ki permission nahi hai toh apne home pe bhejo
   useEffect(() => {
     const current = ALL_ITEMS.find((item) => item.href === pathname);
-    if (current && !canAccess(role, current.section)) {
-      router.replace(homeFor(role));
+    if (current && !canAccess(role, current.section, access)) {
+      router.replace(homeFor(role, access));
     }
-  }, [pathname, role, router]);
+  }, [pathname, role, access, router]);
 
   // Click karte hi link highlight — page aane ka intezaar nahi
   const [clickedHref, setClickedHref] = useState<string | null>(null);
@@ -157,10 +161,10 @@ export function DashboardSidebar({ userName, restaurantName, role, locked, outle
   };
 
   // Plan active nahi — sirf Subscription
-  const visible = (item: Item) => (locked ? item.section === "subscription" : canAccess(role, item.section));
+  const visible = (item: Item) => (locked ? item.section === "subscription" : canAccess(role, item.section, access));
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
-  const canSettings = !locked && canAccess(role, "settings");
-  const canOrder = !locked && canAccess(role, "members");
+  const canSettings = !locked && canAccess(role, "settings", access);
+  const canOrder = !locked && canAccess(role, "members", access);
   // Phone pe drawer hamesha poora; chhota sirf computer pe
   const mini = collapsed && !open;
 
@@ -203,7 +207,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked, outle
     <>
       {/* Mobile top bar */}
       <div className="md:hidden fixed top-0 inset-x-0 z-30 h-14 bg-white border-b border-gray-200 flex items-center justify-between px-4">
-        <Link href={homeFor(role)} aria-label="Go to home" className="flex items-center gap-2">
+        <Link href={homeFor(role, access)} aria-label="Go to home" className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/gym/logo-icon.png" alt="" className="w-8 h-8 rounded-full" />
           <span className="font-extrabold tracking-tight text-[#0B2545]">AADANT<span className="text-[#1E6FD9]">28</span></span>
@@ -222,7 +226,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked, outle
       >
         {/* Brand + chhota/bada */}
         <div className={`flex items-center gap-2 px-4 pt-3 pb-2 ${mini ? "flex-col" : ""}`}>
-          <Link href={homeFor(role)} onClick={() => setOpen(false)} aria-label="Go to home" className="flex items-center gap-2.5 min-w-0 flex-1">
+          <Link href={homeFor(role, access)} onClick={() => setOpen(false)} aria-label="Go to home" className="flex items-center gap-2.5 min-w-0 flex-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/gym/logo-icon.png" alt="" className="w-10 h-10 rounded-full shrink-0" />
             {!mini && (

@@ -19,6 +19,8 @@ export interface AuthContext {
   outletIsMain: boolean;
   // Staff ko ek hi branch di gayi ho toh true — branch badal nahi sakta
   outletLocked: boolean;
+  // Owner ka chuna hua access (Staff page) — null = role ka default
+  access: string[] | null;
 }
 
 // Membership lookup ka chhota cache — dashboard har 5 sec poll karta hai, har baar DB query zaroori nahi.
@@ -27,6 +29,8 @@ type Membership = {
   role: string;
   isActive: boolean;
   outletId: string | null;
+  customAccess: boolean;
+  access: string[];
   user: { isActive: boolean; email: string; isSaasAdmin: boolean; sessionVersion: number };
   restaurant: { businessType: string };
 };
@@ -44,6 +48,8 @@ export async function getMembership(userId: string, restaurantId: string) {
       role: true,
       isActive: true,
       outletId: true,
+      customAccess: true,
+      access: true,
       user: { select: { isActive: true, email: true, isSaasAdmin: true, sessionVersion: true } },
       restaurant: { select: { businessType: true } },
     },
@@ -62,10 +68,14 @@ export function forgetMembership(userId: string) {
   });
 }
 
+// Owner ne access chuna ho toh wahi list, warna null (role ka default)
+export const accessOf = (m: { customAccess: boolean; access: string[] } | null | undefined) => (m?.customAccess ? m.access : null);
+
 // Har staff API isse shuru karo — login + restaurant + role check
 // Role DB se aata hai (30 sec cache), taaki staff ko hataate hi access band ho jaaye
+// section ki list di ho toh unme se koi bhi ek chalega (jaise ["members", "clients"])
 export async function requireAuth(
-  section: Section
+  section: Section | Section[]
 ): Promise<{ ctx: AuthContext; error?: never } | { ctx?: never; error: NextResponse }> {
   const session = await getSession();
   if (!session.userId) {
@@ -85,7 +95,8 @@ export async function requireAuth(
     return { error: jsonError("Your access has been removed. Please contact the owner.", 403) };
   }
 
-  if (!canAccess(membership.role, section)) {
+  const access = accessOf(membership);
+  if (!(Array.isArray(section) ? section : [section]).some((s) => canAccess(membership.role, s, access))) {
     return { error: jsonError("You do not have permission to do this", 403) };
   }
 
@@ -105,8 +116,31 @@ export async function requireAuth(
       outletId: outlet.id,
       outletIsMain: outlet.isMain,
       outletLocked: !!membership.outletId,
+      access,
     },
   };
+}
+
+// Is login ka HR / trainer profile (StaffMember) — trainer ke clients isi id se
+export async function myStaffId(ctx: AuthContext) {
+  const s = await db.staffMember.findUnique({ where: { restaurantId_userId: { restaurantId: ctx.restaurantId, userId: ctx.userId } }, select: { id: true } });
+  return s?.id ?? null;
+}
+
+// Trainer ke clients — member ka trainer ya chal rahe PT plan ka trainer
+export const clientWhere = (staffId: string) => ({
+  OR: [{ trainerId: staffId }, { memberships: { some: { trainerId: staffId, status: "ACTIVE" } } }],
+});
+
+// Ye member dikh sakta hai? "All members" wale ko sab; "My clients" wale ko sirf apne
+export async function canSeeMember(ctx: AuthContext, memberId: string) {
+  if (canAccess(ctx.role, "members", ctx.access)) {
+    return !!(await db.gymMember.findFirst({ where: { id: memberId, outletId: ctx.outletId }, select: { id: true } }));
+  }
+  if (!canAccess(ctx.role, "clients", ctx.access)) return false;
+  const staffId = await myStaffId(ctx);
+  if (!staffId) return false;
+  return !!(await db.gymMember.findFirst({ where: { id: memberId, outletId: ctx.outletId, ...clientWhere(staffId) }, select: { id: true } }));
 }
 
 // Branch ka record — outletId diya ho toh wahi (usi restaurant ka), warna main branch

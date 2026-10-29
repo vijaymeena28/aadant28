@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { gymSettings } from "@/lib/gym";
 import { requireAuth, jsonError } from "@/lib/api";
 import { HR_MANAGERS, isValidDate, isValidMonth, myStaffProfile } from "@/lib/hr";
 import { todayKey } from "@/lib/time";
@@ -67,8 +68,9 @@ const schema = z.discriminatedUnion("action", [
       .max(300),
   }),
   // Login staff — khud check-in / check-out (aaj ka)
-  z.object({ action: z.literal("checkin") }),
-  z.object({ action: z.literal("checkout") }),
+  // qr = counter pe laga Staff QR (owner ne "sirf QR se" chalu kiya ho toh zaroori)
+  z.object({ action: z.literal("checkin"), qr: z.string().max(100).optional() }),
+  z.object({ action: z.literal("checkout"), qr: z.string().max(100).optional() }),
 ]);
 
 export async function POST(request: Request) {
@@ -105,6 +107,11 @@ export async function POST(request: Request) {
     // Self check-in/out — login staff (owner/manager bhi apni kar sakte hain agar profile ho)
     const me = await myStaffProfile(ctx.restaurantId, ctx.userId);
     if (!me) return jsonError("Your staff profile was not found. Ask the owner to add you.", 404);
+    // Ghar se check-in na ho — owner ne "sirf Staff QR se" chalu kiya ho toh QR scan zaroori
+    const gs = await gymSettings(ctx.restaurantId);
+    if (gs.staffQrOnly && (!b.qr || b.qr !== gs.staffToken)) {
+      return jsonError("Please scan the Staff QR at the gym to check in / out", 400);
+    }
     const date = todayKey();
     const existing = await db.attendance.findUnique({ where: { staffId_date: { staffId: me.id, date } } });
 

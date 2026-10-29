@@ -43,7 +43,9 @@ export default function LoginPage() {
 
       // Gym se login = gym hi khule (admin bhi). Gym nahi hai toh dashboard setup pe bhejta hai
       clearPageCache();
-      router.push("/dashboard");
+      // Staff QR jaise page se aaye ho toh wapas wahi (sirf apni site ka path)
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.push(next && /^\/[a-z]/i.test(next) && !next.startsWith("//") ? next : "/dashboard");
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);

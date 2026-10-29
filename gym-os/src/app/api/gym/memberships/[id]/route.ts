@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAuth, jsonError } from "@/lib/api";
+import { canSeeMember, myStaffId, requireAuth, jsonError } from "@/lib/api";
 import { canAccess } from "@/lib/permissions";
 import { getSession } from "@/lib/auth";
 import { addDays, dayDate, daysBetween, todayDate } from "@/lib/gym";
@@ -33,6 +33,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
     const ms = await db.gymMembership.findFirst({ where: { id, outletId: ctx.outletId } });
     if (!ms) return jsonError("Plan not found", 404);
+    if (!(await canSeeMember(ctx, ms.memberId))) return jsonError("Plan not found", 404);
     const today = todayDate();
 
     switch (body.action) {
@@ -54,7 +55,7 @@ export async function PATCH(request: Request, { params }: Params) {
         return NextResponse.json({ success: true, data: { days } });
       }
       case "cancel": {
-        if (!canAccess(ctx.role, "settings")) return jsonError("Only owner / manager can cancel a plan", 403);
+        if (!canAccess(ctx.role, "settings", ctx.access)) return jsonError("Only owner / manager can cancel a plan", 403);
         await db.gymMembership.update({ where: { id }, data: { status: "CANCELLED", frozenFrom: null } });
         break;
       }
@@ -63,7 +64,7 @@ export async function PATCH(request: Request, { params }: Params) {
         break;
       }
       case "dates": {
-        if (!canAccess(ctx.role, "settings")) return jsonError("Only owner / manager can change dates", 403);
+        if (!canAccess(ctx.role, "settings", ctx.access)) return jsonError("Only owner / manager can change dates", 403);
         if (body.endDate < body.startDate) return jsonError("End date must be after start date", 400);
         await db.gymMembership.update({ where: { id }, data: { startDate: dayDate(body.startDate), endDate: dayDate(body.endDate) } });
         break;
@@ -73,7 +74,9 @@ export async function PATCH(request: Request, { params }: Params) {
         const session = await getSession();
         await db.$transaction([
           db.gymPtSession.create({
-            data: { restaurantId: ctx.restaurantId, outletId: ctx.outletId, membershipId: id, memberId: ms.memberId, byName: session.name || null, note: body.note || null },
+            data: { restaurantId: ctx.restaurantId, outletId: ctx.outletId, membershipId: id, memberId: ms.memberId, byName: session.name || null, note: body.note || null,
+              // PT plan ka trainer; na ho toh jisne tick kiya
+              byStaffId: ms.trainerId ?? (await myStaffId(ctx)) },
           }),
           db.gymMembership.update({ where: { id }, data: { ptUsed: { increment: 1 } } }),
         ]);
