@@ -16,19 +16,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     orderBy: { createdAt: "asc" },
     select: { id: true, mimeType: true, data: true, request: { select: { guestName: true, guestPhone: true, bookingId: true } } },
   });
-  if (!doc) return jsonError("No ID photo (photos are deleted 30 days after check-out)", 404);
+  if (!doc?.request) return jsonError("No ID photo (photos are deleted 30 days after check-out)", 404);
+  const req = doc.request;
 
   // ?download=1 — PC mein save: RaviSharma_9876543210_BK-0012_ID.jpg
   let disposition = "inline";
   if (url.searchParams.get("download") === "1") {
-    const booking = doc.request.bookingId
-      ? await db.booking.findUnique({ where: { id: doc.request.bookingId }, select: { bookingNumber: true } })
+    const booking = req.bookingId
+      ? await db.booking.findUnique({ where: { id: req.bookingId }, select: { bookingNumber: true } })
       : null;
     const ext = doc.mimeType === "image/png" ? "png" : doc.mimeType === "image/webp" ? "webp" : "jpg";
     // Kai photos — har file ka naam alag: ..._ID1.jpg, ..._ID2.jpg
     const all = await db.guestDocument.findMany({ where: { requestId: id }, select: { id: true }, orderBy: { createdAt: "asc" } });
     const n = all.length > 1 ? String(all.findIndex((x) => x.id === doc.id) + 1) : "";
-    const name = [doc.request.guestName.replace(/[^a-zA-Z0-9]+/g, ""), doc.request.guestPhone, booking?.bookingNumber, `ID${n}`].filter(Boolean).join("_");
+    const name = [req.guestName.replace(/[^a-zA-Z0-9]+/g, ""), req.guestPhone, booking?.bookingNumber, `ID${n}`].filter(Boolean).join("_");
     disposition = `attachment; filename="${name}.${ext}"`;
   }
 
