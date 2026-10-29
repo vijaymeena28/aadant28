@@ -7,6 +7,7 @@ import { PlansGrid } from "@/components/landing/PlansGrid";
 import { FeatureShowcase } from "@/components/landing/FeatureShowcase";
 import { HotelSection } from "@/components/landing/HotelSection";
 import { BilliardSection } from "@/components/landing/BilliardSection";
+import { GymSection } from "@/components/landing/GymSection";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { FaqSection } from "@/components/landing/FaqSection";
 import { publicFontVars } from "@/lib/fonts";
@@ -275,10 +276,11 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
 }
 
 export default async function HomePage() {
-  const [plans, hotelPlans, billiardPlans, social, offer] = await Promise.all([
+  const [plans, hotelPlans, billiardPlans, gymPlans, social, offer] = await Promise.all([
     getPublicPlans("RESTAURANT"),
     getPublicPlans("HOTEL"),
     getPublicPlans("BILLIARD"),
+    getPublicPlans("GYM"),
     getSocialLinks(),
     getWebsiteOffer(),
   ]);
@@ -299,6 +301,7 @@ export default async function HomePage() {
         restaurant={<RestaurantSection plans={plans} />}
         hotel={<HotelSection plans={hotelPlans} />}
         billiard={<BilliardSection plans={billiardPlans} />}
+        gym={<GymSection plans={gymPlans} />}
       />
       <FaqSection faqs={HOME_FAQS} />
       <SiteFooter />

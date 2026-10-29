@@ -11,6 +11,7 @@ const menuLinks = [
   { label: "For Restaurants", href: "/#restaurant" },
   { label: "For Hotels", href: "/hotel-software" },
   { label: "For Billiard Clubs", href: "/billiard-software" },
+  { label: "For Gyms", href: "/gym-software" },
   { label: "Features", href: "/#features" },
   { label: "Features guide", href: "/features" },
   { label: "Pricing", href: "/pricing" },
@@ -23,6 +24,7 @@ const AUTH_LINKS = {
   restaurant: { login: "/login", register: "/register", registerLong: "Register your restaurant" },
   hotel: { login: "/hotel/login", register: "/hotel/register", registerLong: "Register your hotel" },
   billiard: { login: "/billiard/login", register: "/billiard/register", registerLong: "Register your club" },
+  gym: { login: "/gym/login", register: "/gym/register", registerLong: "Register your gym" },
 };
 
 // Dark blue header — logo left, naam center, login/register + menu right
@@ -42,11 +44,11 @@ export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusin
   useEffect(() => {
     const onTab = (e: Event) => {
       const d = (e as CustomEvent).detail;
-      setBusiness(d === "hotel" || d === "billiard" ? d : "restaurant");
+      setBusiness(d === "hotel" || d === "billiard" || d === "gym" ? d : "restaurant");
     };
     window.addEventListener(BUSINESS_TAB_EVENT, onTab);
     // aadant28.in/#hotel ya #billiard link se seedha aaye — tab ka event chhoot bhi jaaye toh bhi
-    if (window.location.pathname === "/" && (window.location.hash === "#hotel" || window.location.hash === "#billiard")) {
+    if (window.location.pathname === "/" && (window.location.hash === "#hotel" || window.location.hash === "#billiard" || window.location.hash === "#gym")) {
       setBusiness(window.location.hash.slice(1) as BusinessTab);
     }
     return () => window.removeEventListener(BUSINESS_TAB_EVENT, onTab);

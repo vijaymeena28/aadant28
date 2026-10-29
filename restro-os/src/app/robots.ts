@@ -11,6 +11,7 @@ export default function robots(): MetadataRoute.Robots {
         "/api/", "/dashboard", "/admin", "/print/", "/bill/", "/r/", "/change-password",
         "/hotel/api/", "/hotel/dashboard", "/hotel/print/", "/hotel/bill/", "/hotel/b/", "/hotel/s/",
         "/billiard/api/", "/billiard/dashboard", "/billiard/print/", "/billiard/bill/", "/billiard/r/",
+        "/gym/api/", "/gym/dashboard", "/gym/print/", "/gym/g/", "/gym/m/",
       ],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,

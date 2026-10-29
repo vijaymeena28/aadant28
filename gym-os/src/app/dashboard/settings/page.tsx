@@ -1,0 +1,304 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
+import { confirmDialog } from "@/components/dialogs";
+import { MAX_SOURCE_BYTES, isAllowedImage, resizeToDataUrl } from "@/lib/image-resize";
+
+import { PageSkeleton } from "../page-skeleton";
+
+export default function SettingsPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  // Logo alag se turant save hota hai (form ke Save button ka wait nahi)
+  const [logo, setLogo] = useState<string | null>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  // Last saved state — isse pata chalta hai kuch badla hai ya nahi
+  const [savedSnapshot, setSavedSnapshot] = useState("");
+  // GST lena hai ya nahi — owner ka faisla. OFF = 0%
+  const [gstOn, setGstOn] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    description: "",
+    address: "",
+    city: "",
+    phone: "",
+    email: "",
+    gstNumber: "",
+    googleReviewUrl: "",
+    instagramUrl: "",
+    facebookUrl: "",
+    whatsappNumber: "",
+    taxPercent: "",
+    serviceChargePercent: "",
+    kitchenAlertMinutes: "15",
+    prepNotifyHour: "22",
+    reportHour: "23",
+    quickNotes: [] as string[],
+    showPopular: true,
+    collectCustomerName: true,
+    collectCustomerPhone: true,
+  });
+
+  useEffect(() => {
+    const fetchRestaurant = async () => {
+      try {
+        const res = await fetch("/gym/api/restaurant");
+        const data = await res.json();
+        if (data.success && data.data.length > 0) {
+          const r = data.data[0];
+          const loaded = {
+            name: r.name || "",
+            description: r.description || "",
+            address: r.address || "",
+            city: r.city || "",
+            phone: r.phone || "",
+            email: r.email || "",
+            gstNumber: r.gstNumber || "",
+            googleReviewUrl: r.googleReviewUrl || "",
+            instagramUrl: r.instagramUrl || "",
+            facebookUrl: r.facebookUrl || "",
+            whatsappNumber: r.whatsappNumber || "",
+            taxPercent: Number(r.taxPercent) > 0 ? String(Number(r.taxPercent)) : "5",
+            serviceChargePercent: r.serviceChargePercent || "0",
+            kitchenAlertMinutes: String(r.kitchenAlertMinutes ?? 15),
+            prepNotifyHour: r.prepNotifyHour == null ? "off" : String(r.prepNotifyHour),
+            reportHour: r.reportHour == null ? "off" : String(r.reportHour),
+            quickNotes: Array.isArray(r.quickNotes) ? r.quickNotes : [],
+            showPopular: r.showPopular ?? true,
+            collectCustomerName: r.collectCustomerName ?? true,
+            collectCustomerPhone: r.collectCustomerPhone ?? true,
+          };
+          setLogo(r.logo || null);
+          const gst = Number(r.taxPercent) > 0;
+          setGstOn(gst);
+          setForm(loaded);
+          setSavedSnapshot(JSON.stringify({ form: loaded, gstOn: gst }));
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchRestaurant();
+  }, []);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { name, value, type } = e.target;
+    if (type === "checkbox") {
+      setForm({ ...form, [name]: (e.target as HTMLInputElement).checked });
+    } else {
+      setForm({ ...form, [name]: value });
+    }
+  };
+
+  const dirty = !loading && savedSnapshot !== "" && JSON.stringify({ form, gstOn }) !== savedSnapshot;
+
+  // Bina save kiye tab band/refresh kare toh browser warning de
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/gym/api/restaurant", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, taxPercent: gstOn ? form.taxPercent : "0" }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Settings saved");
+        setSavedSnapshot(JSON.stringify({ form, gstOn }));
+      } else {
+        toast.error(data.error || "Failed to save");
+      }
+    } catch {
+      toast.error("Network problem — settings were not saved");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveLogo = async (value: string | null) => {
+    setLogoBusy(true);
+    try {
+      const res = await fetch("/gym/api/restaurant", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logo: value }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setLogo(value);
+        toast.success(value ? "Logo updated" : "Logo removed");
+        window.dispatchEvent(new Event("restroos:logo-changed"));
+      } else {
+        toast.error(data.error || "Could not save the logo");
+      }
+    } catch {
+      toast.error("Network problem — logo was not saved");
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+
+  const onLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!isAllowedImage(file)) {
+      toast.error("Please choose a JPG, PNG or WebP image");
+      return;
+    }
+    if (file.size > MAX_SOURCE_BYTES) {
+      toast.error("Image is too large — please choose one under 5 MB");
+      return;
+    }
+    try {
+      await saveLogo(await resizeToDataUrl(file, 300));
+    } catch {
+      toast.error("Could not read this image. Please try another one.");
+    }
+  };
+
+  const removeLogo = async () => {
+    if (!(await confirmDialog("Remove the gym logo?", { confirmLabel: "Remove", danger: true }))) return;
+    saveLogo(null);
+  };
+
+  if (loading) return <PageSkeleton />;
+
+  return (
+    <div className="max-w-2xl">
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">Settings</h1>
+      <p className="text-gray-500 mb-6">Manage your gym details</p>
+
+      {/* Sidebar ke restaurant card se seedha yahan (#logo) */}
+      <div id="logo" className="bg-white rounded-xl border p-6 mb-6 scroll-mt-24">
+        <h2 className="font-semibold text-gray-900 mb-1">Gym Logo</h2>
+        <p className="text-xs text-gray-500 mb-4">
+          Members see it on the counter QR, their member page and receipts. A square image works best.
+        </p>
+        <div className="flex items-center gap-4">
+          {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo} alt="Gym logo" className="w-20 h-20 rounded-full object-cover border" />
+          ) : (
+            <div className="w-20 h-20 rounded-full bg-[#1E6FD9] flex items-center justify-center text-white text-3xl font-bold">
+              {(form.name || "R").charAt(0)}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <label className={`px-4 py-2.5 rounded-lg text-sm font-medium text-white bg-[#1E6FD9] hover:bg-[#1558B0] cursor-pointer ${logoBusy ? "opacity-60 pointer-events-none" : ""}`}>
+              {logoBusy ? "Saving…" : logo ? "Change logo" : "Upload logo"}
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onLogoFile} className="hidden" />
+            </label>
+            {logo && (
+              <button onClick={removeLogo} disabled={logoBusy} className="px-4 py-2.5 rounded-lg text-sm font-medium bg-red-50 text-red-600 disabled:opacity-60">
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+        <h2 className="font-semibold text-gray-900">Basic Info</h2>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Gym Name</label>
+          <input type="text" name="name" value={form.name} onChange={handleChange}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+          <textarea name="description" value={form.description} onChange={handleChange} rows={3}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] resize-none" />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+          <input type="email" name="email" value={form.email} onChange={handleChange}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+        <h2 className="font-semibold text-gray-900">Location & Contact</h2>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
+          <input type="text" name="address" value={form.address} onChange={handleChange}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
+            <input type="text" name="city" value={form.city} onChange={handleChange}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+            <input type="tel" name="phone" value={form.phone} onChange={handleChange}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+        <h2 className="font-semibold text-gray-900">Tax & Billing</h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">GST Number</label>
+            <input type="text" name="gstNumber" value={form.gstNumber} onChange={handleChange}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+          </div>
+          <div>
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-1 cursor-pointer">
+              <input type="checkbox" checked={gstOn} onChange={(e) => setGstOn(e.target.checked)} className="w-4 h-4 accent-[#1E6FD9]" />
+              Charge GST to customers
+            </label>
+            {gstOn ? (
+              <div className="flex items-center gap-2">
+                <input type="number" name="taxPercent" value={form.taxPercent} onChange={handleChange} min={0} max={28} step="0.5"
+                  className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+                <span className="text-sm text-gray-500">%</span>
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500 mt-1">GST is off — plan prices are the final prices.</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border p-6 mb-6 text-sm text-gray-600">
+        Google review, Instagram, Facebook, WhatsApp and gym timings are set in{" "}
+        <a href="/gym/dashboard/qr" className="text-[#1E6FD9] font-semibold">Counter QR</a> — members see them when they scan.
+      </div>
+
+      {/* Sticky save bar — lamba form scroll karke neeche nahi jaana padta */}
+      <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t flex items-center gap-3">
+        {/* Button left mein — right corner mein Sound/Phone alert ke fixed buttons hote hain */}
+        <button onClick={handleSave} disabled={saving || !dirty}
+          className="px-6 py-3 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-xl transition">
+          {saving ? "Saving..." : "Save Settings"}
+        </button>
+        <span className={`text-sm flex-1 ${dirty ? "text-amber-700 font-medium" : "text-gray-400"}`}>
+          {dirty ? "Unsaved changes" : "All changes saved"}
+        </span>
+      </div>
+    </div>
+  );
+}

@@ -9,11 +9,15 @@ const nextConfig = {
     const hotel = process.env.HOTEL_OS_URL || "http://localhost:3001";
     // Billiard alag app (../billiard-os, basePath "/billiard") — live pe BILLIARD_OS_URL, laptop pe port 3002
     const billiard = process.env.BILLIARD_OS_URL || "http://localhost:3002";
+    // Gym alag app (../gym-os, basePath "/gym") — live pe GYM_OS_URL, laptop pe port 3003
+    const gym = process.env.GYM_OS_URL || "http://localhost:3003";
     return [
       { source: "/hotel", destination: `${hotel}/hotel` },
       { source: "/hotel/:path*", destination: `${hotel}/hotel/:path*` },
       { source: "/billiard", destination: `${billiard}/billiard` },
       { source: "/billiard/:path*", destination: `${billiard}/billiard/:path*` },
+      { source: "/gym", destination: `${gym}/gym` },
+      { source: "/gym/:path*", destination: `${gym}/gym/:path*` },
     ];
   },
 

@@ -9,20 +9,21 @@ import { platformFeePercent } from "@/lib/payments";
 
 // 5 min cache — admin plan / coupon badle toh revalidatePublicPages() turant naya banata hai
 export const revalidate = 300;
-export const metadata: Metadata = { title: "Pricing — Restaurant, Hotel & Billiard Software Plans",
-  description: "AADANT28 plans for restaurant, hotel and billiard club software. All features included, pay monthly or yearly, no setup fee, taxes included.",
+export const metadata: Metadata = { title: "Pricing — Restaurant, Hotel, Billiard & Gym Software Plans",
+  description: "AADANT28 plans for restaurant, hotel, billiard club and gym software. All features included, pay monthly or yearly, no setup fee, taxes included.",
   alternates: { canonical: "/pricing" } };
 
 export default async function PricingPage() {
-  const [plans, hotelPlans, billiardPlans, offer] = await Promise.all([
+  const [plans, hotelPlans, billiardPlans, gymPlans, offer] = await Promise.all([
     getPublicPlans("RESTAURANT"),
     getPublicPlans("HOTEL"),
     getPublicPlans("BILLIARD"),
+    getPublicPlans("GYM"),
     getWebsiteOffer(),
   ]);
 
   return (
-    <PublicPage banner={offer && <OfferBanner offer={offer} />} title="Pricing" intro="Simple subscriptions for restaurants, hotels and billiard clubs. Every feature included, no setup fee.">
+    <PublicPage banner={offer && <OfferBanner offer={offer} />} title="Pricing" intro="Simple subscriptions for restaurants, hotels, billiard clubs and gyms. Every feature included, no setup fee.">
       <h2>Restaurant plans</h2>
       <PlansGrid plans={plans} />
 
@@ -45,6 +46,17 @@ export default async function PricingPage() {
             separate plan on the same login.
           </p>
           <PlansGrid plans={billiardPlans} business="billiard" />
+        </>
+      )}
+
+      {gymPlans.length > 0 && (
+        <>
+          <h2 className="!mt-14">Gym plans</h2>
+          <p>
+            For gyms and fitness centres — see <Link href="/gym-software">gym software</Link>. Gym is a separate plan on the same
+            login.
+          </p>
+          <PlansGrid plans={gymPlans} business="gym" />
         </>
       )}
 

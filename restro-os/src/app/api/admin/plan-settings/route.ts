@@ -51,7 +51,7 @@ export async function GET() {
 
 const planFields = z
   .object({
-    product: z.enum(["RESTAURANT", "HOTEL", "BILLIARD"]),
+    product: z.enum(["RESTAURANT", "HOTEL", "BILLIARD", "GYM"]),
     displayName: z.string().trim().min(2, "Enter a plan name").max(60),
     description: z.string().trim().max(160).optional().nullable(),
     price: z.number().min(1, "Price must be at least ₹1").max(1_000_000),

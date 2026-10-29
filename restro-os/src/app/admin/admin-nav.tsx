@@ -17,6 +17,7 @@ const groups: { title: string | null; tabs: { href: string; label: string }[] }[
   },
   { title: "Hotel", tabs: [{ href: "/admin/hotels", label: "Hotels" }] },
   { title: "Billiard", tabs: [{ href: "/admin/billiards", label: "Billiard Clubs" }] },
+  { title: "Gym", tabs: [{ href: "/admin/gyms", label: "Gyms" }] },
   {
     title: "Common",
     tabs: [

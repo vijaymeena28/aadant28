@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BedDouble, CircleDot, UtensilsCrossed } from "lucide-react";
+import { BedDouble, CircleDot, UtensilsCrossed, Dumbbell } from "lucide-react";
 
-export type BusinessTab = "restaurant" | "hotel" | "billiard";
-const TAB_KEYS: BusinessTab[] = ["restaurant", "hotel", "billiard"];
+export type BusinessTab = "restaurant" | "hotel" | "billiard" | "gym";
+const TAB_KEYS: BusinessTab[] = ["restaurant", "hotel", "billiard", "gym"];
 export const BUSINESS_TAB_EVENT = "aadant28:business-tab";
 
 // Header ke neeche teen bade option — Restaurant (yahi app) / Hotel (alag app hotel-os, aadant28.in/hotel)
 // / Billiard (alag app billiard-os, aadant28.in/billiard). Har ek ka landing apna Section component.
-export function BusinessTabs({ restaurant, hotel, billiard }: { restaurant: React.ReactNode; hotel: React.ReactNode; billiard: React.ReactNode }) {
+export function BusinessTabs({ restaurant, hotel, billiard, gym }: { restaurant: React.ReactNode; hotel: React.ReactNode; billiard: React.ReactNode; gym: React.ReactNode }) {
   const [tab, setTab] = useState<BusinessTab>("restaurant");
 
   // Menu se #hotel / #billiard / #restaurant pe aaye toh wahi tab kholo
@@ -37,15 +37,17 @@ export function BusinessTabs({ restaurant, hotel, billiard }: { restaurant: Reac
     { key: "restaurant", label: "Restaurant", sub: "Restaurants & cafés", Icon: UtensilsCrossed },
     { key: "hotel", label: "Hotel", sub: "Hotels & guest houses", Icon: BedDouble },
     { key: "billiard", label: "Billiard", sub: "Snooker & pool clubs", Icon: CircleDot },
+    { key: "gym", label: "Gym", sub: "Gyms & fitness centres", Icon: Dumbbell },
   ];
 
   return (
     <>
       <section id="restaurant" className="bg-[#E8F3FE] border-b border-[#D5E7FB] scroll-mt-24">
         <div id="hotel" className="scroll-mt-24">
-          <div id="billiard" className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-10 flex flex-col items-center scroll-mt-24">
+          <div id="billiard" className="scroll-mt-24">
+          <div id="gym" className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-10 flex flex-col items-center scroll-mt-24">
             <p className="text-sm font-medium text-[#1558B0] mb-4">Choose your business</p>
-            <div role="tablist" aria-label="Business type" className="grid grid-cols-3 gap-2 sm:gap-4 w-full max-w-2xl">
+            <div role="tablist" aria-label="Business type" className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 w-full max-w-4xl">
               {options.map(({ key, label, sub, Icon }) => {
                 const active = tab === key;
                 return (
@@ -70,10 +72,11 @@ export function BusinessTabs({ restaurant, hotel, billiard }: { restaurant: Reac
               })}
             </div>
           </div>
+          </div>
         </div>
       </section>
 
-      {tab === "restaurant" ? restaurant : tab === "hotel" ? hotel : billiard}
+      {tab === "restaurant" ? restaurant : tab === "hotel" ? hotel : tab === "gym" ? gym : billiard}
     </>
   );
 }

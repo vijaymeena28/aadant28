@@ -44,6 +44,9 @@ export async function GET() {
         billiards: businesses.filter((b) => b.businessType === "BILLIARD").length,
         activeBilliards: activeBy("BILLIARD"),
         expiringBilliards: expiringBy("BILLIARD"),
+        gyms: businesses.filter((b) => b.businessType === "GYM").length,
+        activeGyms: activeBy("GYM"),
+        expiringGyms: expiringBy("GYM"),
         // Plan liya par restaurant/hotel/club abhi setup nahi kiya
         paidNotSetUp: activeBy("PENDING"),
         subscriptionRevenueThisMonth: Number(subRevenue._sum.amount || 0),

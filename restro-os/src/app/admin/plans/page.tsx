@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
 
-type Product = "RESTAURANT" | "HOTEL" | "BILLIARD";
+type Product = "RESTAURANT" | "HOTEL" | "BILLIARD" | "GYM";
 
 interface AdminPlan {
   id: string;
@@ -186,7 +186,7 @@ export default function AdminPlans() {
       </div>
 
       <div role="tablist" className="inline-flex rounded-lg bg-gray-100 p-1 mb-5">
-        {(["RESTAURANT", "HOTEL", "BILLIARD"] as Product[]).map((p) => (
+        {(["RESTAURANT", "HOTEL", "BILLIARD", "GYM"] as Product[]).map((p) => (
           <button
             key={p}
             role="tab"
@@ -197,7 +197,7 @@ export default function AdminPlans() {
             }}
             className={`px-4 py-2 text-sm font-medium rounded-md ${product === p ? "bg-white shadow text-gray-900" : "text-gray-600"}`}
           >
-            {p === "RESTAURANT" ? "Restaurant plans" : p === "HOTEL" ? "Hotel plans" : "Billiard plans"}
+            {p === "RESTAURANT" ? "Restaurant plans" : p === "HOTEL" ? "Hotel plans" : p === "GYM" ? "Gym plans" : "Billiard plans"}
           </button>
         ))}
       </div>
@@ -205,7 +205,7 @@ export default function AdminPlans() {
       {editing && (
         <form onSubmit={save} className="bg-white rounded-xl border-2 border-[#1E6FD9] p-5 mb-6 space-y-4">
           <h2 className="font-semibold text-gray-900">
-            {editing === "new" ? `New ${product === "RESTAURANT" ? "restaurant" : product === "HOTEL" ? "hotel" : "billiard"} plan` : "Edit plan"}
+            {editing === "new" ? `New ${product === "RESTAURANT" ? "restaurant" : product === "HOTEL" ? "hotel" : product === "GYM" ? "gym" : "billiard"} plan` : "Edit plan"}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="text-sm">

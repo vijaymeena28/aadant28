@@ -1,0 +1,103 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { requireAuth, jsonError } from "@/lib/api";
+import { canAccess } from "@/lib/permissions";
+import { memberData, memberFields } from "@/lib/gym-schemas";
+import { gymSettings, memberState, newPin, newToken, num, todayDate } from "@/lib/gym";
+
+type Params = { params: Promise<{ id: string }> };
+
+// Member ki poori profile — plan, paisa, hazri, progress, chart, PT
+export async function GET(_request: Request, { params }: Params) {
+  try {
+    const auth = await requireAuth("members");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+    const { id } = await params;
+
+    const member = await db.gymMember.findFirst({
+      where: { id, outletId: ctx.outletId },
+      include: {
+        memberships: { orderBy: { startDate: "desc" } },
+        payments: { orderBy: { createdAt: "desc" }, take: 100 },
+        attendance: { orderBy: { date: "desc" }, take: 60 },
+        progress: { orderBy: { date: "desc" } },
+      },
+    });
+    if (!member) return jsonError("Member not found", 404);
+
+    const [charts, pt, trainers, referredBy, referrals, restaurant, settings] = await Promise.all([
+      db.gymChart.findMany({ where: { memberId: id }, orderBy: { updatedAt: "desc" } }),
+      db.gymPtSession.findMany({ where: { memberId: id }, orderBy: { createdAt: "desc" }, take: 50 }),
+      db.staffMember.findMany({ where: { restaurantId: ctx.restaurantId, isActive: true }, select: { id: true, name: true, designation: true } }),
+      member.referredById ? db.gymMember.findUnique({ where: { id: member.referredById }, select: { id: true, name: true, memberNo: true } }) : null,
+      db.gymMember.findMany({ where: { referredById: id }, select: { id: true, name: true, memberNo: true } }),
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { name: true } }),
+      gymSettings(ctx.restaurantId),
+    ]);
+
+    const state = memberState(member, todayDate());
+    // Trainer ko paisa nahi dikhana
+    const showMoney = canAccess(ctx.role, "billing");
+    return NextResponse.json({
+      success: true,
+      data: {
+        member: { ...member, payments: showMoney ? member.payments : [] },
+        state: { ...state, dues: showMoney ? state.dues : 0 },
+        charts,
+        pt,
+        trainers,
+        referredBy,
+        referrals,
+        gymName: restaurant?.name ?? "Gym",
+        renewalOffer: settings.renewalOffer,
+        showMoney,
+        totalPaid: showMoney ? member.payments.filter((p) => p.status === "PAID").reduce((s, p) => s + num(p.amount), 0) : 0,
+      },
+    });
+  } catch (error) {
+    console.error("Gym member GET error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}
+
+const patchSchema = memberFields.partial().extend({
+  action: z.enum(["left", "rejoin", "resetPin", "newLink"]).optional(),
+});
+
+export async function PATCH(request: Request, { params }: Params) {
+  try {
+    const auth = await requireAuth("members");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+    const { id } = await params;
+    const parsed = patchSchema.safeParse(await request.json());
+    if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Please check the details", 400);
+    const { action, ...fields } = parsed.data;
+
+    const member = await db.gymMember.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true } });
+    if (!member) return jsonError("Member not found", 404);
+    // Trainer sirf trainer / notes badal sake; baaki reception/owner
+    const fullEdit = canAccess(ctx.role, "billing");
+
+    if (action) {
+      if (!fullEdit) return jsonError("You do not have permission to do this", 403);
+      const data =
+        action === "left" ? { leftAt: new Date() }
+        : action === "rejoin" ? { leftAt: null }
+        : action === "resetPin" ? { pin: newPin() }
+        : { portalToken: newToken() };
+      const updated = await db.gymMember.update({ where: { id }, data, select: { pin: true, portalToken: true, leftAt: true } });
+      return NextResponse.json({ success: true, data: updated });
+    }
+
+    const data = fullEdit ? memberData(fields) : memberData({ trainerId: fields.trainerId, notes: fields.notes });
+    if (data.phone !== undefined && data.phone.length !== 10) return jsonError("Enter a 10 digit mobile number", 400);
+    await db.gymMember.update({ where: { id }, data });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Gym member PATCH error:", error);
+    return jsonError("Something went wrong", 500);
+  }
+}

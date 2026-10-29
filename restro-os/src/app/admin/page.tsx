@@ -14,6 +14,9 @@ interface Overview {
   billiards: number;
   activeBilliards: number;
   expiringBilliards: number;
+  gyms: number;
+  activeGyms: number;
+  expiringGyms: number;
   paidNotSetUp: number;
   subscriptionRevenueThisMonth: number;
   qrOrdersToHandle: number;
@@ -59,6 +62,14 @@ export default function AdminHome() {
         { label: "Registered clubs", value: d.billiards, href: "/admin/billiards" },
         { label: "Active plans", value: d.activeBilliards, href: "/admin/billiards" },
         { label: "Plans ending in 7 days", value: d.expiringBilliards, href: "/admin/billiards", warn: d.expiringBilliards > 0 },
+      ],
+    },
+    {
+      title: "Gyms",
+      cards: [
+        { label: "Registered gyms", value: d.gyms, href: "/admin/gyms" },
+        { label: "Active plans", value: d.activeGyms, href: "/admin/gyms" },
+        { label: "Plans ending in 7 days", value: d.expiringGyms, href: "/admin/gyms", warn: d.expiringGyms > 0 },
       ],
     },
     {

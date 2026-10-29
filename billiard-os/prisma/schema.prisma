@@ -16,6 +16,8 @@ enum BusinessType {
   HOTEL
   // Billiard / snooker club — billiard-os (aadant28.in/billiard)
   BILLIARD
+  // Gym / fitness centre — gym-os (aadant28.in/gym)
+  GYM
 }
 
 enum UserRole {
@@ -127,6 +129,8 @@ model Restaurant {
   email                String?
   gstNumber            String?
   googleReviewUrl      String?
+  // Sab staff ka milkar tip — waiter ka apna UPI na ho toh (khaali = tip card nahi)
+  tipUpiId             String?
   instagramUrl         String?
   facebookUrl          String?
   // Customer QR page pe WhatsApp chat button — 10 digit mobile
@@ -282,6 +286,8 @@ model MenuCategory {
   nameHi      String?
   description String?
   image       String?
+  // Kitchen station — "Bar", "Tandoor"… is category ki dishes ka alag KOT / kitchen screen (khaali = main kitchen)
+  station     String?
   sortOrder   Int      @default(0)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -433,6 +439,8 @@ model Order {
   paidOnline         Boolean          @default(false)
   // Kitchen der alert ek hi baar bheja jaye
   delayAlertedAt     DateTime?
+  // Offline liya order — device ka apna id, net aane pe dobara bheja toh duplicate na bane
+  clientRef          String?          @unique
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
@@ -1113,6 +1121,8 @@ model StaffMember {
   name         String
   phone        String?
   designation  String // Chef, Waiter, Helper...
+  // Guest ka tip seedha isi UPI pe (bill link pe "Tip your server")
+  upiId        String?
   joiningDate  DateTime   @default(now())
   salaryType   SalaryType @default(MONTHLY)
   salaryAmount Decimal    @default(0) @db.Decimal(10, 2)
@@ -1294,6 +1304,35 @@ model TableCall {
   @@map("table_calls")
 }
 
+// Table booking (pehle se, "aaj 8 baje 4 log") aur waitlist (bheed mein line) — branch ke hisaab se
+model Reservation {
+  id           String    @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // RESERVATION | WAITLIST
+  type         String
+  // Reservation: BOOKED → SEATED / CANCELLED / NO_SHOW; Waitlist: WAITING → SEATED / LEFT
+  status       String
+  name         String
+  phone        String?
+  partySize    Int       @default(2)
+  // Reservation ka samay; waitlist mein jab line mein lage
+  time         DateTime
+  // Pehle se chuni table (optional) / jis table pe bithaya
+  tableId      String?
+  note         String?
+  // Waitlist — customer ko "table ready" bulaya
+  calledAt     DateTime?
+  seatedAt     DateTime?
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([outletId, type, time])
+  @@index([tableId, time])
+  @@map("reservations")
+}
+
 // "Customers ko offer bhejo" — kis customer ko kaunsa offer WhatsApp pe bheja
 model OfferSend {
   id         String   @id @default(uuid())
@@ -1365,6 +1404,10 @@ model RoomType {
   extraBedRate Decimal  @default(0) @db.Decimal(10, 2)
   // Weekend raat ka rate (khaali = baseRate)
   weekendRate  Decimal? @db.Decimal(10, 2)
+  // Meal plan — har guest, har raat ka extra (khaali = ye plan nahi). EP = sirf room
+  cpRate       Decimal? @db.Decimal(10, 2) // CP: + nashta
+  mapRate      Decimal? @db.Decimal(10, 2) // MAP: + nashta + ek khana
+  apRate       Decimal? @db.Decimal(10, 2) // AP: + teeno khane
   amenities    String[] @default([])
   description  String?
   sortOrder    Int      @default(0)
@@ -1446,7 +1489,16 @@ model Booking {
   checkOut      DateTime      @db.Date
   adults        Int           @default(1)
   children      Int           @default(0)
+  // Saath ruke baaki guests — [{ name, idType, idNumber }] (QR request se aate hain)
+  otherGuests   Json?
   extraBeds     Int           @default(0)
+  // Meal plan — EP / CP / MAP / AP; rate har guest har raat (booking ke waqt ka, room kiraye mein judta hai)
+  mealPlan      String        @default("EP")
+  mealRate      Decimal       @default(0) @db.Decimal(10, 2)
+  // Guest ne aane se pehle link se ID / saath ke guests bhare (pre check-in)
+  preCheckinAt  DateTime?
+  // Guest ka bataya aane ka samay — "15:30"
+  arrivalTime   String?
   ratePerNight  Decimal       @db.Decimal(10, 2)
   extraBedRate  Decimal       @default(0) @db.Decimal(10, 2)
   // Raat-raat ka rate (rate calendar) — [{ date: "2026-10-10", rate: 2500 }]; khaali = har raat ratePerNight
@@ -1473,12 +1525,16 @@ model Booking {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  outlet   Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  guest    Guest            @relation(fields: [guestId], references: [id])
-  room     Room             @relation(fields: [roomId], references: [id])
-  roomType RoomType         @relation(fields: [roomTypeId], references: [id])
-  charges  BookingCharge[]
-  payments BookingPayment[]
+  outlet        Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  guest         Guest            @relation(fields: [guestId], references: [id])
+  room          Room             @relation(fields: [roomId], references: [id])
+  roomType      RoomType         @relation(fields: [roomTypeId], references: [id])
+  charges       BookingCharge[]
+  payments      BookingPayment[]
+  // Airbnb / Booking.com ki booking se bani (OTA guest ka check-in)
+  externalBlock ExternalBlock?
+  // Pre check-in mein guest ki bheji ID photos
+  idDocuments   GuestDocument[]
 
   @@unique([outletId, bookingNumber])
   @@index([outletId, status, checkIn])
@@ -1552,6 +1608,10 @@ model BookingRequest {
   guestAddress String?
   idType       String
   idNumber     String
+  // Saath aaye baaki guests — [{ name, idType, idNumber }] (main guest upar wale fields mein)
+  otherGuests  Json?
+  // Guest ne chuna meal plan — EP / CP / MAP / AP (rate accept ke waqt room type se)
+  mealPlan     String               @default("EP")
   notes        String?
   // Kis QR se aayi — "Reception 2" / "Room 101"
   qrLabel      String?
@@ -1576,8 +1636,9 @@ model BookingRequest {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  outlet     Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  idDocument GuestDocument?
+  outlet      Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  // Saath aaye guests ki ID photos — ek ya kai (10 tak)
+  idDocuments GuestDocument[]
 
   @@index([outletId, status])
   @@map("booking_requests")
@@ -1585,14 +1646,21 @@ model BookingRequest {
 
 // ID proof ki photo — alag table taaki booking padhte waqt bhaari data na aaye. Sirf hotel staff login se dekh sakta hai
 model GuestDocument {
-  id        String   @id @default(uuid())
-  requestId String   @unique
-  mimeType  String
-  data      Bytes
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid())
+  // QR booking request ki photo — ya pre check-in (booking) ki
+  requestId  String?
+  bookingId  String?
+  // Kis guest ki photo — 0 = main guest, 1.. = otherGuests[n-1]
+  guestIndex Int      @default(0)
+  mimeType   String
+  data       Bytes
+  createdAt  DateTime @default(now())
 
-  request BookingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  request BookingRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  booking Booking?        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
+  @@index([requestId])
+  @@index([bookingId])
   @@map("guest_documents")
 }
 
@@ -1783,6 +1851,26 @@ model CashShift {
 // ─────────────── Hotel: rate calendar ───────────────
 
 // Kisi din ka khaas rate (tyohar, shaadi ka season) — weekend / normal rate se upar
+// Smart pricing (hotel) — occupancy ke hisaab se rate apne aap: "80% se zyada bhara → +15%", "30% se kam → −10%"
+model PricingRule {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // null = sab room types
+  roomTypeId   String?
+  // ABOVE = itne % se zyada bhara (>=); BELOW = itne % se kam (<)
+  condition    String
+  occupancy    Int
+  // +15 / -10 (percent)
+  percent      Int
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([outletId, isActive])
+  @@map("pricing_rules")
+}
+
 model RateOverride {
   id         String   @id @default(uuid())
   outletId   String
@@ -1969,7 +2057,11 @@ model ExternalBlock {
   start     DateTime @db.Date
   end       DateTime @db.Date
   summary   String?
+  // Is OTA booking ka guest aaya aur yahan booking bani — tab room ye block nahi, wo booking rokti hai
+  bookingId String?  @unique
   createdAt DateTime @default(now())
+
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
 
   @@unique([importId, uid])
   @@index([roomId, start])
@@ -2146,4 +2238,429 @@ model GamePayment {
   @@index([outletId, status])
   @@index([outletId, paidAt])
   @@map("game_payments")
+}
+
+// ─────────────── Guest feedback (restaurant bill / hotel stay) ───────────────
+
+// Khane ya stay ke baad guest ki rating. 4-5 star → Google review ka link; 1-3 star → sirf owner ko (Google pe nahi)
+model GuestFeedback {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // RESTAURANT | HOTEL
+  source       String
+  // Ek bill / ek stay pe ek hi feedback (guest badal sakta hai)
+  invoiceId    String?  @unique
+  bookingId    String?  @unique
+  rating       Int
+  comment      String?
+  guestName    String?
+  guestPhone   String?
+  // NEW | SEEN — owner ne padha / guest ko call kiya
+  status       String   @default("NEW")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([outletId, createdAt])
+  @@index([restaurantId, status])
+  @@map("guest_feedback")
+}
+
+// ─────────────── Gym (gym-os, aadant28.in/gym) ───────────────
+// restaurantId = gym (Restaurant table, businessType GYM); outletId = branch. Paise Decimal(10,2), tareekh @db.Date (IST din).
+
+// Gym ki apni settings — counter QR, reminder, risk alert, social links
+model GymSettings {
+  restaurantId      String   @id
+  // Counter / gate QR ka link aadant28.in/gym/g/<token> — badalne pe purana QR band
+  counterToken      String   @unique
+  // Plan khatam hone se kitne din pehle reminder list mein aaye
+  reminderDays      Int      @default(7)
+  // Itne din se nahi aaya (aur pehle aata tha) toh "Risk" list
+  riskDays          Int      @default(7)
+  // Counter QR pe check-in button (gate pe QR scan karke attendance)
+  qrCheckIn         Boolean  @default(true)
+  // Expire member QR se check-in kare toh bhi entry lag jaaye? (false = "renew karo" dikhao)
+  allowExpiredEntry Boolean  @default(false)
+  youtubeUrl        String?
+  whatsappGroupUrl  String?
+  // Gym ka samay — counter page pe dikhta hai ("5 AM – 11 PM")
+  timings           String?
+  // Referral pe kya milega — member portal pe dikhta hai ("Dono ko 15 din free")
+  referralReward    String?
+  // Expire hone se pehle renew pe offer ("Abhi renew karo, 10% off")
+  renewalOffer      String?
+  // Raat ka hisaab push notification (IST ghanta); null = band
+  reportHour        Int?     @default(22)
+  reportSentOn      String?
+  updatedAt         DateTime @updatedAt
+
+  @@map("gym_settings")
+}
+
+// Plan — Monthly / Quarterly / Yearly / custom din; category: Gym, Gym + Cardio, PT, Zumba...
+model GymPlan {
+  id            String   @id @default(uuid())
+  restaurantId  String
+  outletId      String
+  name          String
+  category      String   @default("Gym")
+  durationDays  Int
+  price         Decimal  @db.Decimal(10, 2)
+  admissionFee  Decimal  @default(0) @db.Decimal(10, 2)
+  // PT plan — kitne sessions (0 = PT nahi)
+  ptSessions    Int      @default(0)
+  // Is plan mein kitne din freeze kar sakta hai
+  maxFreezeDays Int      @default(0)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([outletId, isActive])
+  @@map("gym_plans")
+}
+
+model GymMember {
+  id             String    @id @default(uuid())
+  restaurantId   String
+  outletId       String
+  // Branch mein member number (1, 2, 3...) — receipt / ID card pe
+  memberNo       Int
+  name           String
+  phone          String
+  email          String?
+  gender         String?
+  dob            DateTime? @db.Date
+  anniversary    DateTime? @db.Date
+  address        String?
+  emergencyName  String?
+  emergencyPhone String?
+  bloodGroup     String?
+  medicalNotes   String?
+  photo          String?
+  notes          String?
+  // Counter QR pe pehchaan — DOB na ho toh ye 4 ankon ka PIN (receipt / WhatsApp pe jaata hai)
+  pin            String
+  // Personal QR / link aadant28.in/gym/m/<token>
+  portalToken    String    @unique
+  // Assigned trainer (HR ka StaffMember)
+  trainerId      String?
+  // Kisne refer kiya (GymMember.id)
+  referredById   String?
+  // WALKIN | REFERRAL | IMPORT | QR | ONLINE | INQUIRY
+  source         String    @default("WALKIN")
+  joinedAt       DateTime  @default(now()) @db.Date
+  // Gym chhod diya (owner ne mark kiya) — list se hat jaata hai, history rehti hai
+  leftAt         DateTime?
+  lastVisitAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  memberships GymMembership[]
+  payments    GymPayment[]
+  attendance  GymAttendance[]
+  progress    GymProgress[]
+
+  @@unique([outletId, memberNo])
+  @@index([outletId, phone])
+  @@index([restaurantId, phone])
+  @@map("gym_members")
+}
+
+// Ek plan ka ek daur (join / renew). Plan ka naam/daam yahan snapshot — plan badle toh purana hisaab na badle
+model GymMembership {
+  id             String    @id @default(uuid())
+  restaurantId   String
+  outletId       String
+  memberId       String
+  planId         String?
+  planName       String
+  category       String    @default("Gym")
+  startDate      DateTime  @db.Date
+  // Freeze khulne pe aage badhti hai
+  endDate        DateTime  @db.Date
+  price          Decimal   @db.Decimal(10, 2)
+  admissionFee   Decimal   @default(0) @db.Decimal(10, 2)
+  discount       Decimal   @default(0) @db.Decimal(10, 2)
+  // price + admission - discount
+  total          Decimal   @db.Decimal(10, 2)
+  // Ab tak kitna aaya (GymPayment PAID ka jod) — baaki = total - paid
+  paid           Decimal   @default(0) @db.Decimal(10, 2)
+  ptSessions     Int       @default(0)
+  ptUsed         Int       @default(0)
+  trainerId      String?
+  maxFreezeDays  Int       @default(0)
+  freezeDaysUsed Int       @default(0)
+  // Abhi freeze chal raha hai — is din se (khulne pe endDate += din)
+  frozenFrom     DateTime? @db.Date
+  // ACTIVE | CANCELLED
+  status         String    @default("ACTIVE")
+  note           String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  member GymMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, endDate])
+  @@index([outletId, endDate])
+  @@index([outletId, createdAt])
+  @@map("gym_memberships")
+}
+
+// Paisa aaya — plan ka, product (supplement) ka, ya kuch aur. QR se UPI = PENDING jab tak owner pakka na kare
+model GymPayment {
+  id           String    @id @default(uuid())
+  restaurantId String
+  outletId     String
+  memberId     String?
+  membershipId String?
+  amount       Decimal   @db.Decimal(10, 2)
+  // CASH | UPI | CARD | BANK
+  method       String    @default("CASH")
+  // PAID | PENDING (member ne QR se "pay kiya" bataya) | REJECTED
+  status       String    @default("PAID")
+  // MEMBERSHIP | PRODUCT | OTHER
+  kind         String    @default("MEMBERSHIP")
+  productId    String?
+  qty          Int?
+  utr          String?
+  note         String?
+  // Branch ki receipt number (1, 2, 3...)
+  receiptNo    Int?
+  createdById  String?
+  confirmedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  member GymMember? @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([outletId, createdAt])
+  @@index([outletId, status])
+  @@index([memberId])
+  @@map("gym_payments")
+}
+
+model GymAttendance {
+  id           String    @id @default(uuid())
+  restaurantId String
+  outletId     String
+  memberId     String
+  // IST din
+  date         DateTime  @db.Date
+  checkInAt    DateTime  @default(now())
+  checkOutAt   DateTime?
+  // MANUAL | QR
+  source       String    @default("MANUAL")
+
+  member GymMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, date])
+  @@index([outletId, date])
+  @@map("gym_attendance")
+}
+
+// Poochne aaya (lead) — follow-up date, status
+model GymInquiry {
+  id           String    @id @default(uuid())
+  restaurantId String
+  outletId     String
+  name         String
+  phone        String
+  gender       String?
+  interest     String?
+  budget       String?
+  // WALKIN | CALL | QR | ONLINE | REFERRAL | SOCIAL
+  source       String    @default("WALKIN")
+  // HOT | WARM | COLD | JOINED | LOST
+  status       String    @default("WARM")
+  followUpAt   DateTime?
+  // Free trial ka din (online join page se)
+  trialDate    DateTime? @db.Date
+  notes        String?
+  memberId     String?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  followUps GymFollowUp[]
+
+  @@index([outletId, status, followUpAt])
+  @@index([outletId, createdAt])
+  @@map("gym_inquiries")
+}
+
+// Follow-up ka log — kab baat hui, kya kaha
+model GymFollowUp {
+  id        String   @id @default(uuid())
+  inquiryId String
+  note      String
+  byName    String?
+  createdAt DateTime @default(now())
+
+  inquiry GymInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId])
+  @@map("gym_follow_ups")
+}
+
+model GymExpense {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  // Rent, Electricity, Salary, Repair, Supplements, Other
+  category     String
+  amount       Decimal  @db.Decimal(10, 2)
+  method       String   @default("CASH")
+  note         String?
+  date         DateTime @db.Date
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  @@index([outletId, date])
+  @@map("gym_expenses")
+}
+
+// Workout / diet chart. memberId khaali = template (ek baar banao, sabko do)
+model GymChart {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  memberId     String?
+  // WORKOUT | DIET
+  kind         String
+  name         String
+  // [{ title: "Monday — Chest", items: ["Bench press 4x10", ...] }]
+  days         Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([outletId, kind])
+  @@index([memberId])
+  @@map("gym_charts")
+}
+
+// Body progress — mahine ka naap
+model GymProgress {
+  id           String   @id @default(uuid())
+  restaurantId String
+  memberId     String
+  date         DateTime @db.Date
+  weight       Decimal? @db.Decimal(6, 2)
+  bodyFat      Decimal? @db.Decimal(5, 2)
+  chest        Decimal? @db.Decimal(6, 2)
+  waist        Decimal? @db.Decimal(6, 2)
+  hips         Decimal? @db.Decimal(6, 2)
+  biceps       Decimal? @db.Decimal(6, 2)
+  thigh        Decimal? @db.Decimal(6, 2)
+  photo        String?
+  note         String?
+  createdAt    DateTime @default(now())
+
+  member GymMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, date])
+  @@map("gym_progress")
+}
+
+// PT session — trainer ne tick kiya
+model GymPtSession {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  membershipId String
+  memberId     String
+  byName       String?
+  note         String?
+  createdAt    DateTime @default(now())
+
+  @@index([membershipId])
+  @@index([outletId, createdAt])
+  @@map("gym_pt_sessions")
+}
+
+// Supplements / shaker / t-shirt — bechne ka saaman
+model GymProduct {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  name         String
+  price        Decimal  @db.Decimal(10, 2)
+  stock        Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([outletId, isActive])
+  @@map("gym_products")
+}
+
+// Zumba / Yoga / CrossFit batch — hafte ke din + samay + kitne log
+model GymClass {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  name         String
+  // 0 = Ravivar ... 6 = Shanivar
+  weekdays     Int[]
+  startTime    String
+  durationMin  Int      @default(60)
+  capacity     Int      @default(20)
+  trainerName  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  bookings GymClassBooking[]
+
+  @@index([outletId, isActive])
+  @@map("gym_classes")
+}
+
+model GymClassBooking {
+  id        String   @id @default(uuid())
+  classId   String
+  memberId  String
+  date      DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  gymClass GymClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, memberId, date])
+  @@index([classId, date])
+  @@map("gym_class_bookings")
+}
+
+// Counter QR se review — 4-5 star Google pe bheje jaate hain, 1-3 sirf owner ko
+model GymReview {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  memberId     String?
+  name         String?
+  rating       Int
+  comment      String?
+  // NEW | SEEN
+  status       String   @default("NEW")
+  createdAt    DateTime @default(now())
+
+  @@index([outletId, createdAt])
+  @@map("gym_reviews")
+}
+
+// Mahine ka challenge — "30 din mein 25 baar aao" / "5 kg ghatao"
+model GymChallenge {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  name         String
+  // ATTENDANCE (kitni baar aaye) | WEIGHT_LOSS (kitna kg ghata)
+  kind         String
+  target       Decimal  @db.Decimal(8, 2)
+  startDate    DateTime @db.Date
+  endDate      DateTime @db.Date
+  reward       String?
+  createdAt    DateTime @default(now())
+
+  @@index([outletId, endDate])
+  @@map("gym_challenges")
 }

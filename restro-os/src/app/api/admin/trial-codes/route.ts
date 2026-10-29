@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { generateTrialCode } from "@/lib/trial";
 
-const PRODUCT_NAME: Record<string, string> = { RESTAURANT: "Restaurant", HOTEL: "Hotel", BILLIARD: "Billiard" };
+const PRODUCT_NAME: Record<string, string> = { RESTAURANT: "Restaurant", HOTEL: "Hotel", BILLIARD: "Billiard", GYM: "Gym" };
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });

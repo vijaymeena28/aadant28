@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
 
-type Product = "RESTAURANT" | "HOTEL" | "BILLIARD";
+type Product = "RESTAURANT" | "HOTEL" | "BILLIARD" | "GYM";
 
 interface Coupon {
   id: string;
@@ -58,7 +58,7 @@ const fmt = (d: string) =>
 const startOfDayIst = (d: string) => new Date(`${d}T00:00:00+05:30`).toISOString();
 const endOfDayIst = (d: string) => new Date(`${d}T23:59:59+05:30`).toISOString();
 const istDate = (iso: string) => new Date(new Date(iso).getTime() + 5.5 * 3600000).toISOString().slice(0, 10);
-const productLabel = (p: Product | null) => (p === "RESTAURANT" ? "Restaurant" : p === "HOTEL" ? "Hotel" : p === "BILLIARD" ? "Billiard" : "All apps");
+const productLabel = (p: Product | null) => (p === "RESTAURANT" ? "Restaurant" : p === "HOTEL" ? "Hotel" : p === "BILLIARD" ? "Billiard" : p === "GYM" ? "Gym" : "All apps");
 
 const emptyForm: CouponForm = {
   code: "",
@@ -239,6 +239,7 @@ export default function AdminCoupons() {
                 <option value="RESTAURANT">Restaurant only</option>
                 <option value="HOTEL">Hotel only</option>
                 <option value="BILLIARD">Billiard only</option>
+                <option value="GYM">Gym only</option>
               </select>
             </label>
             <div className="text-sm">
