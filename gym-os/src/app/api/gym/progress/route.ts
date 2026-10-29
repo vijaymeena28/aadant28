@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { dayDate, todayDate } from "@/lib/gym";
+import { photoField } from "@/lib/gym-schemas";
 
 // Body progress — weight, fat %, naap, photo (chhoti, data URL)
 const measure = z.number().min(0).max(1000).nullable().optional();
@@ -16,7 +17,7 @@ const fields = z.object({
   hips: measure,
   biceps: measure,
   thigh: measure,
-  photo: z.string().max(400_000).nullable().optional(),
+  photo: photoField,
   note: z.string().max(300).nullable().optional(),
 });
 

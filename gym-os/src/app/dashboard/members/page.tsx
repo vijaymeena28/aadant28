@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Search, UserPlus } from "lucide-react";
+import { Inbox, Search, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { inr, WA } from "@/lib/gym-shared";
 import { api, portalUrl, StatusBadge, WaButton, btnPrimary, inputCls } from "../gym-ui";
@@ -67,6 +67,15 @@ function MembersInner() {
     return () => clearTimeout(t);
   }, [load, q]);
 
+  // Naye bando ki requests — GymAlerts har 30 sec batata hai, pehli baar khud lao
+  const [joinCount, setJoinCount] = useState(0);
+  useEffect(() => {
+    const on = (e: Event) => setJoinCount(Number((e as CustomEvent).detail) || 0);
+    window.addEventListener("restroos:join-requests", on);
+    fetch("/gym/api/gym/alerts").then((r) => r.json()).then((j) => setJoinCount(Number(j?.data?.joinRequests) || 0)).catch(() => {});
+    return () => window.removeEventListener("restroos:join-requests", on);
+  }, []);
+
   useEffect(() => {
     fetch("/gym/api/auth/me").then((r) => r.json()).then((j) => j?.data?.restaurantName && setGymName(j.data.restaurantName)).catch(() => {});
   }, []);
@@ -83,10 +92,23 @@ function MembersInner() {
     <div className="max-w-6xl">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h1 className="text-2xl font-bold text-gray-900">Members</h1>
-        <Link href="/dashboard/members/new" className={btnPrimary}>
-          <UserPlus className="w-4 h-4" /> New member
-        </Link>
+        <div className="flex gap-2">
+          <Link href="/dashboard/members/requests" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">
+            <Inbox className="w-4 h-4" /> Join requests{joinCount > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold flex items-center justify-center">{joinCount}</span>}
+          </Link>
+          <Link href="/dashboard/members/new" className={btnPrimary}>
+            <UserPlus className="w-4 h-4" /> New member
+          </Link>
+        </div>
       </div>
+
+      {joinCount > 0 && (
+        <Link href="/dashboard/members/requests" className="flex items-center gap-2 mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <Inbox className="w-4 h-4 shrink-0" />
+          <span className="flex-1"><b>{joinCount} new join request{joinCount === 1 ? "" : "s"}</b> from the gym QR — check details & payment, then accept.</span>
+          <span className="font-semibold">Open →</span>
+        </Link>
+      )}
 
       <div className="relative mb-3">
         <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />

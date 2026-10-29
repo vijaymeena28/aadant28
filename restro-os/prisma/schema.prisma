@@ -2489,6 +2489,49 @@ model GymInquiry {
   @@map("gym_inquiries")
 }
 
+// QR / join page se naye bande ki membership request — owner Accept kare toh member + plan (+ UPI payment) banta hai
+model GymJoinRequest {
+  id             String    @id @default(uuid())
+  restaurantId   String
+  outletId       String
+  // Bande ka status link aadant28.in/gym/join/status/<token>
+  token          String    @unique
+  name           String
+  phone          String
+  email          String?
+  gender         String?
+  dob            DateTime? @db.Date
+  address        String?
+  emergencyPhone String?
+  medicalNotes   String?
+  // Browser mein chhoti ki hui JPEG (data URL, 100 KB se kam)
+  photo          String?
+  interest       String?
+  planId         String?
+  planName       String?
+  // Plan + admission
+  amount         Decimal   @default(0) @db.Decimal(10, 2)
+  // UPI (abhi pay kiya, UTR ke saath) | DESK (desk pe dega)
+  payMethod      String    @default("DESK")
+  utr            String?
+  // Refer karne wale member ka number
+  ref            String?
+  // QR | ONLINE | REFERRAL
+  source         String    @default("QR")
+  // PENDING | ACCEPTED | REJECTED
+  status         String    @default("PENDING")
+  reason         String?
+  memberId       String?
+  decidedById    String?
+  decidedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([outletId, status, createdAt])
+  @@index([restaurantId, phone])
+  @@map("gym_join_requests")
+}
+
 // Follow-up ka log — kab baat hui, kya kaha
 model GymFollowUp {
   id        String   @id @default(uuid())

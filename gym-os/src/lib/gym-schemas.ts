@@ -1,8 +1,17 @@
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { cleanPhone } from "@/lib/gym";
+import { PHOTO_MAX_CHARS } from "@/lib/image-resize";
 
 // Member / plan form ki jaanch — API routes saajha use karte hain
+
+// Photo — browser 100 KB se kam karke bhejta hai; usse badi DB mein nahi jaati
+export const photoField = z
+  .string()
+  .max(PHOTO_MAX_CHARS, "Photo is too big — please choose it again")
+  .regex(/^data:image\/(jpeg|png|webp);base64,/, "Please choose a photo")
+  .nullable()
+  .optional();
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
 
@@ -19,7 +28,7 @@ export const memberFields = z.object({
   bloodGroup: z.string().max(5).nullable().optional(),
   medicalNotes: z.string().max(500).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
-  photo: z.string().max(400_000).nullable().optional(),
+  photo: photoField,
   trainerId: z.string().nullable().optional(),
   referredById: z.string().nullable().optional(),
   source: z.string().max(20).optional(),

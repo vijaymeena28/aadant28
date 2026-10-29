@@ -22,14 +22,12 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const gym = await findGym(url.searchParams.get("t"), url.searchParams.get("slug"));
     if (!gym) return jsonError("This QR is not valid any more. Please ask the gym.", 404);
-    // Join page pe plans bhi
-    const plans = url.searchParams.get("slug")
-      ? await db.gymPlan.findMany({
-          where: { restaurantId: gym.id, outletId: gym.outletId, isActive: true },
-          orderBy: [{ sortOrder: "asc" }, { durationDays: "asc" }],
-          select: { id: true, name: true, category: true, durationDays: true, price: true, admissionFee: true, ptSessions: true },
-        })
-      : [];
+    // Plans — join page aur counter QR dono pe (naya banda plan chun ke request bheje)
+    const plans = await db.gymPlan.findMany({
+      where: { restaurantId: gym.id, outletId: gym.outletId, isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { durationDays: "asc" }],
+      select: { id: true, name: true, category: true, durationDays: true, price: true, admissionFee: true, ptSessions: true },
+    });
     return NextResponse.json({ success: true, data: { gym: publicGym(gym), plans } });
   } catch (error) {
     console.error("Gym counter GET error:", error);

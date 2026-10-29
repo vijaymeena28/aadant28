@@ -38,6 +38,30 @@ export async function resizeToDataUrl(file: File, size = 300) {
   return (await squareCanvas(file, size)).toDataURL("image/jpeg", 0.85);
 }
 
+// Member / join photo — kitne bhi MB ki ho, DB mein 100 KB se kam hi jaaye.
+// Pehle 400px, phir quality kam, phir size kam — jab tak limit mein na aa jaaye.
+export const PHOTO_MAX_BYTES = 100 * 1024;
+// Server pe data URL ki lambai (base64 ~4/3 + "data:image/jpeg;base64,")
+export const PHOTO_MAX_CHARS = Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 40;
+
+export function isAnyImage(file: File) {
+  // iPhone HEIC bhi image/* hai — browser khol paaye toh chalega, warna "read nahi hui"
+  return file.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+}
+
+export async function compressPhoto(file: File, maxBytes = PHOTO_MAX_BYTES) {
+  const bytes = (url: string) => Math.floor(((url.length - url.indexOf(",") - 1) * 3) / 4);
+  let last = "";
+  for (const size of [400, 320, 240, 180]) {
+    const canvas = await squareCanvas(file, size);
+    for (const q of [0.82, 0.7, 0.58, 0.45]) {
+      last = canvas.toDataURL("image/jpeg", q);
+      if (bytes(last) <= maxBytes) return last;
+    }
+  }
+  return last;
+}
+
 // Dish photo — Blob storage pe upload ke liye file
 export async function resizeToBlob(file: File, size = 600): Promise<Blob> {
   const canvas = await squareCanvas(file, size);

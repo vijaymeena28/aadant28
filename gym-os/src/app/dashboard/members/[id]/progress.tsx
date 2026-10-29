@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Camera, Trash2 } from "lucide-react";
 import { fmtDate } from "@/lib/gym-shared";
-import { isAllowedImage, resizeToDataUrl } from "@/lib/image-resize";
+import { compressPhoto, isAnyImage } from "@/lib/image-resize";
 import { confirmDialog } from "@/components/dialogs";
 import { api, btnPrimary, Card, Field, inputCls } from "../../gym-ui";
 
@@ -117,8 +117,8 @@ export function ProgressPanel({ memberId, rows, onChange }: { memberId: string; 
             <Camera className="w-4 h-4" />{photo ? "Photo added ✓" : "Add photo"}
             <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
               const f = e.target.files?.[0];
-              if (!f || !isAllowedImage(f)) return;
-              setPhoto(await resizeToDataUrl(f, 600));
+              if (!f || !isAnyImage(f)) return;
+              setPhoto(await compressPhoto(f));
             }} />
           </label>
           <input className={`${inputCls} flex-1 min-w-[150px]`} placeholder="Note" value={v.note ?? ""} onChange={(e) => setV({ ...v, note: e.target.value })} />

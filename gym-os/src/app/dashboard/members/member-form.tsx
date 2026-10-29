@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Camera } from "lucide-react";
-import { isAllowedImage, resizeToDataUrl } from "@/lib/image-resize";
+import { compressPhoto, isAnyImage } from "@/lib/image-resize";
 import { Field, inputCls } from "../gym-ui";
 
 // Member ki details — naya member aur edit dono mein
@@ -60,9 +60,10 @@ export function MemberForm({ value, onChange, trainers, more = false }: { value:
 
   const onPhoto = async (file?: File) => {
     if (!file) return;
-    if (!isAllowedImage(file)) return toast.error("Please choose a photo (JPG / PNG, up to 5 MB)");
+    if (!isAnyImage(file)) return toast.error("Please choose a photo");
     try {
-      set({ photo: await resizeToDataUrl(file, 300) });
+      // Kitni bhi badi photo — yahin 100 KB se kam
+      set({ photo: await compressPhoto(file) });
     } catch {
       toast.error("Could not read this photo");
     }

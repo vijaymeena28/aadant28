@@ -3,7 +3,8 @@
 import { Suspense, use, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, ScanLine, XCircle } from "lucide-react";
-import { boxCls, btnCls, GymHeader, inputCls, JoinForm, pageCls, papi, ReviewBox, Social, type PublicGym } from "../public-ui";
+import { boxCls, btnCls, GymHeader, inputCls, pageCls, papi, ReviewBox, Social, type PublicGym } from "../public-ui";
+import { JoinRequest, type JoinPlan } from "../join-request";
 
 // Counter / gate QR — mobile + PIN (ya janam tareekh) → apna plan. ?checkin=1 = gate wala (hazri bhi lagti hai).
 // Naya banda — join / free trial form.
@@ -30,9 +31,10 @@ function CounterInner({ token }: { token: string }) {
   const [msg, setMsg] = useState("");
   const [result, setResult] = useState<{ portalToken: string; checkin?: CheckinResult } | null>(null);
   const [join, setJoin] = useState(false);
+  const [plans, setPlans] = useState<JoinPlan[]>([]);
 
   useEffect(() => {
-    papi<{ gym: PublicGym }>(`counter?t=${token}`).then((d) => setGym(d.gym)).catch((e) => setErr(e.message));
+    papi<{ gym: PublicGym; plans: JoinPlan[] }>(`counter?t=${token}`).then((d) => { setGym(d.gym); setPlans(d.plans); }).catch((e) => setErr(e.message));
     // Isi phone pe pehle khola tha — mobile yaad
     try {
       setPhone(localStorage.getItem("gym-phone") || "");
@@ -111,10 +113,10 @@ function CounterInner({ token }: { token: string }) {
           {!join ? (
             <button className="w-full text-left" onClick={() => setJoin(true)}>
               <p className="font-bold text-gray-900">New here? 👋</p>
-              <p className="text-sm text-[#1E6FD9] font-semibold">Join / book a free trial →</p>
+              <p className="text-sm text-[#1E6FD9] font-semibold">Become a member / book a free trial →</p>
             </button>
           ) : (
-            <JoinForm send={(b) => papi("counter", { action: "join", t: token, ...b })} />
+            <JoinRequest gym={gym} plans={plans} source={{ t: token }} />
           )}
         </div>
 
