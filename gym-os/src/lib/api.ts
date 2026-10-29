@@ -68,8 +68,11 @@ export async function requireAuth(
   section: Section
 ): Promise<{ ctx: AuthContext; error?: never } | { ctx?: never; error: NextResponse }> {
   const session = await getSession();
-  if (!session.userId || !session.restaurantId) {
+  if (!session.userId) {
     return { error: jsonError("Not logged in", 401) };
+  }
+  if (!session.restaurantId) {
+    return { error: jsonError("Please set up your gym first", 400) };
   }
 
   const membership = await getMembership(session.userId, session.restaurantId);

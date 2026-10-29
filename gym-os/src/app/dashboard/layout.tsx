@@ -72,6 +72,11 @@ export default async function DashboardLayout({
     if (!me || !sessionIsCurrent(session, me)) {
       redirect("/login");
     }
+    // Gym abhi bana nahi — baaki pages ki APIs kaam nahi karti, home (setup) pe bhejo
+    const path = (await headers()).get("x-pathname") || "";
+    if (path !== "/dashboard" && !path.startsWith("/dashboard/setup") && !path.startsWith("/dashboard/subscribe")) {
+      redirect("/dashboard");
+    }
   }
 
   // Subscription — bina active plan ke sirf Subscription page khulta hai
