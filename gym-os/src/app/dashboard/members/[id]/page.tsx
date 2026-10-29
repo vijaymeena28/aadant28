@@ -60,7 +60,7 @@ interface Data {
     id: string; memberNo: number; name: string; phone: string; email: string | null; gender: string | null; dob: string | null;
     anniversary: string | null; address: string | null; emergencyName: string | null; emergencyPhone: string | null; bloodGroup: string | null;
     medicalNotes: string | null; notes: string | null; photo: string | null; pin: string; portalToken: string; trainerId: string | null;
-    joinedAt: string; leftAt: string | null; lastVisitAt: string | null; source: string;
+    joinedAt: string; leftAt: string | null; lastVisitAt: string | null; source: string; noReminders: boolean;
     memberships: Membership[];
     payments: Payment[];
     attendance: { id: string; date: string; checkInAt: string; source: string }[];
@@ -494,6 +494,9 @@ function DetailsTab({ d, onSaved, memberAction }: { d: Data; onSaved: () => void
           <div className="flex flex-wrap gap-2">
             <button className={btnSoft} onClick={() => memberAction("resetPin", "New PIN made")}><KeyRound className="w-4 h-4" />New PIN (now {m.pin})</button>
             <button className={btnSoft} onClick={async () => { if (await confirmDialog("Make a new member link? The old link / QR will stop working.")) memberAction("newLink", "New link made"); }}>New link / QR</button>
+            <button className={btnSoft} onClick={() => memberAction(m.noReminders ? "remindOn" : "remindOff", m.noReminders ? "Renewal reminders on" : "Renewal reminders off for this member")}>
+              {m.noReminders ? "🔕 Reminders off — turn on" : "🔔 Stop renewal reminders"}
+            </button>
             {m.leftAt ? (
               <button className={btnSoft} onClick={() => memberAction("rejoin", "Member is back")}>Mark as rejoined</button>
             ) : (

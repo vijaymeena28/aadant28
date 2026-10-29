@@ -36,6 +36,11 @@ const schema = z.object({
   timings: z.string().max(100).nullable().optional(),
   referralReward: z.string().max(150).nullable().optional(),
   renewalOffer: z.string().max(150).nullable().optional(),
+  // Renewal reminder ke din — pehle (0 = usi din) aur baad mein
+  remindBefore: z.array(z.number().int().min(0).max(60)).max(6).optional(),
+  remindAfter: z.array(z.number().int().min(1).max(365)).max(6).optional(),
+  remindText: z.string().max(600).nullable().optional(),
+  remindTextAfter: z.string().max(600).nullable().optional(),
   reportHour: z.number().int().min(0).max(23).nullable().optional(),
   googleReviewUrl: url,
   instagramUrl: url,
@@ -62,6 +67,11 @@ export async function PATCH(request: Request) {
           ...gym,
           youtubeUrl: blank(gym.youtubeUrl),
           whatsappGroupUrl: blank(gym.whatsappGroupUrl),
+          remindText: blank(gym.remindText),
+          remindTextAfter: blank(gym.remindTextAfter),
+          // Dohraav hatao, bade se chhota
+          ...(gym.remindBefore ? { remindBefore: [...new Set(gym.remindBefore)].sort((a, b) => b - a) } : {}),
+          ...(gym.remindAfter ? { remindAfter: [...new Set(gym.remindAfter)].sort((a, b) => a - b) } : {}),
           ...(newCounterToken ? { counterToken: newToken() } : {}),
         },
       }),

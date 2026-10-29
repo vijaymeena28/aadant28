@@ -30,6 +30,36 @@ export function waLink(phone: string, text: string) {
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
 
+// Renewal reminder ka message — owner ka apna text ({name} {gym} {when} {date} {plan} {link}) ya default.
+// daysLeft: 7 / 3 / 0 = khatam hone mein; minus = khatam ho chuka
+export const REMIND_DEFAULT_BEFORE = "Hi {name}, your membership at {gym} {when} ({date}). Please renew to keep training 💪\nRenew here: {link}";
+export const REMIND_DEFAULT_AFTER = "Hi {name}, your membership at {gym} ended on {date}. We miss you at the gym! 💪\nRenew here: {link}";
+
+export function remindWhen(daysLeft: number) {
+  if (daysLeft > 1) return `ends in ${daysLeft} days`;
+  if (daysLeft === 1) return "ends tomorrow";
+  if (daysLeft === 0) return "ends today";
+  return `ended ${-daysLeft} day${daysLeft === -1 ? "" : "s"} ago`;
+}
+
+export function reminderText(
+  v: { name: string; gym: string; daysLeft: number; endDate: string | Date; plan?: string | null; link: string; offer?: string | null },
+  custom?: { before?: string | null; after?: string | null }
+) {
+  const after = v.daysLeft < 0;
+  const own = after ? custom?.after : custom?.before;
+  const tpl = own?.trim() || (after ? REMIND_DEFAULT_AFTER : REMIND_DEFAULT_BEFORE);
+  const text = tpl
+    .replace(/\{name\}/g, v.name.split(" ")[0])
+    .replace(/\{gym\}/g, v.gym)
+    .replace(/\{when\}/g, remindWhen(v.daysLeft))
+    .replace(/\{date\}/g, fmtDate(v.endDate))
+    .replace(/\{plan\}/g, v.plan || "plan")
+    .replace(/\{link\}/g, v.link);
+  // Owner ne apna text nahi likha toh renewal offer bhi jodo
+  return !own?.trim() && v.offer ? `${text}\n🎁 ${v.offer}` : text;
+}
+
 export const WA = {
   welcome: (name: string, gym: string, no: number, pin: string, link: string) =>
     `Hi ${name}, welcome to ${gym}! 💪\nMember no: ${no}\nYour PIN: ${pin}\nSee your plan, payments & workout here: ${link}`,

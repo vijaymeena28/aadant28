@@ -22,6 +22,8 @@ export interface PushPayload {
   body: string;
   url: string;
   tag?: string;
+  // Member ka reminder — normal notification (staff wala zor ka alarm nahi)
+  quiet?: boolean;
 }
 
 // Restaurant ke un sab staff ko bhejo jinko orders dekhne ki permission hai
@@ -67,4 +69,29 @@ export async function notifyRestaurant(restaurantId: string, payload: PushPayloa
       }
     })
   );
+}
+
+// Member ke phone pe (member page se "Reminder on" kiya ho) — renewal reminder. Kitne phone pe gaya, wo lautata hai.
+export async function notifyMember(memberId: string, payload: PushPayload) {
+  if (!setup()) return 0;
+  const subs = await db.gymMemberPush.findMany({ where: { memberId } });
+  const body = JSON.stringify(payload);
+  const res = await Promise.allSettled(
+    subs.map(async (sub) => {
+      try {
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, { TTL: 24 * 3600, urgency: "normal", timeout: 5000 });
+        return true;
+      } catch (err) {
+        const status = (err as { statusCode?: number }).statusCode;
+        if (status === 404 || status === 410) await db.gymMemberPush.delete({ where: { id: sub.id } }).catch(() => {});
+        else console.error("Member push error:", status, (err as Error).message);
+        return false;
+      }
+    })
+  );
+  return res.filter((r) => r.status === "fulfilled" && r.value).length;
+}
+
+export function pushReady() {
+  return setup();
 }

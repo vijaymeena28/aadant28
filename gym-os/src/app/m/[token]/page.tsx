@@ -6,6 +6,7 @@ import { fmtDate, fmtTime, inr } from "@/lib/gym-shared";
 import { boxCls, btnCls, GymHeader, inputCls, pageCls, papi, ReviewBox, Social, upiLink, type PublicGym } from "../../g/public-ui";
 import { ChartView, type ChartDay } from "../../dashboard/training/chart-editor";
 import { WeightChart } from "../../dashboard/members/[id]/progress";
+import { disableMemberPush, enableMemberPush, getPushSubscription, isIosNotInstalled, pushSupported } from "@/lib/push-client";
 
 // Member ka apna page — QR / WhatsApp link se. App download nahi.
 
@@ -109,6 +110,8 @@ export default function MemberPortal({ params }: { params: Promise<{ token: stri
             </>
           )}
         </div>
+
+        {!d.member.left && <RemindToggle token={token} />}
 
         {/* Baaki paisa */}
         {s.dues > 0 && (
@@ -357,6 +360,70 @@ function PaySheet({ gym, member, pay, token, onClose, onDone }: { gym: PublicGym
         )}
         <button className="w-full text-sm text-gray-500" onClick={onClose}>Cancel</button>
       </div>
+    </div>
+  );
+}
+
+// "Plan khatam hone se pehle yaad dilao" — is phone pe notification (free, apne aap). iPhone pe pehle Home Screen pe add.
+function RemindToggle({ token }: { token: string }) {
+  const key = `gym-remind-${token}`;
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    let flag = false;
+    try {
+      flag = localStorage.getItem(key) === "1";
+    } catch {}
+    getPushSubscription()
+      .then((sub) => setOn(!!sub && flag))
+      .catch(() => setOn(false));
+  }, [key]);
+  if (on === null || (!pushSupported() && !isIosNotInstalled())) return null;
+  const save = (v: boolean) => {
+    try {
+      if (v) localStorage.setItem(key, "1");
+      else localStorage.removeItem(key);
+    } catch {}
+    setOn(v);
+  };
+  return (
+    <div className={boxCls}>
+      {on ? (
+        <div className="flex items-center gap-3">
+          <span className="text-2xl">🔔</span>
+          <p className="flex-1 text-sm text-gray-700"><b>Reminders are on</b> for this phone. We will tell you before your plan ends.</p>
+          <button
+            className="text-xs text-gray-500 underline"
+            onClick={async () => {
+              await disableMemberPush(token);
+              save(false);
+            }}
+          >
+            Turn off
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="font-bold text-gray-900">🔔 Remind me before my plan ends</p>
+          <p className="text-sm text-gray-500">Get a notification on this phone a few days before, and on the last day. Free, no app needed.</p>
+          {msg && <p className="text-sm text-red-600 mt-1">{msg}</p>}
+          <button
+            disabled={busy}
+            className={`${btnCls} mt-2`}
+            onClick={async () => {
+              setBusy(true);
+              setMsg("");
+              const r = await enableMemberPush(token).catch((e: Error) => ({ ok: false, error: e.message }));
+              setBusy(false);
+              if (r.ok) save(true);
+              else setMsg(r.error || "Could not turn on reminders");
+            }}
+          >
+            {busy ? "Turning on…" : "Turn on reminders"}
+          </button>
+        </>
+      )}
     </div>
   );
 }

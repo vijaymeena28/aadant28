@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  BarChart3, CalendarCheck, CalendarDays, ChevronRight, ClipboardList, CreditCard, Dumbbell, FileUp, KeyRound, LayoutDashboard, LogOut,
+  BarChart3, BellRing, CalendarCheck, CalendarDays, ChevronRight, ClipboardList, CreditCard, Dumbbell, FileUp, KeyRound, LayoutDashboard, LogOut,
   Menu as MenuIcon, Package, PanelLeftClose, PanelLeftOpen, PhoneCall, Plus, QrCode, ReceiptText, ScanLine, Settings,
   Smartphone, Store, Trophy, UserCog, Users, Wallet, Wallet2, X, type LucideIcon,
 } from "lucide-react";
@@ -25,6 +25,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, section: "dashboard", tone: "bg-blue-50 text-blue-600" },
       { name: "Members", href: "/dashboard/members", icon: Users, section: "members", tone: "bg-pink-50 text-pink-600" },
+      { name: "Reminders", href: "/dashboard/reminders", icon: BellRing, section: "members", tone: "bg-green-50 text-green-700" },
       { name: "Attendance", href: "/dashboard/attendance", icon: ScanLine, section: "attendance", tone: "bg-emerald-50 text-emerald-600" },
       { name: "Inquiries", href: "/dashboard/inquiries", icon: PhoneCall, section: "inquiries", tone: "bg-orange-50 text-orange-600" },
     ],

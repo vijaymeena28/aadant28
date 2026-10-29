@@ -33,7 +33,8 @@ export async function getPushSubscription() {
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
-export async function enablePush(): Promise<{ ok: boolean; error?: string }> {
+// Staff: /gym/api/push. Member (member page "Reminder on"): /gym/api/public/gym/member-push + member link token
+export async function enablePush(target: { url: string; extra?: Record<string, string> } = { url: "/gym/api/push" }): Promise<{ ok: boolean; error?: string }> {
   if (isIosNotInstalled()) {
     return {
       ok: false,
@@ -60,10 +61,10 @@ export async function enablePush(): Promise<{ ok: boolean; error?: string }> {
       applicationServerKey: urlBase64ToUint8Array(publicKey),
     }));
 
-  const res = await fetch("/gym/api/push", {
+  const res = await fetch(target.url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(sub.toJSON()),
+    body: JSON.stringify({ ...sub.toJSON(), ...target.extra }),
   });
   const data = await res.json();
   return data.success ? { ok: true } : { ok: false, error: data.error };
@@ -78,4 +79,16 @@ export async function disablePush() {
     body: JSON.stringify({ endpoint: sub.endpoint }),
   }).catch(() => {});
   await sub.unsubscribe();
+}
+
+export const enableMemberPush = (token: string) => enablePush({ url: "/gym/api/public/gym/member-push", extra: { t: token } });
+
+export async function disableMemberPush(token: string) {
+  const sub = await getPushSubscription();
+  if (!sub) return;
+  await fetch("/gym/api/public/gym/member-push", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ t: token, endpoint: sub.endpoint }),
+  }).catch(() => {});
 }

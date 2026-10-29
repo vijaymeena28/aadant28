@@ -66,7 +66,7 @@ export async function GET(_request: Request, { params }: Params) {
 }
 
 const patchSchema = memberFields.partial().extend({
-  action: z.enum(["left", "rejoin", "resetPin", "newLink"]).optional(),
+  action: z.enum(["left", "rejoin", "resetPin", "newLink", "remindOff", "remindOn"]).optional(),
 });
 
 export async function PATCH(request: Request, { params }: Params) {
@@ -90,6 +90,8 @@ export async function PATCH(request: Request, { params }: Params) {
         action === "left" ? { leftAt: new Date() }
         : action === "rejoin" ? { leftAt: null }
         : action === "resetPin" ? { pin: newPin() }
+        : action === "remindOff" ? { noReminders: true }
+        : action === "remindOn" ? { noReminders: false }
         : { portalToken: newToken() };
       const updated = await db.gymMember.update({ where: { id }, data, select: { pin: true, portalToken: true, leftAt: true } });
       return NextResponse.json({ success: true, data: updated });

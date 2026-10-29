@@ -2293,6 +2293,14 @@ model GymSettings {
   // Raat ka hisaab push notification (IST ghanta); null = band
   reportHour        Int?     @default(22)
   reportSentOn      String?
+  // Renewal reminder — plan khatam hone se itne din pehle (0 = usi din) aur khatam hone ke itne din baad
+  remindBefore      Int[]    @default([7, 3, 0])
+  remindAfter       Int[]    @default([1, 7, 30])
+  // Owner ka apna message ({name} {gym} {when} {date} {plan} {link}); khaali = default
+  remindText        String?
+  remindTextAfter   String?
+  // Subah wala reminder push (owner + members) aaj ho gaya
+  remindSentOn      String?
   updatedAt         DateTime @updatedAt
 
   @@map("gym_settings")
@@ -2353,6 +2361,8 @@ model GymMember {
   joinedAt       DateTime  @default(now()) @db.Date
   // Gym chhod diya (owner ne mark kiya) — list se hat jaata hai, history rehti hai
   leftAt         DateTime?
+  // Is member ko renewal reminder mat bhejo (owner ne band kiya)
+  noReminders    Boolean   @default(false)
   lastVisitAt    DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -2531,6 +2541,39 @@ model GymJoinRequest {
   @@index([outletId, status, createdAt])
   @@index([restaurantId, phone])
   @@map("gym_join_requests")
+}
+
+// Renewal reminder bheja — ek plan ka ek din (offset) ek channel pe ek hi baar
+model GymReminder {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  memberId     String
+  membershipId String
+  // Plan khatam hone mein kitne din: 7, 3, 0; khatam ke baad minus: -1, -7, -30
+  offset       Int
+  // WHATSAPP (staff ne tap karke bheja) | PUSH (member ke phone pe apne aap)
+  channel      String
+  sentById     String?
+  createdAt    DateTime @default(now())
+
+  @@unique([membershipId, offset, channel])
+  @@index([outletId, createdAt])
+  @@map("gym_reminders")
+}
+
+// Member ke phone pe notification (member page se "Reminder on") — web push
+model GymMemberPush {
+  id           String   @id @default(uuid())
+  restaurantId String
+  memberId     String
+  endpoint     String   @unique
+  p256dh       String
+  auth         String
+  createdAt    DateTime @default(now())
+
+  @@index([memberId])
+  @@map("gym_member_push")
 }
 
 // Follow-up ka log — kab baat hui, kya kaha
