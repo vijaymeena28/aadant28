@@ -23,6 +23,10 @@ function JoinInner({ slug }: { slug: string }) {
         <div className={boxCls}>
           <JoinRequest gym={d.gym} plans={d.plans} source={{ slug, ref }} />
         </div>
+        <a href={`/gym/fit/${slug}`} className="block bg-gradient-to-r from-[#0F2E57] to-[#1E6FD9] text-white rounded-2xl p-4">
+          <p className="font-extrabold">💪 Fitness Corner</p>
+          <p className="text-sm text-blue-100">Free workout plans, Indian diet & health tips →</p>
+        </a>
         <Social gym={d.gym} />
         <p className="text-center text-xs text-gray-400">Powered by AADANT28</p>
       </div>

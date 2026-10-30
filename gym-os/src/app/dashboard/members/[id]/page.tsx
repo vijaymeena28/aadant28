@@ -429,7 +429,8 @@ function MemberCharts({ memberId, charts, onChange, send }: { memberId: string; 
   const [templates, setTemplates] = useState<Chart[]>([]);
   const [editing, setEditing] = useState<Chart | null>(null);
   useEffect(() => {
-    api<Chart[]>("charts").then(setTemplates).catch(() => {});
+    // Health tips (Fitness Corner) member ko dene wale nahi
+    api<Chart[]>("charts").then((r) => setTemplates(r.filter((t) => t.kind !== "TIPS"))).catch(() => {});
   }, []);
   const assign = async (templateId: string) => {
     try {

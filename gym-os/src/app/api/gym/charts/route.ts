@@ -15,10 +15,13 @@ async function canEditChart(ctx: AuthContext, c: { memberId: string | null; crea
 }
 const days = z.array(z.object({ title: z.string().max(80), items: z.array(z.string().max(200)).max(60) })).max(14);
 const fields = z.object({
-  kind: z.enum(["WORKOUT", "DIET"]),
+  // TIPS = health tips (Fitness Corner)
+  kind: z.enum(["WORKOUT", "DIET", "TIPS"]),
   name: z.string().trim().min(1).max(80),
   days,
   memberId: z.string().nullable().optional(),
+  // Fitness Corner (QR / join page pe sabko) — sirf owner / manager
+  isPublic: z.boolean().optional(),
 });
 
 export async function GET(request: Request) {
@@ -38,7 +41,7 @@ export async function GET(request: Request) {
     const all = canAccess(ctx.role, "settings", ctx.access);
     return NextResponse.json({
       success: true,
-      data: rows.map((r) => ({ ...r, madeBy: users.find((u) => u.id === r.createdById)?.name ?? null, mine: all || r.createdById === ctx.userId })),
+      data: rows.map((r) => ({ ...r, madeBy: users.find((u) => u.id === r.createdById)?.name ?? null, mine: all || r.createdById === ctx.userId, canPublish: all })),
     });
   } catch (error) {
     console.error("Gym charts GET error:", error);
@@ -71,7 +74,9 @@ export async function POST(request: Request) {
     const parsed = fields.safeParse(body);
     if (!parsed.success) return jsonError("Please enter chart name and days", 400);
     if (parsed.data.memberId && !(await canSeeMember(ctx, parsed.data.memberId))) return jsonError("Member not found", 404);
-    const row = await db.gymChart.create({ data: { ...parsed.data, restaurantId: ctx.restaurantId, outletId: ctx.outletId, createdById: ctx.userId } });
+    // Sabko dikhana sirf owner / manager; member ka chart kabhi public nahi
+    const isPublic = !!parsed.data.isPublic && !parsed.data.memberId && canAccess(ctx.role, "settings", ctx.access);
+    const row = await db.gymChart.create({ data: { ...parsed.data, isPublic, restaurantId: ctx.restaurantId, outletId: ctx.outletId, createdById: ctx.userId } });
     return NextResponse.json({ success: true, data: row });
   } catch (error) {
     console.error("Gym charts POST error:", error);
@@ -89,6 +94,9 @@ export async function PATCH(request: Request) {
     const c = await db.gymChart.findFirst({ where: { id, outletId: auth.ctx.outletId }, select: { memberId: true, createdById: true } });
     if (!c) return jsonError("Chart not found", 404);
     if (!(await canEditChart(auth.ctx, c))) return jsonError("Only the trainer who made this template can change it", 403);
+    if (rest.isPublic !== undefined && (c.memberId || !canAccess(auth.ctx.role, "settings", auth.ctx.access))) {
+      return jsonError("Only the owner / manager can put it in the Fitness Corner", 403);
+    }
     await db.gymChart.updateMany({ where: { id, outletId: auth.ctx.outletId }, data: rest });
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -6,6 +6,7 @@ import { Trash2, UserPlus } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { api, btnPrimary, btnSoft, Card, inputCls, Modal } from "../gym-ui";
 import { ChartEditor, ChartView, type ChartLike } from "./chart-editor";
+import { FITNESS_PACK } from "@/lib/fitness-pack";
 
 // Workout / diet templates — ek baar banao, kai members ko do
 
@@ -58,12 +59,17 @@ interface Member {
   memberNo: number;
 }
 
-// API se — kisne banaya, aur ye login badal sakta hai ya nahi
-type Template = ChartLike & { madeBy?: string | null; mine?: boolean };
+// API se — kisne banaya, ye login badal sakta hai ya nahi, Fitness Corner mein hai ya nahi
+type Template = ChartLike & { madeBy?: string | null; mine?: boolean; isPublic?: boolean; canPublish?: boolean };
+
+const KIND_ICON: Record<string, string> = { WORKOUT: "🏋️", DIET: "🥗", TIPS: "💡" };
 
 export default function TrainingPage() {
   const [rows, setRows] = useState<Template[] | null>(null);
   const [onlyMine, setOnlyMine] = useState(false);
+  // Owner / manager — Fitness Corner (QR / join page pe sabko) chalu / band kar sake
+  const [canPublish, setCanPublish] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ChartLike | null>(null);
   const [assigning, setAssigning] = useState<ChartLike | null>(null);
 
@@ -71,16 +77,61 @@ export default function TrainingPage() {
     api<Template[]>("charts").then(setRows).catch((e) => toast.error(e.message));
   }, []);
   useEffect(load, [load]);
+  useEffect(() => {
+    fetch("/gym/api/gym/settings").then((r) => setCanPublish(r.ok)).catch(() => {});
+  }, []);
+
+  const setPublic = async (c: Template, isPublic: boolean) => {
+    try {
+      await api("charts", { method: "PATCH", json: { id: c.id, isPublic } });
+      toast.success(isPublic ? "Now in the Fitness Corner — everyone scanning the QR can see it" : "Removed from the Fitness Corner");
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  // Taiyaar content — jo naam pehle se hai wo dobara nahi
+  const addPack = async () => {
+    setAdding(true);
+    try {
+      const have = new Set((rows ?? []).map((r) => r.name));
+      let n = 0;
+      for (const p of FITNESS_PACK) {
+        if (have.has(p.name)) continue;
+        await api("charts", { method: "POST", json: { ...p, isPublic: true } });
+        n++;
+      }
+      toast.success(n ? `${n} ready plans & tips added to the Fitness Corner` : "Already added");
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setAdding(false);
+    }
+  };
 
   return (
     <div className="max-w-5xl">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h1 className="text-2xl font-bold text-gray-900">Workout & diet templates</h1>
         <div className="flex gap-2">
+          <button className={btnSoft} onClick={() => setEditing({ id: "", kind: "TIPS", name: "", days: [{ title: "Tip", items: [] }] })}>+ Health tips</button>
           <button className={btnSoft} onClick={() => setEditing({ id: "", kind: "DIET", name: "", days: [{ title: "Breakfast", items: [] }] })}>+ Diet</button>
           <button className={btnPrimary} onClick={() => setEditing({ id: "", kind: "WORKOUT", name: "", days: [{ title: "Day 1", items: [] }] })}>+ Workout</button>
         </div>
       </div>
+
+      {canPublish && (
+        <Card className="mb-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="flex-1 min-w-[220px] text-sm text-gray-600">
+              <b>🌐 Fitness Corner</b> — templates marked &quot;In Fitness Corner&quot; show to <b>everyone</b> who scans your gym QR or opens the join page: free workouts, Indian diet plans and health tips. Good for new people and your brand.
+            </p>
+            <button disabled={adding} className={btnPrimary} onClick={addPack}>{adding ? "Adding…" : "Add ready plans & tips"}</button>
+          </div>
+        </Card>
+      )}
 
       {rows && rows.some((r) => r.mine) && rows.some((r) => !r.mine) && (
         <div className="flex gap-1.5 mb-2">
@@ -102,9 +153,16 @@ export default function TrainingPage() {
 
       <div className="space-y-3 mt-3">
         {rows?.filter((c) => !onlyMine || c.mine).map((c) => (
-          <Card key={c.id} title={<>{c.kind === "DIET" ? "🥗" : "🏋️"} {c.name}{c.madeBy && <span className="block text-xs font-normal text-gray-400">by {c.madeBy}</span>}</>} action={
-            <div className="flex gap-2 items-center">
-              <button className="text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-lg px-2 py-1" onClick={() => setAssigning(c)}><UserPlus className="w-3.5 h-3.5 inline mr-1" />Give to members</button>
+          <Card key={c.id} title={<>{KIND_ICON[c.kind] ?? "🏋️"} {c.name}{c.madeBy && <span className="block text-xs font-normal text-gray-400">by {c.madeBy}</span>}</>} action={
+            <div className="flex flex-wrap gap-2 items-center justify-end">
+              {canPublish ? (
+                <button onClick={() => setPublic(c, !c.isPublic)} className={`text-xs font-semibold rounded-lg px-2 py-1 ${c.isPublic ? "bg-sky-600 text-white" : "bg-sky-50 text-sky-700"}`}>
+                  {c.isPublic ? "🌐 In Fitness Corner" : "Show in Fitness Corner"}
+                </button>
+              ) : c.isPublic ? (
+                <span className="text-xs font-semibold text-sky-700">🌐 Fitness Corner</span>
+              ) : null}
+              {c.kind !== "TIPS" && <button className="text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-lg px-2 py-1" onClick={() => setAssigning(c)}><UserPlus className="w-3.5 h-3.5 inline mr-1" />Give to members</button>}
               {/* Sirf banane wala (owner / manager sab) badal sake; baaki copy bana ke apna bana lein */}
               {c.mine ? (
                 <>
