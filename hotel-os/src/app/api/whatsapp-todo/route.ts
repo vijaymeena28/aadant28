@@ -34,7 +34,8 @@ export async function GET() {
     const lists: { kind: TodoKind; rows: typeof newOnes }[] = [
       { kind: "confirm", rows: newOnes.filter((b) => !tomorrowIds.has(b.id)) },
       { kind: "reminder", rows: tomorrow },
-      { kind: "review", rows: hasReviewLink ? checkedOut : [] },
+      // Feedback link Google link ke bina bhi chalta hai (achhi rating pe Google ka button tabhi jab link ho)
+      { kind: "review", rows: checkedOut },
     ];
 
     // Jo bhej/skip ho chuke — group ke kisi bhi room pe ho gaya toh poora group

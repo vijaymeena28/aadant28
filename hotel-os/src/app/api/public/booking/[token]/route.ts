@@ -8,8 +8,9 @@ import { ID_TYPES, addDays, cleanPhone, dateKey, nightsBetween, parseDateKey, to
 import { freeRooms, newToken, quote, resolveEntry } from "@/lib/hotel/requests";
 import { nightlyRates } from "@/lib/hotel/rates";
 import { notifyHotel } from "@/lib/push";
-import { MAX_ID_PHOTOS } from "@/lib/hotel/id-photos";
+import { checkGuestCards, decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
 import { otherGuestSchema } from "@/lib/hotel/other-guests";
+import { MEAL_LABEL, MEAL_PLANS, planRate, plansOf } from "@/lib/hotel/meal-plans";
 
 // Booking QR / room ka QR (bina login) — GET: hotel + room types + in dates pe khaali rooms; POST: booking request
 type Params = { params: Promise<{ token: string }> };
@@ -82,6 +83,8 @@ export async function GET(request: Request, { params }: Params) {
             rate,
             freeRooms: free.filter((r) => r.roomTypeId === t.id).map((r) => ({ id: r.id, number: r.number, floor: r.floor })),
             quote: dateError ? null : quote(nightsRates, h.roomGstEnabled),
+            // Meal plans — har guest har raat ka extra (EP hamesha)
+            mealPlans: plansOf(t).map((p) => ({ plan: p, rate: planRate(t, p) ?? 0 })),
           };
         }),
       },
@@ -92,7 +95,6 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
-const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024;
 
 const schema = z.object({
   checkIn: z.string(),
@@ -108,13 +110,10 @@ const schema = z.object({
   idType: z.enum(ID_TYPES, { errorMap: () => ({ message: "Please choose your ID type" }) }),
   idNumber: z.string().trim().min(4, "Please enter your ID number").max(40),
   notes: z.string().trim().max(300).optional(),
+  mealPlan: z.enum(MEAL_PLANS).default("EP"),
   // Guest 2, 3, 4… — har guest ka card (adults pehle, phir bachhe). Adult: naam + ID; bachha: naam
   otherGuests: z.array(otherGuestSchema).max(39).default([]),
-  // Browser chhota karke bhejta hai — data:image/jpeg;base64,... guest: 0 = main guest, 1.. = otherGuests[n-1]
-  idPhotos: z
-    .array(z.object({ data: z.string().min(1), guest: z.number().int().min(0).max(MAX_ID_PHOTOS) }))
-    .min(1, "Please upload a photo of your ID")
-    .max(MAX_ID_PHOTOS, `You can add up to ${MAX_ID_PHOTOS} ID photos`),
+  idPhotos: idPhotosSchema.min(1, "Please upload a photo of your ID"),
 });
 
 export async function POST(request: Request, { params }: Params) {
@@ -146,25 +145,12 @@ export async function POST(request: Request, { params }: Params) {
     const dateError = checkDates(checkIn, checkOut);
     if (dateError || !checkIn || !checkOut) return jsonError(dateError ?? "Please choose your dates", 400);
 
-    // Har guest ka card — adults - 1 adult cards + saare bachhe
-    const otherAdults = d.otherGuests.filter((g) => !g.child).length;
-    if (otherAdults !== d.adults - 1 || d.otherGuests.length - otherAdults !== d.children) {
-      return jsonError("Please fill the details of every guest", 400);
-    }
-    if (d.idPhotos.some((p) => p.guest > d.otherGuests.length)) return jsonError("Please check the ID photos of your guests", 400);
-    // Har adult ki kam se kam ek ID photo (0 = Guest 1)
-    const needPhoto = [0, ...d.otherGuests.flatMap((g, i) => (g.child ? [] : [i + 1]))];
-    const missing = needPhoto.find((n) => !d.idPhotos.some((p) => p.guest === n));
-    if (missing !== undefined) return jsonError(`Please add the ID photo of guest ${missing + 1}`, 400);
-
-    const docs: { mimeType: string; data: Buffer; guestIndex: number }[] = [];
-    for (const p of d.idPhotos) {
-      const photo = p.data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-      if (!photo) return jsonError("ID photo must be a JPG, PNG or WebP image", 400);
-      const data = Buffer.from(photo[2], "base64");
-      if (data.length > MAX_PHOTO_BYTES) return jsonError("An ID photo is too large. Please take a smaller photo.", 400);
-      docs.push({ mimeType: photo[1], data, guestIndex: p.guest });
-    }
+    // Har guest ka card aur har adult ki ID photo
+    const cardError = checkGuestCards(d.adults, d.children, d.otherGuests, d.idPhotos);
+    if (cardError) return jsonError(cardError, 400);
+    const decoded = decodeIdPhotos(d.idPhotos);
+    if ("error" in decoded) return jsonError(decoded.error!, 400);
+    const docs = decoded.docs;
 
     const type = await db.roomType.findFirst({ where: { id: d.roomTypeId, outletId: outlet.id, isActive: true } });
     if (!type) return jsonError("This room type is not available", 400);
@@ -174,7 +160,11 @@ export async function POST(request: Request, { params }: Params) {
     if (!free.length) return jsonError(`No ${type.name} room is free on these dates. Please choose other dates or another room type.`, 409);
     if (d.roomId && !free.some((r) => r.id === d.roomId)) return jsonError("The room you chose is no longer free. Please choose another.", 409);
 
-    const est = quote((await nightlyRates(db, type.id, checkIn, checkOut)).map((x) => x.rate), outlet.restaurant.roomGstEnabled);
+    // Meal plan — room type pe na mile toh mana
+    const mealRate = planRate(type, d.mealPlan);
+    if (mealRate == null) return jsonError(`${type.name} does not offer ${MEAL_LABEL[d.mealPlan]}. Please choose another meal plan.`, 400);
+    const rates = (await nightlyRates(db, type.id, checkIn, checkOut)).map((x) => x.rate);
+    const est = quote(rates, outlet.restaurant.roomGstEnabled, mealRate * (d.adults + d.children) * Math.max(1, rates.length));
     const req = await db.bookingRequest.create({
       data: {
         token: newToken(16),
@@ -192,6 +182,7 @@ export async function POST(request: Request, { params }: Params) {
         guestAddress: d.address || null,
         idType: d.idType,
         idNumber: d.idNumber,
+        mealPlan: d.mealPlan,
         otherGuests: d.otherGuests.length ? d.otherGuests : undefined,
         notes: d.notes || null,
         qrLabel: entry.label,

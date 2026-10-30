@@ -98,7 +98,7 @@ export function WhatsAppTodo() {
       </div>
       {data.reviewWaiting && (
         <p className="text-xs text-gray-500 mt-3">
-          To ask checked-out guests for a review, add your Google review link in{" "}
+          So that happy guests can also rate you on Google, add your Google review link in{" "}
           <Link href="/dashboard/room-service/setup" className="text-[#1E6FD9] underline">Room service → Items &amp; guest info</Link>.
         </p>
       )}

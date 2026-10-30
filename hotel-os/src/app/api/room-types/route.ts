@@ -13,6 +13,10 @@ const schema = z.object({
   extraBedRate: z.coerce.number().min(0).max(100000).default(0),
   // Khaali = weekend pe bhi normal rate
   weekendRate: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(500000)]).optional(),
+  // Meal plan — har guest har raat ka extra; khaali = woh plan nahi
+  cpRate: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(100000)]).optional(),
+  mapRate: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(100000)]).optional(),
+  apRate: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(100000)]).optional(),
   amenities: z.array(z.string().trim().min(1).max(30)).max(20).default([]),
   description: z.string().trim().max(300).optional().nullable(),
 });
@@ -38,6 +42,9 @@ export async function POST(request: Request) {
         maxChildren: d.maxChildren,
         extraBedRate: d.extraBedRate,
         weekendRate: typeof d.weekendRate === "number" ? d.weekendRate : null,
+        cpRate: typeof d.cpRate === "number" ? d.cpRate : null,
+        mapRate: typeof d.mapRate === "number" ? d.mapRate : null,
+        apRate: typeof d.apRate === "number" ? d.apRate : null,
         amenities: Array.from(new Set(d.amenities)),
         description: d.description || null,
         sortOrder: count + 1,
@@ -76,6 +83,9 @@ export async function PATCH(request: Request) {
         maxChildren: d.maxChildren,
         extraBedRate: d.extraBedRate,
         weekendRate: d.weekendRate === undefined ? undefined : typeof d.weekendRate === "number" ? d.weekendRate : null,
+        cpRate: d.cpRate === undefined ? undefined : typeof d.cpRate === "number" ? d.cpRate : null,
+        mapRate: d.mapRate === undefined ? undefined : typeof d.mapRate === "number" ? d.mapRate : null,
+        apRate: d.apRate === undefined ? undefined : typeof d.apRate === "number" ? d.apRate : null,
         amenities: d.amenities ? Array.from(new Set(d.amenities)) : undefined,
         description: d.description === undefined ? undefined : d.description || null,
       },

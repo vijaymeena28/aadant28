@@ -115,6 +115,10 @@ export interface BillInput {
   payments: { amount: Num }[];
   // Rate calendar — raat-raat ka rate; na ho / kam pade toh ratePerNight
   nightRates?: unknown;
+  // Meal plan — har guest har raat (room kiraye mein judta hai, GST bhi usi ke saath)
+  mealRate: Num;
+  adults: number;
+  children: number;
 }
 
 // Har raat ka room rate (extra bed alag) — nightRates ho toh usse, warna ratePerNight
@@ -128,7 +132,10 @@ export function rateForNights(b: Pick<BillInput, "ratePerNight" | "nightRates">,
 export interface Bill {
   nights: number;
   perNight: number;
+  // Room kiraya + extra bed + meal plan (sab milake)
   roomCharges: number;
+  // Isme se meal plan ka hissa (bill pe alag line)
+  mealCharges: number;
   discount: number;
   taxable: number;
   taxPercent: number;
@@ -142,7 +149,9 @@ export interface Bill {
 // Bill — room rent (+ extra bed) − discount pe GST; extra charges (khana/laundry) final amount
 export function computeBill(b: BillInput, gstEnabled: boolean, checkOutOverride?: Date): Bill {
   const nights = nightsBetween(b.checkIn, checkOutOverride ?? b.checkOut);
-  const roomCharges = money(rateForNights(b, nights).reduce((sum, r) => sum + r, 0) + b.extraBeds * n(b.extraBedRate) * nights);
+  // Meal plan — guest × raat × rate; room tariff ka hissa, isliye GST bhi usi slab se
+  const mealCharges = money(n(b.mealRate) * (b.adults + b.children) * nights);
+  const roomCharges = money(rateForNights(b, nights).reduce((sum, r) => sum + r, 0) + b.extraBeds * n(b.extraBedRate) * nights + mealCharges);
   // Ek raat ka (average — rate calendar mein raatein alag ho sakti hain)
   const perNight = money(roomCharges / nights);
   const discount = money(Math.min(n(b.discount), roomCharges));
@@ -153,7 +162,7 @@ export function computeBill(b: BillInput, gstEnabled: boolean, checkOutOverride?
   const extraCharges = money(b.charges.reduce((s, c) => s + n(c.amount), 0));
   const total = money(taxable + taxAmount + extraCharges);
   const paid = money(b.payments.reduce((s, p) => s + n(p.amount), 0));
-  return { nights, perNight, roomCharges, discount, taxable, taxPercent, taxAmount, extraCharges, total, paid, due: money(total - paid) };
+  return { nights, perNight, roomCharges, mealCharges, discount, taxable, taxPercent, taxAmount, extraCharges, total, paid, due: money(total - paid) };
 }
 
 // 10 digit mobile — "+91 98765-43210" bhi chale

@@ -18,6 +18,10 @@ interface RoomType {
   maxChildren: number;
   extraBedRate: number;
   weekendRate: number | null;
+  // Meal plan — har guest har raat (khaali = plan nahi)
+  cpRate: number | null;
+  mapRate: number | null;
+  apRate: number | null;
   amenities: string[];
   description: string | null;
 }
@@ -34,7 +38,13 @@ interface Data {
 }
 
 const AMENITIES = ["AC", "Wi-Fi", "TV", "Geyser", "Balcony", "Mini fridge", "Breakfast", "Room service"];
-const emptyType = { name: "", baseRate: "", weekendRate: "", maxAdults: "2", maxChildren: "1", extraBedRate: "0", amenities: [] as string[], description: "" };
+// Room type ke meal plan — " · CP +₹300 · MAP +₹600/guest"
+const mealText = (t: { cpRate: number | null; mapRate: number | null; apRate: number | null }) => {
+  const parts = [t.cpRate != null && `CP +${inr(t.cpRate)}`, t.mapRate != null && `MAP +${inr(t.mapRate)}`, t.apRate != null && `AP +${inr(t.apRate)}`].filter(Boolean);
+  return parts.length ? ` · ${parts.join(" · ")}/guest` : "";
+};
+
+const emptyType = { name: "", baseRate: "", weekendRate: "", maxAdults: "2", maxChildren: "1", extraBedRate: "0", cpRate: "", mapRate: "", apRate: "", amenities: [] as string[], description: "" };
 
 // Room types (rate) + rooms (number, floor) — hotel ka setup
 export default function RoomsSetupPage() {
@@ -68,6 +78,9 @@ export default function RoomsSetupPage() {
       name: t.name,
       baseRate: String(t.baseRate),
       weekendRate: t.weekendRate == null ? "" : String(t.weekendRate),
+      cpRate: t.cpRate == null ? "" : String(t.cpRate),
+      mapRate: t.mapRate == null ? "" : String(t.mapRate),
+      apRate: t.apRate == null ? "" : String(t.apRate),
       maxAdults: String(t.maxAdults),
       maxChildren: String(t.maxChildren),
       extraBedRate: String(t.extraBedRate),
@@ -181,6 +194,16 @@ export default function RoomsSetupPage() {
                 Extra bed per night (₹)
                 <input className={`${input} mt-1`} type="number" min={0} value={typeForm.extraBedRate} onChange={(e) => setTypeForm({ ...typeForm, extraBedRate: e.target.value })} />
               </label>
+              {/* Meal plans — har guest har raat ka extra; khaali = woh plan nahi */}
+              <div className="sm:col-span-2 grid grid-cols-3 gap-3">
+                <p className="col-span-3 text-sm font-medium text-gray-700 -mb-2">Meal plans — extra per guest per night (leave empty if you don&apos;t offer it)</p>
+                {([["cpRate", "CP · breakfast"], ["mapRate", "MAP · breakfast + 1 meal"], ["apRate", "AP · all meals"]] as const).map(([k, label]) => (
+                  <label key={k} className="text-xs font-medium text-gray-600">
+                    {label} (₹)
+                    <input className={`${input} mt-1`} type="number" min={0} inputMode="decimal" value={typeForm[k]} onChange={(e) => setTypeForm({ ...typeForm, [k]: e.target.value })} placeholder="Not offered" />
+                  </label>
+                ))}
+              </div>
               <label className="text-sm font-medium text-gray-700">
                 Short description
                 <input className={`${input} mt-1`} value={typeForm.description} onChange={(e) => setTypeForm({ ...typeForm, description: e.target.value })} placeholder="King bed, city view" maxLength={300} />
@@ -231,6 +254,7 @@ export default function RoomsSetupPage() {
                   </div>
                   <p className="text-xs text-gray-500 mt-1">
                     {t.maxAdults} adults · {t.maxChildren} children{t.extraBedRate > 0 ? ` · extra bed ${inr(t.extraBedRate)}` : ""} · {count} room{count === 1 ? "" : "s"}
+                    {mealText(t)}
                   </p>
                   {t.amenities.length > 0 && <p className="text-xs text-gray-600 mt-1">{t.amenities.join(" · ")}</p>}
                 </div>

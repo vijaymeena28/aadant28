@@ -1,3 +1,4 @@
+import { MEAL_LABEL, isMealPlan } from "@/lib/hotel/meal-plans";
 import { db } from "@/lib/db";
 import { computeBill } from "@/lib/hotel";
 import { getPaySettings, payOptions, upiInfo } from "@/lib/hotel/pay";
@@ -116,8 +117,18 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
                 {b.extraBeds > 0 && <span className="block text-xs text-gray-500">incl. {b.extraBeds} extra bed × {inr(Number(b.extraBedRate))}/night</span>}
                 <span className="block text-xs text-gray-500">SAC 996311 · Accommodation services</span>
               </td>
-              <td className="py-2 text-right">{inr(bill.roomCharges)}</td>
+              <td className="py-2 text-right">{inr(bill.roomCharges - bill.mealCharges)}</td>
             </tr>
+            {/* Meal plan — room tariff ka hissa (GST room ke saath) */}
+            {bill.mealCharges > 0 && isMealPlan(b.mealPlan) && (
+              <tr className="border-b border-dashed">
+                <td className="py-2">
+                  {MEAL_LABEL[b.mealPlan]} — {inr(Number(b.mealRate))} × {b.adults + b.children} guest{b.adults + b.children === 1 ? "" : "s"} × {bill.nights} night{bill.nights === 1 ? "" : "s"}
+                  <span className="block text-xs text-gray-500">Part of the room tariff</span>
+                </td>
+                <td className="py-2 text-right">{inr(bill.mealCharges)}</td>
+              </tr>
+            )}
             {bill.discount > 0 && (
               <tr className="border-b border-dashed">
                 <td className="py-2">Discount</td>

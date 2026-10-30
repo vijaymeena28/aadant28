@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { ForeignFields, type ForeignInfo } from "./foreign-fields";
 import { sendWhatsApp } from "@/lib/hotel/wa-share";
 import { ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, btnPrimary, btnSoft, inr, input, nightsKey } from "@/lib/hotel/ui";
+import { MEAL_LABEL, planRate, plansOf, type MealPlan } from "@/lib/hotel/meal-plans";
 
 interface RoomType {
   id: string;
@@ -15,6 +16,9 @@ interface RoomType {
   maxAdults: number;
   maxChildren: number;
   extraBedRate: number;
+  cpRate: number | null;
+  mapRate: number | null;
+  apRate: number | null;
 }
 interface AvailRoom {
   id: string;
@@ -53,6 +57,8 @@ export function BookingForm({
   const [adults, setAdults] = useState("2");
   const [children, setChildren] = useState("0");
   const [extraBeds, setExtraBeds] = useState("0");
+  // Meal plan — EP / CP / MAP / AP (room type pe jo milte hain)
+  const [mealPlan, setMealPlan] = useState<MealPlan>("EP");
   const [source, setSource] = useState(initialBlock ? "ONLINE" : "PHONE");
   const [notes, setNotes] = useState("");
   const [guest, setGuest] = useState({ phone: "", name: "", email: "", address: "", idType: "AADHAAR", idNumber: "" });
@@ -140,7 +146,11 @@ export function BookingForm({
   const q = type ? quotes[type.id] : undefined;
   const bedsPerNight = (Number(extraBeds) || 0) * (type?.extraBedRate ?? 0);
   const roomTotal = rate !== "" ? (Number(rate) || 0) * nights : q?.total ?? (type?.baseRate ?? 0) * nights;
-  const estimate = roomTotal + bedsPerNight * nights;
+  // Room type badla aur woh plan wahan nahi — EP
+  const plans = type ? plansOf(type) : (["EP"] as MealPlan[]);
+  const plan: MealPlan = plans.includes(mealPlan) ? mealPlan : "EP";
+  const mealTotal = (type ? planRate(type, plan) ?? 0 : 0) * ((Number(adults) || 0) + (Number(children) || 0)) * nights;
+  const estimate = roomTotal + bedsPerNight * nights + mealTotal;
   const perNight = nights ? estimate / nights : 0;
   const special = q?.nights.filter((x) => x.kind !== "base") ?? [];
 
@@ -163,6 +173,7 @@ export function BookingForm({
       adults,
       children,
       extraBeds,
+      mealPlan: plan,
       ratePerNight: rate === "" ? undefined : rate,
       source: walkIn ? "WALK_IN" : source,
       notes,
@@ -305,6 +316,21 @@ export function BookingForm({
               <input type="number" min={0} className={`${input} mt-1`} value={rate} onChange={(e) => setRate(e.target.value)} placeholder={q ? `${Math.round(q.avg)} (calendar)` : type ? String(type.baseRate) : ""} />
             </label>
           </div>
+          {/* Meal plan — room type pe jo plan milte hain wahi */}
+          {plans.length > 1 && (
+            <div>
+              <p className="text-sm font-medium text-gray-700 mb-1">Meal plan</p>
+              <div className="flex flex-wrap gap-2">
+                {plans.map((p) => (
+                  <button type="button" key={p} onClick={() => setMealPlan(p)} aria-pressed={plan === p}
+                    className={`h-10 px-3 rounded-lg border text-sm font-medium ${plan === p ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "bg-white hover:bg-gray-50"}`}>
+                    {MEAL_LABEL[p]}{p !== "EP" && type ? ` +${inr(planRate(type, p) ?? 0)}` : ""}
+                  </button>
+                ))}
+              </div>
+              {plan !== "EP" && <p className="text-xs text-gray-500 mt-1">Per guest per night · {inr(mealTotal)} for this stay</p>}
+            </div>
+          )}
           {rate === "" && special.length > 0 && (
             <p className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-2">
               Calendar rates: {special.map((x) => `${x.date.slice(8)}/${x.date.slice(5, 7)} ${x.kind === "weekend" ? "weekend" : x.kind === "dynamic" ? `smart ${x.label ?? ""}` : x.label || "special"} ${inr(x.rate)}`).join(" · ")}

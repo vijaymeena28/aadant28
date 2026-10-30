@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { BLOCK_BUSY, dateKey, today } from "@/lib/hotel";
+import { mealsOf } from "@/lib/hotel/meal-plans";
 
 // Room board — har room ka haal + aaj aane/jaane wale
 export async function GET() {
@@ -18,13 +19,13 @@ export async function GET() {
       }),
       db.booking.findMany({
         where: { outletId: ctx.outletId, status: "CHECKED_IN" },
-        select: { id: true, roomId: true, checkIn: true, checkOut: true, adults: true, children: true, guest: { select: { name: true, phone: true } } },
+        select: { id: true, roomId: true, checkIn: true, checkOut: true, adults: true, children: true, mealPlan: true, guest: { select: { name: true, phone: true } } },
       }),
       // Aaj ya pehle ki booking jo abhi tak aayi nahi
       db.booking.findMany({
         where: { outletId: ctx.outletId, status: "RESERVED", checkIn: { lte: now } },
         orderBy: { checkIn: "asc" },
-        select: { id: true, bookingNumber: true, roomId: true, checkIn: true, checkOut: true, guest: { select: { name: true, phone: true } }, room: { select: { number: true } } },
+        select: { id: true, bookingNumber: true, roomId: true, checkIn: true, checkOut: true, adults: true, children: true, mealPlan: true, preCheckinAt: true, arrivalTime: true, guest: { select: { name: true, phone: true } }, room: { select: { number: true } } },
       }),
     ]);
 
@@ -81,6 +82,25 @@ export async function GET() {
       };
     });
 
+    // Aaj kitchen mein kitne log — nashta: kal raat ruke (andar wale); dopahar / raat: aaj raat rukne wale (andar + aaj aane wale)
+    const meals = { breakfast: 0, lunch: 0, dinner: 0 };
+    for (const b of inHouse) {
+      const m = mealsOf(b.mealPlan);
+      const guests = b.adults + b.children;
+      if (m.breakfast && b.checkIn < now) meals.breakfast += guests;
+      if (b.checkOut > now) {
+        if (m.lunch) meals.lunch += guests;
+        if (m.dinner) meals.dinner += guests;
+      }
+    }
+    for (const b of arrivals) {
+      if (b.checkIn.getTime() !== now.getTime()) continue;
+      const m = mealsOf(b.mealPlan);
+      const guests = b.adults + b.children;
+      if (m.lunch) meals.lunch += guests;
+      if (m.dinner) meals.dinner += guests;
+    }
+
     const count = (s: string) => rooms.filter((r) => r.status === s).length;
     const sellable = rooms.length - count("MAINTENANCE");
     const occupied = count("OCCUPIED");
@@ -108,8 +128,12 @@ export async function GET() {
           roomNumber: a.room.number,
           checkIn: dateKey(a.checkIn),
           late: a.checkIn < now,
+          // Online check-in ho gaya — sirf chaabi deni hai
+          preCheckin: !!a.preCheckinAt,
+          arrivalTime: a.arrivalTime,
         })),
         otaArrivals,
+        meals,
         departures: inHouse
           .filter((b) => b.checkOut <= now)
           .map((b) => ({

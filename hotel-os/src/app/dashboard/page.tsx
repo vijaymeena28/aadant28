@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { BedDouble, CalendarDays, LogIn, LogOut, Phone, Search, Sparkle, Users, Wrench, X } from "lucide-react";
+import { BedDouble, CalendarDays, LogIn, LogOut, Phone, Search, Sparkle, Users, UtensilsCrossed, Wrench, X } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { peekCache, putCache } from "@/lib/page-cache";
@@ -43,8 +43,10 @@ interface Board {
   today: string;
   rooms: BoardRoom[];
   stats: { total: number; occupied: number; available: number; cleaning: number; maintenance: number; occupancy: number; arrivals: number; departures: number };
-  arrivals: { bookingId: string; bookingNumber: string; guestName: string; guestPhone: string; roomNumber: string; checkIn: string; late: boolean }[];
+  arrivals: { bookingId: string; bookingNumber: string; guestName: string; guestPhone: string; roomNumber: string; checkIn: string; late: boolean; preCheckin?: boolean; arrivalTime?: string | null }[];
   otaArrivals: OtaArrival[];
+  // Aaj kitchen ke liye — meal plan wale guests
+  meals?: { breakfast: number; lunch: number; dinner: number };
   departures: { bookingId: string; guestName: string; roomNumber: string; checkOut: string; late: boolean }[];
 }
 
@@ -151,7 +153,10 @@ export default function RoomBoardPage() {
                     <Link href={`/dashboard/bookings/${a.bookingId}`} className="flex-1 min-w-0 flex items-center justify-between gap-2 py-2 hover:bg-gray-50 rounded-lg px-1">
                       <span className="min-w-0">
                         <span className="block text-sm font-medium truncate">{a.guestName}</span>
-                        <span className="block text-xs text-gray-500">Room {a.roomNumber} · {a.bookingNumber}</span>
+                        <span className="block text-xs text-gray-500">
+                          Room {a.roomNumber} · {a.bookingNumber}
+                          {a.preCheckin && <span className="text-emerald-700 font-medium"> · ✓ Online check-in{a.arrivalTime ? ` · ~${a.arrivalTime}` : ""}</span>}
+                        </span>
                       </span>
                       {a.late ? (
                         <span className="shrink-0 text-[11px] font-semibold rounded-full px-2 py-0.5 bg-red-100 text-red-700">Due {shortDate(a.checkIn)}</span>
@@ -204,6 +209,16 @@ export default function RoomBoardPage() {
               </ul>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Meal plan wale guests — kitchen ko aaj kitne logon ka khana */}
+      {board.meals && board.meals.breakfast + board.meals.lunch + board.meals.dinner > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-5 text-sm text-amber-900 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="font-semibold inline-flex items-center gap-1.5"><UtensilsCrossed className="w-4 h-4" aria-hidden="true" /> Meals today (meal plans)</span>
+          <span>Breakfast <b>{board.meals.breakfast}</b></span>
+          <span>Lunch <b>{board.meals.lunch}</b></span>
+          <span>Dinner <b>{board.meals.dinner}</b></span>
         </div>
       )}
 

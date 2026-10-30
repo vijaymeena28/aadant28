@@ -13,11 +13,14 @@ import {
   BOOKING_STATUS, ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, btnPrimary, btnSoft, inr, input, nightsKey, shortDate,
   type BookingStatus,
 } from "@/lib/hotel/ui";
+import { MEAL_LABEL, isMealPlan } from "@/lib/hotel/meal-plans";
 
 interface Bill {
   nights: number;
   perNight: number;
   roomCharges: number;
+  // roomCharges mein se meal plan ka hissa
+  mealCharges: number;
   discount: number;
   taxable: number;
   taxPercent: number;
@@ -43,6 +46,12 @@ interface Booking {
   extraBeds: number;
   ratePerNight: number;
   extraBedRate: number;
+  mealPlan: string;
+  mealRate: number;
+  preCheckinAt: string | null;
+  arrivalTime: string | null;
+  // Pre check-in ki ID photos — guest: 0 = main, 1.. = otherGuests[n-1]
+  checkinPhotos?: { id: string; guest: number }[];
   discount: number;
   notes: string | null;
   cancelReason: string | null;
@@ -66,7 +75,7 @@ const QUICK_CHARGES = ["Food / room service", "Laundry", "Minibar", "Extra bed",
 // Server ke computeBill jaisa — check-out popup mein turant hisaab dikhane ke liye
 function estimate(b: Booking, checkOut: string, discount: number, payNow: number) {
   const nights = nightsKey(b.checkIn, checkOut);
-  const perNight = b.ratePerNight + b.extraBeds * b.extraBedRate;
+  const perNight = b.ratePerNight + b.extraBeds * b.extraBedRate + (b.mealRate ?? 0) * (b.adults + b.children);
   const roomCharges = perNight * nights;
   const disc = Math.min(discount, roomCharges);
   const taxable = roomCharges - disc;
@@ -168,12 +177,15 @@ export default function BookingDetailPage() {
   const { bill } = b;
   const closed = b.status === "CANCELLED" || b.status === "NO_SHOW";
 
-  // Ek guest (0 = main) ki QR se bheji ID photos — dekhna / download
+  // Ek guest (0 = main) ki bheji ID photos — pre check-in wali (nayi) ho toh wahi, warna QR booking wali
+  const pre = b.checkinPhotos ?? [];
   const idPhotoLinks = (guest: number) => {
     const qr = b.qrRequest;
-    const mine = qr ? qr.idPhotos.filter((p) => p.guest === guest) : [];
+    const mine = pre.length
+      ? pre.filter((p) => p.guest === guest).map((p) => ({ id: p.id, src: `/hotel/api/bookings/${b.id}/id-photo?doc=${p.id}` }))
+      : (qr?.idPhotos ?? []).filter((p) => p.guest === guest).map((p) => ({ id: p.id, src: `/hotel/api/booking-requests/${qr!.id}/id-photo?doc=${p.id}` }));
     return mine.map((p, i) => {
-      const src = `/hotel/api/booking-requests/${qr!.id}/id-photo?doc=${p.id}`;
+      const src = p.src;
       const n = mine.length > 1 ? ` ${i + 1}` : "";
       return (
         <p key={p.id} className="flex flex-wrap gap-x-4 gap-y-1">
@@ -271,6 +283,13 @@ export default function BookingDetailPage() {
         {/* Guest */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2 text-sm">
           <h2 className="font-semibold text-gray-900 mb-1">Guest</h2>
+          {b.preCheckinAt ? (
+            <p className="text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1 font-medium">
+              ✓ Checked in online{b.arrivalTime ? ` · arriving ~${b.arrivalTime}` : ""} — ID and guests below. Just hand over the key.
+            </p>
+          ) : (
+            b.status === "RESERVED" && <p className="text-xs text-gray-500">Online check-in not done yet — the link goes with the confirmation and reminder on WhatsApp.</p>
+          )}
           <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-gray-400" aria-hidden="true" /> <a href={`tel:${b.guest.phone}`} className="text-[#1558B0]">{b.guest.phone}</a></p>
           <p className="flex items-center gap-2">
             <Contact className="w-4 h-4 text-gray-400" aria-hidden="true" />
@@ -312,7 +331,10 @@ export default function BookingDetailPage() {
           {!b.billNumber && !closed && <span className="text-xs text-gray-500">Final at check-out</span>}
         </div>
         <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Room</p>
-        <Line label={`Room: ${inr(bill.perNight)} × ${bill.nights} night${bill.nights === 1 ? "" : "s"}`} value={bill.roomCharges} />
+        <Line label={`Room: ${inr((bill.roomCharges - (bill.mealCharges ?? 0)) / bill.nights)} × ${bill.nights} night${bill.nights === 1 ? "" : "s"}`} value={bill.roomCharges - (bill.mealCharges ?? 0)} />
+        {(bill.mealCharges ?? 0) > 0 && isMealPlan(b.mealPlan) && (
+          <Line label={`${MEAL_LABEL[b.mealPlan]}: ${inr(b.mealRate)} × ${b.adults + b.children} guest${b.adults + b.children === 1 ? "" : "s"} × ${bill.nights} night${bill.nights === 1 ? "" : "s"}`} value={bill.mealCharges} />
+        )}
         {bill.discount > 0 && <Line label="Discount" value={-bill.discount} />}
         {bill.taxPercent > 0 && (
           <>

@@ -9,6 +9,7 @@ import { askDiscount, canGiveDiscount } from "@/lib/hotel/discount";
 import { nightlyRates, sumRates, toStored } from "@/lib/hotel/rates";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
 import { readOtherGuests } from "@/lib/hotel/other-guests";
+import { MEAL_LABEL, isMealPlan, planRate } from "@/lib/hotel/meal-plans";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -51,6 +52,7 @@ export async function GET(request: Request, { params }: Params) {
         idType: r.idType,
         idNumber: r.idNumber,
         otherGuests: readOtherGuests(r.otherGuests),
+        mealPlan: r.mealPlan,
         idPhotos: r.idDocuments.map((x) => ({ id: x.id, guest: x.guestIndex })),
         notes: r.notes,
         roomTypeId: r.roomTypeId,
@@ -169,6 +171,11 @@ export async function PATCH(request: Request, { params }: Params) {
       const rateOk = !flat || wantedRate >= typeRate || (await canGiveDiscount(ctx, tx));
       const useCalendar = !flat || !rateOk;
 
+      // Guest ka chuna meal plan — rate abhi ke room type se; hotel ne woh plan band kar diya toh bata do
+      const plan = isMealPlan(r.mealPlan) ? r.mealPlan : "EP";
+      const mealRate = planRate(room.roomType, plan);
+      if (mealRate == null) throw new HotelError(`${room.roomType.name} no longer offers ${MEAL_LABEL[plan]}. Add the meal rate in Rooms & rates, or give a room type that has it.`);
+
       const seq = await nextSeq(tx, `booking:${ctx.outletId}`);
       const booking = await tx.booking.create({
         data: {
@@ -185,6 +192,8 @@ export async function PATCH(request: Request, { params }: Params) {
           adults: r.adults,
           children: r.children,
           otherGuests: readOtherGuests(r.otherGuests).length ? readOtherGuests(r.otherGuests) : undefined,
+          mealPlan: plan,
+          mealRate,
           ratePerNight: useCalendar ? (calendar[0]?.rate ?? typeRate) : wantedRate,
           nightRates: useCalendar && calendar.length ? toStored(calendar) : undefined,
           extraBedRate: room.roomType.extraBedRate,

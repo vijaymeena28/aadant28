@@ -123,6 +123,7 @@ export async function GET(request: Request, { params }: Params) {
             nights: b.nights,
             perNight: b.perNight,
             roomCharges: b.roomCharges,
+            mealCharges: b.mealCharges,
             discount: b.discount,
             taxPercent: b.taxPercent,
             taxAmount: b.taxAmount,

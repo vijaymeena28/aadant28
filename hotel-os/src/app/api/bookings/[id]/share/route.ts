@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { computeBill, dateKey, nightsBetween } from "@/lib/hotel";
 import { appOrigin, newToken } from "@/lib/hotel/requests";
+import { checkinLink, feedbackLink } from "@/lib/hotel/feedback";
 
 // WhatsApp message (free tareeka) — HO ke phone pe WhatsApp khulta hai, message pehle se likha, bas "Send".
 // ?kind=confirm | reminder | welcome | bill | review
@@ -50,6 +51,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const groupRooms = b.groupId ? await db.booking.findMany({ where: { groupId: b.groupId, status: { notIn: ["CANCELLED", "NO_SHOW"] } }, select: { room: { select: { number: true } } } }) : [];
     const roomText = groupRooms.length > 1 ? `${groupRooms.length} rooms (${groupRooms.map((g) => g.room.number).join(", ")})` : `${b.room.number} (${b.roomType.name})`;
     let text = "";
+    // Pre check-in abhi baaki — confirm / reminder mein link
+    const precheck = b.status === "RESERVED" && !b.preCheckinAt ? await checkinLink(b, origin) : null;
 
     if (kind === "confirm") {
       text = [
@@ -62,6 +65,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         `Check-out: ${day(b.checkOut)}, by ${hotel.checkOutTime} (${nights} night${nights === 1 ? "" : "s"})`,
         address ? `Address: ${address}` : "",
         phone ? `Reception: ${phone}` : "",
+        precheck ? `` : "",
+        precheck ? `Save time at the reception — check in online: ${precheck}` : "",
         ``,
         `See you soon!`,
       ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
@@ -74,6 +79,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         `Check-in from ${hotel.checkInTime}. Room: ${roomText}`,
         `Directions: ${maps}`,
         phone ? `Reception: ${phone}` : "",
+        precheck ? `Check in online now and skip the paperwork: ${precheck}` : "",
       ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
     } else if (kind === "welcome") {
       const roomLink = b.room.qrToken ? `${origin}/hotel/b/${b.room.qrToken}` : null;
@@ -98,8 +104,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         `View / download: ${origin}/hotel/bill/${token}`,
       ].join("\n");
     } else {
-      if (!info?.reviewUrl) return jsonError("Add your Google review link in Room service → Items & guest info first", 400);
-      text = [`Hope you enjoyed your stay at *${hotel.name}*, ${name}!`, `It would mean a lot if you rate us on Google:`, info.reviewUrl, `Thank you 🙏`].join("\n");
+      // Pehle humara feedback page — achhi rating pe wahi Google review pe bhejta hai, buri sirf owner ko
+      text = [`Hope you enjoyed your stay at *${hotel.name}*, ${name}!`, `How was your stay? Please rate us here (takes 10 seconds):`, await feedbackLink(b, origin), `Thank you 🙏`].join("\n");
     }
 
     // Pehli baar hi likho (unique bookingId + kind); dobara bhejna ho toh bhi chale

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { computeBill, dateKey, nightsBetween } from "@/lib/hotel";
 import { newToken } from "@/lib/hotel/requests";
+import { feedbackLink } from "@/lib/hotel/feedback";
 import { sendTemplate, waNumber, whatsappConfigured } from "@/lib/whatsapp";
 
 // Hotel ke auto WhatsApp — booking confirm, aane se ek din pehle, check-out bill, review, owner ki raat ki summary.
@@ -126,9 +127,8 @@ export async function sendBookingWhatsApp(bookingId: string, kind: Exclude<WaKin
     const total = b.total != null ? Number(b.total) : bill.total;
     params = [hotel.name, name, b.billNumber ? `Bill ${b.billNumber}` : "Your bill", `${rs(total)}${bill.due > 0.5 ? ` (balance ${rs(bill.due)})` : ""}`, `${origin()}/hotel/bill/${token}`];
   } else {
-    const reviewUrl = info?.reviewUrl || hotel.googleReviewUrl;
-    if (!reviewUrl) return { sent: false, error: "No Google review link" };
-    params = [hotel.name, name, reviewUrl];
+    // Humara feedback page — 4-5★ wahan se Google review pe, 1-3★ sirf owner ko
+    params = [hotel.name, name, await feedbackLink(b, origin())];
   }
 
   const row = await claim({ restaurantId: b.restaurantId, outletId: b.outletId, bookingId: b.id, kind, to });

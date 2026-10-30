@@ -72,9 +72,10 @@ export async function freeRooms(outletId: string, checkIn: Date, checkOut: Date,
 }
 
 // Customer ko dikhane wala andaaza — raat-raat ka rate (calendar) + GST (extra charges baad mein)
-export function quote(rates: number[], gstOn: boolean) {
+// meals — meal plan ka poora hissa (room tariff mein, GST slab bhi usi se)
+export function quote(rates: number[], gstOn: boolean, meals = 0) {
   const nights = Math.max(1, rates.length);
-  const room = money(rates.reduce((s, r) => s + r, 0));
+  const room = money(rates.reduce((s, r) => s + r, 0) + meals);
   const taxPercent = roomGstPercent(room / nights, gstOn);
   const tax = money((room * taxPercent) / 100);
   return { nights, room, taxPercent, tax, total: money(room + tax) };

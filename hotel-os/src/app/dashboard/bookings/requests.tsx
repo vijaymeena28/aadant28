@@ -8,6 +8,7 @@ import { promptDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { ID_TYPES, api, btnPrimary, btnSoft, inr, input, shortDate } from "@/lib/hotel/ui";
 import { DateFilter, dayHeading, groupByDay, istKey, rangeQuery, type DateRange } from "../date-filter";
+import { MEAL_LABEL, isMealPlan } from "@/lib/hotel/meal-plans";
 
 // QR se aayi booking requests — dekho, room do, advance tay karo, Accept / Reject.
 // Advance UPI / cash se aaya toh yahin "Received" mark karo.
@@ -41,6 +42,7 @@ interface Detail extends Row {
   idNumber: string;
   // guest: 0 = main guest, 1.. = otherGuests[n-1]
   idPhotos: { id: string; guest: number }[];
+  mealPlan: string;
   otherGuests: { name: string; child: boolean; idType: string; idNumber: string }[];
   notes: string | null;
   roomTypeId: string;
@@ -269,6 +271,7 @@ function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => v
               )}
             </p>
             <p className="text-gray-500">Asked for</p><p>{d.roomType}{d.chosenRoomNumber ? ` · room ${d.chosenRoomNumber}` : " · any room"}</p>
+            {d.mealPlan && d.mealPlan !== "EP" && isMealPlan(d.mealPlan) && <><p className="text-gray-500">Meals</p><p>{MEAL_LABEL[d.mealPlan]}</p></>}
             <p className="text-gray-500">Estimate shown</p><p className="font-semibold">{inr(d.estimate)}</p>
             <p className="text-gray-500">ID</p><p>{ID_TYPES.find((t) => t.value === d.idType)?.label ?? d.idType}: {d.idNumber}</p>
             {d.guestEmail && <><p className="text-gray-500">Email</p><p className="break-all">{d.guestEmail}</p></>}

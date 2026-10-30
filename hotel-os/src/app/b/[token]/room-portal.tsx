@@ -34,6 +34,8 @@ interface RoomData {
     nights: number;
     perNight: number;
     roomCharges: number;
+    // roomCharges mein se meal plan ka hissa
+    mealCharges?: number;
     discount: number;
     taxPercent: number;
     taxAmount: number;
@@ -373,7 +375,8 @@ function BillPanel({ bill }: { bill: NonNullable<RoomData["bill"]> }) {
   return (
     <div className="text-sm">
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Room</p>
-      {row(`Room rent · ${inr(bill.perNight)} × ${bill.nights} night${bill.nights === 1 ? "" : "s"}`, bill.roomCharges)}
+      {row(`Room rent · ${bill.nights} night${bill.nights === 1 ? "" : "s"}`, bill.roomCharges - (bill.mealCharges ?? 0))}
+      {(bill.mealCharges ?? 0) > 0 && row("Meal plan", bill.mealCharges ?? 0)}
       {bill.discount > 0 && row("Discount", -bill.discount)}
       {bill.taxPercent > 0 && row(`GST ${bill.taxPercent}%`, bill.taxAmount, true)}
       <div className="flex justify-between py-1 font-semibold border-t mt-1"><span>Room total</span><span>{inr(bill.roomTotal)}</span></div>

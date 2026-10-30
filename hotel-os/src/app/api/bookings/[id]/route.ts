@@ -25,6 +25,8 @@ async function loadBooking(id: string, outletId: string) {
       roomType: { select: { id: true, name: true, maxAdults: true, maxChildren: true } },
       charges: { orderBy: { createdAt: "asc" } },
       payments: { orderBy: { createdAt: "asc" } },
+      // Pre check-in mein guest ki bheji ID photos (sirf id — photo alag route se)
+      idDocuments: { select: { id: true, guestIndex: true }, orderBy: { createdAt: "asc" } },
     },
   });
 }
@@ -63,6 +65,12 @@ export async function GET(_request: Request, { params }: Params) {
         children: b.children,
         extraBeds: b.extraBeds,
         ratePerNight: Number(b.ratePerNight),
+        mealPlan: b.mealPlan,
+        mealRate: Number(b.mealRate),
+        // Pre check-in — guest ne link se details bhari
+        preCheckinAt: b.preCheckinAt,
+        arrivalTime: b.arrivalTime,
+        checkinPhotos: b.idDocuments.map((x) => ({ id: x.id, guest: x.guestIndex })),
         extraBedRate: Number(b.extraBedRate),
         discount: Number(b.discount),
         notes: b.notes,

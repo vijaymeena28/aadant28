@@ -12,6 +12,7 @@ import {
   BLOCK_BUSY, BOOKING_SOURCES, HotelError, ID_TYPES, foreignSchema, PAY_METHODS, clashMessage, cleanPhone, computeBill, dateKey, findClash, lockRoom,
   money, nightsBetween, parseDateKey, today,
 } from "@/lib/hotel";
+import { MEAL_LABEL, MEAL_PLANS, planRate } from "@/lib/hotel/meal-plans";
 
 // Booking list — view: arrivals (aane wale) / inhouse (ruke hue) / past / cancelled
 export async function GET(request: Request) {
@@ -114,6 +115,8 @@ const createSchema = z.object({
   adults: z.coerce.number().int().min(1, "At least 1 adult").max(20),
   children: z.coerce.number().int().min(0).max(20).default(0),
   extraBeds: z.coerce.number().int().min(0).max(5).default(0),
+  // Meal plan — EP / CP / MAP / AP (rate room type se)
+  mealPlan: z.enum(MEAL_PLANS).default("EP"),
   // Khaali = room type ka rate
   ratePerNight: z.coerce.number().min(0).max(500000).optional(),
   source: z.enum(BOOKING_SOURCES).default("WALK_IN"),
@@ -179,6 +182,10 @@ export async function POST(request: Request) {
       if (d.fromBlockId && !block) throw new HotelError("This booking from the other site is already checked in, or was removed in the last sync", 409);
       const site = block ? (await tx.roomCalendarImport.findUnique({ where: { id: block.importId }, select: { name: true } }))?.name ?? "Other site" : null;
 
+      // Meal plan ka rate — room type pe woh plan na ho toh mana
+      const mealRate = planRate(room.roomType, d.mealPlan);
+      if (mealRate == null) throw new HotelError(`${room.roomType.name} does not offer ${MEAL_LABEL[d.mealPlan]}`);
+
       const clash = await findClash(tx, room.id, checkIn, checkOut, undefined, block?.id);
       if (clash) throw new HotelError(clashMessage(clash), 409);
 
@@ -224,6 +231,8 @@ export async function POST(request: Request) {
           adults: d.adults,
           children: d.children,
           extraBeds: d.extraBeds,
+          mealPlan: d.mealPlan,
+          mealRate,
           ratePerNight: useCalendar ? (calendar[0]?.rate ?? typeRate) : wantedRate,
           nightRates: useCalendar && calendar.length ? toStored(calendar) : undefined,
           extraBedRate: room.roomType.extraBedRate,

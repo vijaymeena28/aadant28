@@ -19,6 +19,7 @@ export const HOTEL_HI: Record<string, string> = {
   Stock: "स्टॉक",
   "All properties": "सारी प्रॉपर्टी",
   "Guest register": "गेस्ट रजिस्टर",
+  Feedback: "फ़ीडबैक",
   "Rooms & rates": "रूम और रेट",
   "Rate calendar": "रेट कैलेंडर",
   "OTA sync": "OTA सिंक",

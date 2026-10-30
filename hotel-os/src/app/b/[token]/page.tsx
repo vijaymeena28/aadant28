@@ -7,6 +7,7 @@ import { BedDouble, Camera, Clock, MapPin, Minus, Phone, Plus, Users, X } from "
 import { ID_TYPES, addDaysKey, inr, input, shortDate } from "@/lib/hotel/ui";
 import { idPhotoDataUrl } from "@/lib/hotel/photo";
 import { MAX_ID_PHOTOS } from "@/lib/hotel/id-photos";
+import { MEAL_LABEL, type MealPlan } from "@/lib/hotel/meal-plans";
 import { RoomPortal } from "./room-portal";
 
 // Booking QR (reception) scan karke customer khud booking request bhejta hai (bina login).
@@ -23,6 +24,8 @@ interface RoomTypeInfo {
   rate: number;
   freeRooms: { id: string; number: string; floor: string | null }[];
   quote: { nights: number; room: number; taxPercent: number; tax: number; total: number } | null;
+  // Meal plans — har guest har raat ka extra (EP hamesha)
+  mealPlans?: { plan: MealPlan; rate: number }[];
 }
 
 interface Info {
@@ -68,6 +71,7 @@ export default function GuestBookingPage() {
   const [children, setChildren] = useState(0);
   const [typeId, setTypeId] = useState("");
   const [roomId, setRoomId] = useState("");
+  const [mealPlan, setMealPlan] = useState<MealPlan>("EP");
   const [g, setG] = useState({ name: "", phone: "", email: "", address: "", idType: "AADHAAR", idNumber: "", notes: "" });
   // Guest 2, 3… (adults) aur bachhe — ginti ke hisaab se apne aap
   const [otherAdults, setOtherAdults] = useState<CardGuest[]>([]);
@@ -189,7 +193,7 @@ export default function GuestBookingPage() {
       const res = await fetch(`/hotel/api/public/booking/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checkIn, checkOut, adults, children, roomTypeId: type.id, roomId: roomId || null, ...g, otherGuests, idPhotos }),
+        body: JSON.stringify({ checkIn, checkOut, adults, children, roomTypeId: type.id, roomId: roomId || null, ...g, otherGuests, idPhotos, mealPlan: plan }),
       });
       const j = await res.json();
       if (!j.success) {
@@ -241,6 +245,19 @@ export default function GuestBookingPage() {
   }
 
   const tooMany = type && (adults > type.maxAdults || children > type.maxChildren);
+  // Meal plan — room type badla aur woh plan wahan nahi toh EP
+  const plans = type?.mealPlans ?? [{ plan: "EP" as MealPlan, rate: 0 }];
+  const plan: MealPlan = plans.some((p) => p.plan === mealPlan) ? mealPlan : "EP";
+  // Andaaza — room + meal plan, GST slab ek raat ke kul kiraye se (server ke quote jaisa: 7500 se upar 18%, warna 5%)
+  const stay = type?.quote
+    ? (() => {
+        const q = type.quote;
+        const meals = (plans.find((p) => p.plan === plan)?.rate ?? 0) * (adults + children) * q.nights;
+        const base = q.room + meals;
+        const taxPercent = h.gst ? (base / q.nights > 7500 ? 18 : 5) : 0;
+        return { taxPercent, total: Math.round((base + (base * taxPercent) / 100) * 100) / 100 };
+      })()
+    : null;
 
   return (
     <main className="min-h-screen bg-[#F6FAFF] pb-28">
@@ -352,6 +369,21 @@ export default function GuestBookingPage() {
                 ))}
               </div>
               <p className="text-xs text-gray-500 mt-1">The hotel may give you another room of the same type.</p>
+              {/* Meal plan — is room type pe jo milte hain */}
+              {plans.length > 1 && (
+                <div className="mt-4">
+                  <p className={label}>Meals</p>
+                  <div className="grid gap-2 mt-2">
+                    {plans.map((p) => (
+                      <button type="button" key={p.plan} onClick={() => setMealPlan(p.plan)} aria-pressed={plan === p.plan}
+                        className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-left text-sm ${plan === p.plan ? "border-[#1E6FD9] bg-[#E8F3FE]" : "border-gray-200"}`}>
+                        <span className="font-medium text-gray-900">{MEAL_LABEL[p.plan]}</span>
+                        <span className="text-gray-600 shrink-0">{p.plan === "EP" ? "Included" : `+${inr(p.rate)} / guest / night`}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {tooMany && (
@@ -481,12 +513,13 @@ export default function GuestBookingPage() {
         <div className="fixed bottom-0 inset-x-0 bg-white border-t shadow-[0_-8px_24px_-16px_rgba(15,46,87,0.4)]">
           <div className="max-w-xl mx-auto px-4 py-3 flex items-center gap-3">
             <div className="min-w-0 flex-1 text-sm">
-              {type?.quote ? (
+              {type?.quote && stay ? (
                 <>
-                  <p className="font-bold text-gray-900 text-base">{inr(type.quote.total)}</p>
+                  <p className="font-bold text-gray-900 text-base">{inr(stay.total)}</p>
                   <p className="text-xs text-gray-500 truncate">
                     {type.name} · {type.quote.nights} night{type.quote.nights === 1 ? "" : "s"} ({shortDate(checkIn)} → {shortDate(checkOut)})
-                    {type.quote.taxPercent > 0 ? ` · incl. ${type.quote.taxPercent}% GST` : ""}
+                    {plan !== "EP" ? ` · ${MEAL_LABEL[plan]}` : ""}
+                    {stay.taxPercent > 0 ? ` · incl. ${stay.taxPercent}% GST` : ""}
                   </p>
                 </>
               ) : (

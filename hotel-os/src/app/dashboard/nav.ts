@@ -1,5 +1,5 @@
 // Hotel ka sidebar menu
-import { BadgePercent, BarChart3, Boxes, Building2, Globe, CalendarRange, PackageSearch, Users, Wrench, BookOpen, BedDouble, ClipboardList, CalendarCheck, CalendarDays, CreditCard, LayoutGrid, QrCode, ConciergeBell, Settings, Sparkle, Store, UserCog, Wallet } from "lucide-react";
+import { BadgePercent, BarChart3, Boxes, Building2, Globe, CalendarRange, PackageSearch, Users, Wrench, BookOpen, BedDouble, ClipboardList, CalendarCheck, CalendarDays, CreditCard, LayoutGrid, MessageSquareHeart, QrCode, ConciergeBell, Settings, Sparkle, Store, UserCog, Wallet } from "lucide-react";
 import type { NavGroup } from "./nav-types";
 
 export const HOTEL_NAV: NavGroup[] = [
@@ -29,6 +29,7 @@ export const HOTEL_NAV: NavGroup[] = [
       { name: "All properties", href: "/dashboard/overview", icon: Building2, section: "reports", tone: "bg-blue-50 text-blue-700" },
       { name: "Reports", href: "/dashboard/reports", icon: BarChart3, section: "reports", tone: "bg-fuchsia-50 text-fuchsia-600" },
       { name: "Guest register", href: "/dashboard/register", icon: ClipboardList, section: "reports", tone: "bg-sky-50 text-sky-600" },
+      { name: "Feedback", href: "/dashboard/feedback", icon: MessageSquareHeart, section: "reports", tone: "bg-amber-50 text-amber-600" },
     ],
   },
   {
