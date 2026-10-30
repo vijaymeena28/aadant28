@@ -8,6 +8,7 @@ import { nextSeq } from "@/lib/counter";
 import { todayKey } from "@/lib/time";
 import { notifyRestaurant } from "@/lib/push";
 import { onOrderToKitchen } from "@/lib/inventory";
+import { stationsFor } from "@/lib/kitchen-stations";
 import { afterResponse } from "@/lib/after-response";
 import { getRoundInfo } from "@/lib/order-rounds";
 import { lockTable } from "@/lib/locks";
@@ -173,6 +174,8 @@ export async function activateOrderSideEffects(tx: Prisma.TransactionClient, ord
   });
 
   const kotNumber = await nextSeq(tx, `kot:${order.outletId}:${todayKey()}`);
+  // Har item ka kitchen station (Bar / Tandoor…) — alag KOT aur kitchen screen ke liye
+  const stations = await stationsFor(tx, order.items.map((oi) => oi.menuItemId));
   await tx.kOT.create({
     data: {
       kotNumber,
@@ -186,6 +189,7 @@ export async function activateOrderSideEffects(tx: Prisma.TransactionClient, ord
         addons: oi.addons.map((a) => a.addonName),
         instruction: oi.specialInstruction,
         parts: oi.comboParts,
+        station: stations.get(oi.menuItemId) ?? "",
       })),
       instructions: order.specialInstruction,
     },

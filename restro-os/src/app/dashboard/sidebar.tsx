@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BadgePercent, ClipboardList, FileSpreadsheet, Store,
   BellRing, BookOpen, CalendarCheck, CalendarClock, ChefHat, ChevronRight, CreditCard, Gift, KeyRound, LayoutDashboard, LogOut,
-  Menu as MenuIcon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, QrCode, ReceiptText, Settings,
+  Menu as MenuIcon, MessageSquareHeart, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, QrCode, ReceiptText, Settings,
   Smartphone, Sparkles, UserCog, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { canAccess, homeFor, type Section } from "@/lib/permissions";
@@ -47,6 +47,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { name: "Reservations", href: "/dashboard/reservations", icon: CalendarClock, section: "reservations", tone: "bg-purple-50 text-purple-600" },
       { name: "GST report", href: "/dashboard/gst-report", icon: FileSpreadsheet, section: "insights", tone: "bg-emerald-50 text-emerald-700" },
       { name: "Customers", href: "/dashboard/customers", icon: Users, section: "customers", tone: "bg-pink-50 text-pink-600" },
+      { name: "Feedback", href: "/dashboard/feedback", icon: MessageSquareHeart, section: "insights", tone: "bg-amber-50 text-amber-600" },
       { name: "Rewards", href: "/dashboard/rewards", icon: Gift, section: "rewards", tone: "bg-rose-50 text-rose-600" },
       { name: "Offers", href: "/dashboard/offers", icon: BadgePercent, section: "offers", tone: "bg-orange-50 text-orange-600" },
     ],

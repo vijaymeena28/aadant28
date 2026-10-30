@@ -33,6 +33,7 @@ export default function SettingsPage() {
     instagramUrl: "",
     facebookUrl: "",
     whatsappNumber: "",
+    tipUpiId: "",
     taxPercent: "",
     serviceChargePercent: "",
     kitchenAlertMinutes: "15",
@@ -64,6 +65,7 @@ export default function SettingsPage() {
             instagramUrl: r.instagramUrl || "",
             facebookUrl: r.facebookUrl || "",
             whatsappNumber: r.whatsappNumber || "",
+            tipUpiId: r.tipUpiId || "",
             taxPercent: Number(r.taxPercent) > 0 ? String(Number(r.taxPercent)) : "5",
             serviceChargePercent: r.serviceChargePercent || "0",
             kitchenAlertMinutes: String(r.kitchenAlertMinutes ?? 15),
@@ -404,6 +406,15 @@ export default function SettingsPage() {
             placeholder="9876543210" inputMode="tel" maxLength={14}
             className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
           <p className="text-xs text-gray-500 mt-1">Guests can tap to chat with you on WhatsApp.</p>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Tips UPI ID (for the whole team)</label>
+          <input type="text" name="tipUpiId" value={form.tipUpiId} onChange={handleChange}
+            placeholder="team@okaxis"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]" />
+          <p className="text-xs text-gray-500 mt-1">
+            Guests see &ldquo;Tip your server&rdquo; on the bill link. Tips go to the waiter&apos;s own UPI (add it in Attendance &amp; Salary → Staff); if the waiter has none, they go here. Leave empty to hide tips.
+          </p>
         </div>
       </div>
 

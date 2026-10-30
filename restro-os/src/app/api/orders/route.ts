@@ -9,6 +9,7 @@ import { lockTable } from "@/lib/locks";
 import { OrderError, insertOrder, orderItemsSchema, priceItems } from "@/lib/create-order";
 import { notifyNewOrder } from "@/lib/payments";
 import { getRoundInfo } from "@/lib/order-rounds";
+import { stationsFor } from "@/lib/kitchen-stations";
 import { getTiers, tierFor, visitsOf } from "@/lib/loyalty-tiers";
 import { ORDER_SOURCES, ORDER_TYPES, nextTokenTable } from "@/lib/takeaway";
 
@@ -88,6 +89,9 @@ export async function GET(request: Request) {
     const visits = tiers.length ? await visitsOf(activeOrders.map((o) => o.session.customerId ?? "")) : new Map<string, number>();
     const tierOf = (customerId: string | null) => (customerId && tiers.length ? tierFor(visits.get(customerId) ?? 0, tiers).current?.name ?? null : null);
 
+    // Kitchen screen ka station filter — dish ki category ka station
+    const stations = await stationsFor(db, activeOrders.flatMap((o) => o.items.map((i) => i.menuItemId)));
+
     const formatted = orders.map((order) => ({
       id: order.id,
       orderNumber: order.orderNumber,
@@ -115,6 +119,7 @@ export async function GET(request: Request) {
         instruction: item.specialInstruction,
         addons: item.addons.map((a) => a.addonName),
         parts: item.comboParts,
+        station: stations.get(item.menuItemId) ?? "",
       })),
     }));
 

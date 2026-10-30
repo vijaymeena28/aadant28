@@ -3,6 +3,10 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { paymentLabel } from "@/lib/invoice-payments";
 import { PrintButton } from "./print-button";
+import { FeedbackCard } from "@/components/FeedbackCard";
+import { TipCard } from "@/components/TipCard";
+import { tipTarget } from "@/lib/tips";
+import QRCode from "qrcode";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your bill", robots: { index: false, follow: false } };
@@ -32,6 +36,9 @@ export default async function SharedBillPage({ params }: { params: Promise<{ tok
   if (!inv) notFound();
 
   const items = inv.session.orders.flatMap((o) => o.items);
+  // Tip — order lene wale waiter ka UPI (ya restaurant ka common); kuch na ho toh card nahi
+  const tip = await tipTarget(inv.restaurantId, inv.sessionId);
+  const tipQr = tip ? await QRCode.toDataURL(`upi://pay?pa=${tip.upiId}&pn=${encodeURIComponent(tip.name)}&cu=INR&tn=Tip`, { width: 240, margin: 1 }) : null;
   const date = inv.paidAt ?? inv.createdAt;
 
   return (
@@ -94,6 +101,11 @@ export default async function SharedBillPage({ params }: { params: Promise<{ tok
         <p className="text-center text-sm text-gray-600 mt-5">Thank you for visiting! 🙏</p>
         <PrintButton />
         <p className="text-center text-[11px] text-gray-400 mt-3 print:hidden">Billing by AADANT28</p>
+      </div>
+      {/* Khane ke baad rating — achhi ho toh Google, buri ho toh sirf owner ko */}
+      <div className="max-w-md mx-auto mt-4 space-y-4">
+        {tip && tipQr && <TipCard name={tip.name} upiId={tip.upiId} team={tip.team} qr={tipQr} />}
+        <FeedbackCard endpoint="/api/public/feedback" token={token} placeName={inv.restaurantName} />
       </div>
     </main>
   );

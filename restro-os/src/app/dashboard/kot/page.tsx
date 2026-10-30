@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { ORDERS_CHANGED_EVENT } from "../order-alerts";
 import { usePolling } from "@/lib/use-polling";
@@ -11,6 +11,11 @@ import { RoundBadge, EarlierItems } from "@/components/order-round";
 import { KitchenTimer, isLate, useNow } from "@/components/kitchen-timer";
 import { Armchair, ChefHat, CircleCheck, CookingPot, PartyPopper, Printer, StickyNote, TriangleAlert } from "lucide-react";
 import { printKot, printerName } from "@/lib/bt-printer";
+import { stationLabel } from "@/lib/kitchen-stations";
+
+// Is device pe kaunsa station dikhe — "" = sab ("All"), warna station ka naam ("Kitchen" ke liye "-")
+const STATION_KEY = "kot-station";
+const ALL = "*";
 
 export default function KOTPage() {
   const [orders, setOrders] = useState<any[]>(() => peekCache<any[]>("kot") ?? []);
@@ -22,6 +27,20 @@ export default function KOTPage() {
   // Kitchen der alert — itne minute ke baad card laal (Settings se)
   const [alertMinutes, setAlertMinutes] = useState(15);
   const now = useNow();
+  // Station screen — tandoor wale ko sirf tandoor ki dishes
+  const [station, setStation] = useState(ALL);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STATION_KEY);
+      if (saved !== null) setStation(saved);
+    } catch {}
+  }, []);
+  const chooseStation = (s: string) => {
+    setStation(s);
+    try {
+      localStorage.setItem(STATION_KEY, s);
+    } catch {}
+  };
 
   const fetchOrders = async () => {
     try {
@@ -73,23 +92,41 @@ export default function KOTPage() {
 
   if (loading) return <PageSkeleton />;
 
+  // Menu mein jo stations hain (aaj ke orders se) — ek bhi na ho toh filter dikhta hi nahi
+  const stations = Array.from(new Set(orders.flatMap((o: any) => o.items.map((i: any) => i.station ?? "")))).sort() as string[];
+  const hasStations = stations.some((x) => x);
+  const mine = (o: any) => (station === ALL || !hasStations ? o.items : o.items.filter((i: any) => (i.station ?? "") === station));
+  const shown = orders.filter((o: any) => mine(o).length > 0);
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between mb-6 gap-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-900"><CookingPot className="w-4 h-4" aria-hidden="true" /> Kitchen Orders (KOT)</h1>
-          <p className="text-gray-500 text-sm">{orders.length} active orders • Auto-refreshes</p>
+          <p className="text-gray-500 text-sm">{shown.length} active orders{station !== ALL && hasStations ? ` at ${stationLabel(station)}` : ""} • Auto-refreshes</p>
         </div>
       </div>
 
-      {orders.length === 0 ? (
+      {/* Station — har station ka apna screen (menu mein category ka station) */}
+      {hasStations && (
+        <div role="tablist" aria-label="Kitchen station" className="flex flex-wrap gap-2 mb-4">
+          {[ALL, ...stations].map((s) => (
+            <button key={s} role="tab" aria-selected={station === s} onClick={() => chooseStation(s)}
+              className={`h-10 px-4 rounded-lg border text-sm font-semibold ${station === s ? "bg-gray-900 border-gray-900 text-white" : "bg-white hover:bg-gray-50"}`}>
+              {s === ALL ? "All" : stationLabel(s)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {shown.length === 0 ? (
         <div className="bg-white rounded-xl border p-10 text-center">
           <p className="text-4xl mb-3"><ChefHat className="w-10 h-10 mx-auto text-gray-300" strokeWidth={1.5} aria-hidden="true" /> </p>
           <p className="text-gray-500">No active orders for kitchen</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {orders.map((order) => (
+          {shown.map((order) => (
             <div key={order.id} className={`rounded-xl border-2 p-4 ${
               isLate(order.status, order.createdAt, alertMinutes, now) ? "bg-red-50 border-red-500" :
               order.status === "NEW" ? "bg-blue-50 border-blue-300 animate-pulse" :
@@ -111,7 +148,7 @@ export default function KOTPage() {
               {/* Items — BIG for kitchen */}
               <div className="bg-white rounded-lg p-3 mb-3">
                 {order.roundNumber > 1 && <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700 mb-1.5">New in this round</p>}
-                {order.items.map((item: any, i: number) => (
+                {mine(order).map((item: any, i: number) => (
                   <div key={i} className="mb-2 last:mb-0 pb-2 last:pb-0 border-b last:border-0">
                     <p className="font-bold text-base">
                       {item.quantity} × {item.name}
@@ -124,8 +161,13 @@ export default function KOTPage() {
                     {item.instruction && (
                       <p className="text-sm text-red-500 font-medium ml-4"><TriangleAlert className="w-4 h-4" aria-hidden="true" /> {item.instruction}</p>
                     )}
+                    {station === ALL && hasStations && <p className="text-xs font-semibold text-gray-500 ml-4">{stationLabel(item.station ?? "")}</p>}
                   </div>
                 ))}
+                {/* Isi order ki baaki dishes doosre station pe */}
+                {station !== ALL && hasStations && order.items.length > mine(order).length && (
+                  <p className="text-xs text-gray-500 mt-1">+ {order.items.length - mine(order).length} item(s) at other stations</p>
+                )}
               </div>
 
               {order.roundNumber > 1 && <EarlierItems items={order.earlierItems ?? []} />}
@@ -139,11 +181,11 @@ export default function KOTPage() {
               {/* Actions */}
               <div className="flex gap-2">
                 <a
-                  href={`/print/kot/${order.id}`}
+                  href={`/print/kot/${order.id}${station !== ALL && hasStations ? `?station=${encodeURIComponent(station || "-")}` : ""}`}
                   onClick={(e) => {
                         if (printerName()) {
                           e.preventDefault();
-                          printKot(order.id);
+                          printKot(order.id, true, station !== ALL && hasStations ? station : undefined);
                         }
                       }}
                   target="_blank"

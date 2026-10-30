@@ -6,8 +6,9 @@ import { StockTab } from "./stock-tab";
 import { RecipesTab } from "./recipes-tab";
 import { SuppliersTab } from "./suppliers-tab";
 import { ReportTab } from "./report-tab";
+import { DishProfitTab } from "./dish-profit-tab";
 import { PageSkeleton } from "../page-skeleton";
-import { BarChart3, CookingPot, Package, Truck } from "lucide-react";
+import { BarChart3, CookingPot, IndianRupee, Package, Truck } from "lucide-react";
 import { peekCache, putCache } from "@/lib/page-cache";
 
 interface Settings {
@@ -60,6 +61,7 @@ export default function InventoryPage() {
           { key: "recipes", label: "Recipes", icon: CookingPot },
           { key: "suppliers", label: "Suppliers", icon: Truck },
           { key: "report", label: "Reports", icon: BarChart3 },
+          { key: "profit", label: "Dish profit", icon: IndianRupee },
         ]
       : []),
   ];
@@ -131,6 +133,7 @@ export default function InventoryPage() {
       {tab === "recipes" && <RecipesTab items={items} canManage={canManage} />}
       {tab === "suppliers" && <SuppliersTab suppliers={suppliers} canManage={canManage} reload={load} />}
       {tab === "report" && <ReportTab />}
+      {tab === "profit" && <DishProfitTab onOpenRecipes={() => setTab("recipes")} />}
     </div>
   );
 }

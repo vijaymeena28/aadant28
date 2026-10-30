@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { requireAuth } from "@/lib/api";
 import { PREP_HOURS, REPORT_HOURS } from "@/lib/prep-hours";
 import { userHasAccess } from "@/lib/subscription";
+import { cleanUpi } from "@/lib/tips";
 
 // GET — Apne restaurant ki info lo
 export async function GET() {
@@ -202,6 +203,13 @@ export async function PATCH(request: Request) {
       }
       whatsappNumber = digits || null;
     }
+    // Sab staff ka common tip UPI — khaali = hatao
+    let tipUpiId: string | null | undefined;
+    if (body.tipUpiId !== undefined) {
+      const v = cleanUpi(body.tipUpiId);
+      if (v === false) return NextResponse.json({ success: false, error: "Please enter a valid tips UPI ID (e.g. name@okaxis)" }, { status: 400 });
+      tipUpiId = v;
+    }
 
     // Logo — browser 300x300 chhota karke data URL bhejta hai; null/"" = hata do
     let logo: string | null | undefined;
@@ -277,6 +285,7 @@ export async function PATCH(request: Request) {
         instagramUrl: instagramUrl as string | null | undefined,
         facebookUrl: facebookUrl as string | null | undefined,
         whatsappNumber,
+        tipUpiId,
         logo,
         taxPercent,
         serviceChargePercent,

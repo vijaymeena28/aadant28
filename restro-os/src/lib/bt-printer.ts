@@ -4,7 +4,10 @@
 // Connection sirf isi tab mein rehta hai (dashboard SPA hai, page badalne pe bhi chalta rehta hai);
 // reload ke baad "Connect printer" dobara dabana padta hai — browser ka niyam.
 
+import { kotByStation } from "@/lib/kitchen-stations";
+
 // Aam BLE printers ke service / characteristic (Xprinter, Rongta, GOOJPRT, MTP, Epson TM-m30 waghera)
+
 const PRINTER_SERVICES = [
   "000018f0-0000-1000-8000-00805f9b34fb",
   "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
@@ -161,15 +164,18 @@ type KotData = {
   time: string;
   customerName: string | null;
   instructions: string | null;
-  items: { name: string; variant: string | null; qty: number; addons: string[]; instruction: string | null; parts?: string | null }[];
+  items: { name: string; variant: string | null; qty: number; addons: string[]; instruction: string | null; parts?: string | null; station?: string | null }[];
   // Offline order — KOT/order number abhi nahi, "OFF-3" chhapo
   offlineNo?: string;
+  // Kitchen station ki parchi — upar bada naam ("BAR")
+  station?: string;
 };
+
 
 export async function printKotBt(k: KotData) {
   const r = new Receipt(cols());
   const place = /^(Parcel|Delivery|Zomato|Swiggy) (#\d+|OFF-\d+)$/.test(k.tableLabel) ? k.tableLabel : `Table ${k.tableLabel}`;
-  r.align("center").bold(true).line("KOT").big(true).line(place).big(false).bold(false);
+  r.align("center").bold(true).line(k.station ? `KOT - ${k.station.toUpperCase()}` : "KOT").big(true).line(place).big(false).bold(false);
   r.line(k.offlineNo ? `${k.offlineNo} (offline)` : `KOT #${k.kotNumber} | Order #${k.orderNumber}`).line(k.time);
   if (k.customerName) r.line(k.customerName);
   r.align("left").rule();
@@ -242,20 +248,24 @@ export async function printTestBt() {
 
 // ---------- Dashboard se ek call ----------
 // Printer juda ho toh seedha Bluetooth se; warna purana print page (naya tab). fallback=false — apne aap wala print, tab mat kholo
-export async function printKot(orderId: string, fallback = true) {
+// station — sirf us station ki parchi; na ho toh har station ki alag parchi (ek hi station ho toh ek)
+export async function printKot(orderId: string, fallback = true, station?: string) {
   if (printerName()) {
     try {
       const res = await fetch(`/api/print/kot?orderId=${orderId}`);
       const j = await res.json();
       if (!j.success) throw new Error(j.error || "Could not load the KOT");
-      await printKotBt(j.data);
+      const k = j.data as KotData;
+      const groups = kotByStation(k.items).filter(([s]) => station === undefined || s === station);
+      if (groups.length <= 1 && !groups[0]?.[0]) await printKotBt({ ...k, items: groups[0]?.[1] ?? k.items });
+      else for (const [s, items] of groups) await printKotBt({ ...k, items, station: s || "Kitchen" });
       return true;
     } catch (e) {
       console.error("BT KOT print failed", e);
     }
   }
   if (!fallback) return false;
-  window.open(`/print/kot/${orderId}`, "_blank");
+  window.open(`/print/kot/${orderId}${station !== undefined ? `?station=${encodeURIComponent(station || "-")}` : ""}`, "_blank");
   return false;
 }
 

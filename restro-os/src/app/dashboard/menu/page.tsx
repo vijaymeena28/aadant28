@@ -45,6 +45,8 @@ interface Category {
   id: string;
   name: string;
   nameHi?: string | null;
+  // Kitchen station — Bar / Tandoor… (khaali = main kitchen)
+  station?: string | null;
   items: MenuItem[];
 }
 
@@ -209,6 +211,17 @@ export default function MenuPage() {
     const nameHi = await promptDialog(`Hindi name for "${cat.name}" (leave empty to remove)`, cat.nameHi ?? "");
     if (nameHi === null) return;
     if (await call("/api/menu/categories", jsonInit("PATCH", { categoryId: cat.id, nameHi }))) fetchMenu();
+  };
+
+  // Kitchen station — is category ki dishes ka alag KOT / kitchen screen
+  const handleStationCategory = async (cat: Category) => {
+    const used = Array.from(new Set(categories.map((c) => c.station).filter(Boolean))).join(", ");
+    const station = await promptDialog(
+      `Kitchen station for "${cat.name}" — e.g. Bar, Tandoor, Chinese. Its dishes get their own KOT and kitchen screen. Leave empty for the main kitchen.${used ? ` Stations so far: ${used}.` : ""}`,
+      cat.station ?? ""
+    );
+    if (station === null) return;
+    if (await call("/api/menu/categories", jsonInit("PATCH", { categoryId: cat.id, station }))) fetchMenu();
   };
 
   // Category delete — uske saare items bhi jaayenge
@@ -637,6 +650,9 @@ export default function MenuPage() {
               <div className="flex items-center gap-3">
               <button onClick={() => handleRenameCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800"><Pencil className="w-4 h-4" aria-hidden="true" /> Rename</button>
               <button onClick={() => handleHindiCategory(cat)} className="text-xs text-gray-500 hover:text-gray-800" title="Hindi name">{cat.nameHi ? `हिं: ${cat.nameHi}` : "+ हिंदी"}</button>
+              <button onClick={() => handleStationCategory(cat)} className={`text-xs ${cat.station ? "font-medium text-orange-700" : "text-gray-500"} hover:text-gray-800`} title="Kitchen station">
+                {cat.station ? `Station: ${cat.station}` : "+ Kitchen station"}
+              </button>
               <button onClick={() => handleDeleteCategory(cat)} className="text-xs text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" aria-hidden="true" /> Delete</button>
               <button
                 onClick={() => {

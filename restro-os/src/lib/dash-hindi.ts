@@ -18,6 +18,7 @@ export const HI: Record<string, string> = {
   Billing: "बिलिंग",
   "GST report": "GST रिपोर्ट",
   Customers: "ग्राहक",
+  Feedback: "फ़ीडबैक",
   Rewards: "रिवॉर्ड",
   Offers: "ऑफ़र",
   Team: "टीम",
