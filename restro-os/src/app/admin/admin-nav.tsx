@@ -21,6 +21,7 @@ const groups: { title: string | null; tabs: { href: string; label: string }[] }[
   {
     title: "Common",
     tabs: [
+      { href: "/admin/signups", label: "New Signups" },
       { href: "/admin/enquiries", label: "Enquiries" },
       { href: "/admin/plans", label: "Plans" },
       { href: "/admin/coupons", label: "Coupons" },

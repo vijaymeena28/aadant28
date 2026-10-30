@@ -94,6 +94,8 @@ model User {
   isActive       Boolean  @default(true)
   // Password badalne pe +1 — purane device ke login cookie apne aap invalid
   sessionVersion Int      @default(0)
+  // Kis app se register hua (gym / hotel / restaurant / billiard) — admin "New Signups" ke liye; purane = null
+  signupProduct  BusinessType?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

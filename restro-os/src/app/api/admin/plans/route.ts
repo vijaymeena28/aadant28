@@ -13,6 +13,14 @@ const actionSchema = z.discriminatedUnion("action", [
     days: z.number().int().min(1).max(3650),
     note: z.string().trim().max(200).optional(),
   }),
+  // Account ko plan (business abhi nahi bana) — app plan se tay hota hai; setup pe usi app ke business se judta hai
+  z.object({
+    action: z.literal("grantUser"),
+    userId: z.string().min(1),
+    planId: z.string().min(1),
+    days: z.number().int().min(1).max(3650),
+    note: z.string().trim().max(200).optional(),
+  }),
   // Plan abhi band karo
   z.object({ action: z.literal("revoke"), subscriptionId: z.string().min(1) }),
 ]);
@@ -34,6 +42,46 @@ export async function POST(request: Request) {
         data: { status: "CANCELLED", endDate: new Date(), note: `${sub.note ? sub.note + " · " : ""}Ended by admin ${auth.admin.email}` },
       });
       return NextResponse.json({ success: true });
+    }
+
+    if (body.action === "grantUser") {
+      const [user, plan] = await Promise.all([
+        db.user.findUnique({ where: { id: body.userId }, select: { id: true } }),
+        db.plan.findUnique({ where: { id: body.planId } }),
+      ]);
+      if (!user) return NextResponse.json({ success: false, error: "Account not found" }, { status: 404 });
+      if (!plan) return NextResponse.json({ success: false, error: "Plan not found" }, { status: 404 });
+      const product = plan.product;
+      // Is beech usi app ka business bana liya ho toh usi se jodo
+      const owned = await db.restaurantUser.findFirst({
+        where: { userId: user.id, role: "OWNER", restaurant: { businessType: product } },
+        select: { restaurantId: true },
+      });
+      const now = new Date();
+      const current = await db.subscription.findFirst({
+        where: { userId: user.id, product, status: "ACTIVE", outletId: null, endDate: { gt: now } },
+        orderBy: { endDate: "desc" },
+      });
+      const startDate = current?.endDate && current.endDate > now ? current.endDate : now;
+      const endDate = new Date(startDate);
+      endDate.setDate(endDate.getDate() + body.days);
+
+      const sub = await db.subscription.create({
+        data: {
+          userId: user.id,
+          restaurantId: owned?.restaurantId ?? null,
+          planId: plan.id,
+          product,
+          status: "ACTIVE",
+          amount: 0,
+          source: "ADMIN_GRANT",
+          grantedBy: auth.admin.id,
+          note: body.note || `Free ${body.days} days by admin`,
+          startDate,
+          endDate,
+        },
+      });
+      return NextResponse.json({ success: true, data: { endDate: sub.endDate } });
     }
 
     const restaurant = await db.restaurant.findUnique({

@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { redeemTrialCode } from "@/lib/trial";
+import { PRODUCT } from "@/lib/product";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Please enter your name").max(80),
@@ -60,6 +61,8 @@ export async function POST(request: Request) {
         email,
         password: hashedPassword,
         phone: phone || null,
+        // Kis app se aaya — admin "New Signups" mein dikhta hai
+        signupProduct: PRODUCT,
       },
     });
 
