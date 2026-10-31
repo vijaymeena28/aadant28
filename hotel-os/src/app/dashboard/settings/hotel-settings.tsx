@@ -1,11 +1,17 @@
 "use client";
 
-// Settings page pe hotel ka hissa (GST on room rent, check-in/out samay).
+// Settings page pe hotel ka hissa (GST, service charge, check-in/out samay).
 // Save Settings page ka common button karta hai; yahan sirf fields.
 
 export interface HotelSettingsValue {
   gstNumber: string;
-  roomGstEnabled: boolean;
+  // off = GST nahi, slab = sarkari 5% / 18%, fixed = owner ka %
+  roomGstMode: "off" | "slab" | "fixed";
+  roomGstRate: string;
+  extrasGstPercent: string;
+  extrasGstIncluded: boolean;
+  serviceChargePercent: string;
+  serviceOnExtras: boolean;
   checkInTime: string;
   checkOutTime: string;
   weekendDays: number[];
@@ -17,23 +23,93 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const field = "w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]";
 
-export function HotelSettings({ value, onChange }: { value: HotelSettingsValue; onChange: (patch: Partial<HotelSettingsValue>) => void }) {
+// Tax & charges — owner hi badle (staff ko sirf dikhe)
+function TaxCharges({ value, onChange, isOwner }: { value: HotelSettingsValue; onChange: (patch: Partial<HotelSettingsValue>) => void; isOwner: boolean }) {
+  const pctField = `${field} max-w-[8rem]`;
   return (
-    <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
-      <h2 className="font-semibold text-gray-900">Rooms, tax & timings</h2>
+    <div className="bg-white rounded-xl border p-6 space-y-5 mb-6">
       <div>
-        <label htmlFor="hotel-gst" className="block text-sm font-medium text-gray-700 mb-1">GST Number</label>
-        <input id="hotel-gst" type="text" value={value.gstNumber} onChange={(e) => onChange({ gstNumber: e.target.value })} className={field} />
+        <h2 className="font-semibold text-gray-900">Tax & charges</h2>
+        <p className="text-xs text-gray-500 mt-0.5">
+          {isOwner ? "You decide what goes on the guest's bill. Changes apply to new check-outs; bills already made stay the same." : "Only the owner can change these."}
+        </p>
       </div>
-      <label className="flex items-start gap-3 cursor-pointer">
-        <input type="checkbox" checked={value.roomGstEnabled} onChange={(e) => onChange({ roomGstEnabled: e.target.checked })} className="w-4 h-4 mt-0.5 accent-[#1E6FD9]" />
-        <span>
-          <span className="text-sm font-medium text-gray-900">Charge GST on room rent</span>
-          <span className="block text-xs text-gray-500">
-            Applied automatically by the rate per night: up to ₹7,500 = 5%, above ₹7,500 = 18% (split as CGST + SGST on the bill). Turn on only if you are GST registered.
+      <fieldset disabled={!isOwner} className="space-y-5 disabled:opacity-70">
+        <div>
+          <label htmlFor="hotel-gst" className="block text-sm font-medium text-gray-700 mb-1">GST Number</label>
+          <input id="hotel-gst" type="text" value={value.gstNumber} onChange={(e) => onChange({ gstNumber: e.target.value })} className={field} />
+        </div>
+
+        <div>
+          <label htmlFor="hotel-room-gst" className="block text-sm font-medium text-gray-700 mb-1">GST on room rent</label>
+          <div className="flex flex-wrap items-center gap-3">
+            <select id="hotel-room-gst" value={value.roomGstMode} onChange={(e) => onChange({ roomGstMode: e.target.value as HotelSettingsValue["roomGstMode"] })} className={`${field} max-w-xs`}>
+              <option value="off">No GST</option>
+              <option value="slab">Government slab (5% / 18%)</option>
+              <option value="fixed">My own rate</option>
+            </select>
+            {value.roomGstMode === "fixed" && (
+              <span className="flex items-center gap-2">
+                <input aria-label="Room GST %" type="number" min={0} max={28} step="0.01" value={value.roomGstRate} onChange={(e) => onChange({ roomGstRate: e.target.value })} className={pctField} />
+                <span className="text-sm text-gray-600">%</span>
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 mt-1">
+            {value.roomGstMode === "slab"
+              ? "By the rate per night: up to ₹7,500 = 5%, above ₹7,500 = 18%. Meal plan is part of the room rent. "
+              : value.roomGstMode === "fixed"
+                ? "This rate on every room bill. Meal plan is part of the room rent. "
+                : "Choose this if you are not GST registered. "}
+            Shown as CGST + SGST on the bill.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="hotel-extras-gst" className="block text-sm font-medium text-gray-700 mb-1">GST on extra charges (food, laundry, minibar…)</label>
+          <span className="flex items-center gap-2">
+            <input id="hotel-extras-gst" type="number" min={0} max={28} step="0.01" value={value.extrasGstPercent} onChange={(e) => onChange({ extrasGstPercent: e.target.value })} className={pctField} placeholder="0" />
+            <span className="text-sm text-gray-600">% (0 = no GST)</span>
           </span>
-        </span>
-      </label>
+          {Number(value.extrasGstPercent) > 0 && (
+            <div className="mt-2 space-y-1.5 text-sm">
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="extras-gst" checked={value.extrasGstIncluded} onChange={() => onChange({ extrasGstIncluded: true })} className="mt-1 accent-[#1E6FD9]" />
+                <span>Prices already include GST <span className="text-gray-500">(₹100 stays ₹100; the bill shows the GST inside it)</span></span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="extras-gst" checked={!value.extrasGstIncluded} onChange={() => onChange({ extrasGstIncluded: false })} className="mt-1 accent-[#1E6FD9]" />
+                <span>Add GST on top <span className="text-gray-500">(₹100 + {Number(value.extrasGstPercent)}% GST)</span></span>
+              </label>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="hotel-service" className="block text-sm font-medium text-gray-700 mb-1">Service charge</label>
+          <span className="flex items-center gap-2">
+            <input id="hotel-service" type="number" min={0} max={30} step="0.01" value={value.serviceChargePercent} onChange={(e) => onChange({ serviceChargePercent: e.target.value })} className={pctField} placeholder="0" />
+            <span className="text-sm text-gray-600">% (0 = no service charge)</span>
+          </span>
+          {Number(value.serviceChargePercent) > 0 && (
+            <label className="flex items-start gap-2 mt-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={value.serviceOnExtras} onChange={(e) => onChange({ serviceOnExtras: e.target.checked })} className="w-4 h-4 mt-0.5 accent-[#1E6FD9]" />
+              <span>Also on extra charges <span className="text-gray-500">(otherwise only on room rent)</span></span>
+            </label>
+          )}
+          <p className="text-xs text-gray-500 mt-1">Added after the discount. GST is charged on the service charge at the same rate as the room / extras.</p>
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+export function HotelSettings({ value, onChange, isOwner }: { value: HotelSettingsValue; onChange: (patch: Partial<HotelSettingsValue>) => void; isOwner: boolean }) {
+  return (
+    <>
+    <TaxCharges value={value} onChange={onChange} isOwner={isOwner} />
+    <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+      <h2 className="font-semibold text-gray-900">Rooms & timings</h2>
       <div>
         <p className="block text-sm font-medium text-gray-700 mb-1">Weekend nights (weekend rate applies)</p>
         <div className="flex flex-wrap gap-2">
@@ -71,5 +147,6 @@ export function HotelSettings({ value, onChange }: { value: HotelSettingsValue; 
         </div>
       </div>
     </div>
+    </>
   );
 }

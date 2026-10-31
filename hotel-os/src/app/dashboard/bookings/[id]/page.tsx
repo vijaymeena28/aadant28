@@ -14,6 +14,7 @@ import {
   type BookingStatus,
 } from "@/lib/hotel/ui";
 import { MEAL_LABEL, isMealPlan } from "@/lib/hotel/meal-plans";
+import { extrasTax, extrasTaxLines, half, roomTax, type TaxSettings } from "@/lib/hotel/tax";
 
 interface Bill {
   nights: number;
@@ -23,9 +24,17 @@ interface Bill {
   mealCharges: number;
   discount: number;
   taxable: number;
+  servicePercent: number;
+  roomService: number;
   taxPercent: number;
   taxAmount: number;
+  roomTotal: number;
   extraCharges: number;
+  extrasService: number;
+  extrasTaxPercent: number;
+  extrasTax: number;
+  extrasTaxIncluded: boolean;
+  extrasTotal: number;
   total: number;
   paid: number;
   due: number;
@@ -61,7 +70,8 @@ interface Booking {
   charges: { id: string; description: string; amount: number; createdAt: string }[];
   payments: { id: string; amount: number; method: string; note: string | null; createdAt: string }[];
   bill: Bill;
-  gstEnabled: boolean;
+  // Owner ki GST / service charge setting — check-out popup ka andaaza
+  tax: TaxSettings;
   today: string;
   canDeletePayments: boolean;
   otherGuests: { name: string; child: boolean; idType: string; idNumber: string }[];
@@ -78,12 +88,11 @@ function estimate(b: Booking, checkOut: string, discount: number, payNow: number
   const perNight = b.ratePerNight + b.extraBeds * b.extraBedRate + (b.mealRate ?? 0) * (b.adults + b.children);
   const roomCharges = perNight * nights;
   const disc = Math.min(discount, roomCharges);
-  const taxable = roomCharges - disc;
-  const taxPercent = b.gstEnabled ? (taxable / nights > 7500 ? 18 : 5) : 0;
-  const taxAmount = Math.round(taxable * taxPercent) / 100;
-  const total = Math.round((taxable + taxAmount + b.bill.extraCharges) * 100) / 100;
+  const room = roomTax(roomCharges - disc, nights, b.tax);
+  const extras = extrasTax(b.bill.extraCharges, b.tax);
+  const total = Math.round((room.roomTotal + extras.extrasTotal) * 100) / 100;
   const due = Math.round((total - b.bill.paid - payNow) * 100) / 100;
-  return { nights, roomCharges, disc, taxPercent, taxAmount, total, due };
+  return { nights, roomCharges, disc, ...room, ...extras, total, due };
 }
 
 // Is booking ke discount jo manzoori ka intezaar kar rahe hain
@@ -175,6 +184,7 @@ export default function BookingDetailPage() {
   const st = BOOKING_STATUS[b.status];
   const overdue = b.status === "RESERVED" && b.checkIn < b.today;
   const { bill } = b;
+  const xt = extrasTaxLines(bill);
   const closed = b.status === "CANCELLED" || b.status === "NO_SHOW";
 
   // Ek guest (0 = main) ki bheji ID photos — pre check-in wali (nayi) ho toh wahi, warna QR booking wali
@@ -336,15 +346,16 @@ export default function BookingDetailPage() {
           <Line label={`${MEAL_LABEL[b.mealPlan]}: ${inr(b.mealRate)} × ${b.adults + b.children} guest${b.adults + b.children === 1 ? "" : "s"} × ${bill.nights} night${bill.nights === 1 ? "" : "s"}`} value={bill.mealCharges} />
         )}
         {bill.discount > 0 && <Line label="Discount" value={-bill.discount} />}
-        {bill.taxPercent > 0 && (
+        {bill.roomService > 0 && <Line label={`Service charge ${bill.servicePercent}%`} value={bill.roomService} />}
+        {bill.taxAmount > 0 && (
           <>
-            <Line label={`CGST ${bill.taxPercent / 2}%`} value={bill.taxAmount / 2} muted />
-            <Line label={`SGST ${bill.taxPercent / 2}%`} value={bill.taxAmount / 2} muted />
+            <Line label={`CGST ${bill.taxPercent / 2}%`} value={half(bill.taxAmount)} muted />
+            <Line label={`SGST ${bill.taxPercent / 2}%`} value={bill.taxAmount - half(bill.taxAmount)} muted />
           </>
         )}
         <div className="flex justify-between py-1 font-semibold border-t mt-1">
           <span>Room total</span>
-          <span>{inr(bill.taxable + bill.taxAmount)}</span>
+          <span>{inr(bill.roomTotal)}</span>
         </div>
 
         <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mt-4">Room service &amp; extras</p>
@@ -362,10 +373,13 @@ export default function BookingDetailPage() {
             </span>
           </div>
         ))}
+        {bill.extrasService > 0 && <Line label={`Service charge ${bill.servicePercent}%`} value={bill.extrasService} />}
+        {xt.added > 0 && <Line label={`GST ${bill.extrasTaxPercent}%`} value={xt.added} muted />}
+        {xt.inside > 0 && <p className="text-xs text-gray-500 py-1">Amounts include GST {bill.extrasTaxPercent}% ({inr(xt.inside)})</p>}
         {b.charges.length > 0 && (
           <div className="flex justify-between py-1 font-semibold border-t mt-1">
             <span>Services total</span>
-            <span>{inr(bill.extraCharges)}</span>
+            <span>{inr(bill.extrasTotal)}</span>
           </div>
         )}
         <div className="border-t-2 mt-3 pt-2 flex justify-between font-bold text-base">
@@ -565,8 +579,9 @@ function CheckOutModal({ b, busy, onClose, onSubmit }: {
         <div className="rounded-xl bg-gray-50 border p-3 space-y-1">
           <div className="flex justify-between"><span>Room × {e.nights} night{e.nights === 1 ? "" : "s"}</span><span>{inr(e.roomCharges)}</span></div>
           {e.disc > 0 && <div className="flex justify-between"><span>Discount</span><span>{inr(-e.disc)}</span></div>}
-          {e.taxPercent > 0 && <div className="flex justify-between text-gray-500"><span>GST {e.taxPercent}%</span><span>{inr(e.taxAmount)}</span></div>}
-          {b.bill.extraCharges > 0 && <div className="flex justify-between"><span>Extra charges</span><span>{inr(b.bill.extraCharges)}</span></div>}
+          {e.roomService > 0 && <div className="flex justify-between"><span>Service charge {e.servicePercent}%</span><span>{inr(e.roomService)}</span></div>}
+          {e.taxAmount > 0 && <div className="flex justify-between text-gray-500"><span>GST {e.taxPercent}%</span><span>{inr(e.taxAmount)}</span></div>}
+          {b.bill.extraCharges > 0 && <div className="flex justify-between"><span>Extra charges{e.extrasService + e.extrasTax > 0 ? " (with service charge / GST)" : ""}</span><span>{inr(e.extrasTotal)}</span></div>}
           <div className="flex justify-between font-bold border-t pt-1"><span>Total</span><span>{inr(e.total)}</span></div>
           {b.bill.paid !== 0 && <div className="flex justify-between text-green-700"><span>Already paid</span><span>{inr(b.bill.paid)}</span></div>}
         </div>

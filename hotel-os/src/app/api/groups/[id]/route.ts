@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { nextSeq } from "@/lib/counter";
-import { HotelError, PAY_METHODS, computeBill, dateKey, money } from "@/lib/hotel";
+import { HotelError, PAY_METHODS, computeBill, dateKey, finalBill, money } from "@/lib/hotel";
+import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -15,13 +16,13 @@ async function loadGroup(id: string, outletId: string) {
       where: { groupId: g.id },
       include: { room: { select: { number: true } }, roomType: { select: { name: true } }, charges: { select: { amount: true } }, payments: { select: { amount: true } } },
     }),
-    db.restaurant.findUnique({ where: { id: g.restaurantId }, select: { roomGstEnabled: true } }),
+    db.restaurant.findUnique({ where: { id: g.restaurantId }, select: TAX_SELECT }),
   ]);
   bookings.sort((a, b) => a.room.number.localeCompare(b.room.number, undefined, { numeric: true }));
+  const tax = readTax(hotel);
   const rows = bookings.map((b) => {
-    const bill = computeBill(b, !!hotel?.roomGstEnabled);
-    const final = b.status === "CHECKED_OUT" && b.total != null;
-    const total = final ? Number(b.total) : bill.total;
+    const bill = finalBill(computeBill(b, tax), b);
+    const total = bill.total;
     return {
       id: b.id,
       bookingNumber: b.bookingNumber,
@@ -31,10 +32,11 @@ async function loadGroup(id: string, outletId: string) {
       checkIn: dateKey(b.checkIn),
       checkOut: dateKey(b.checkOut),
       nights: bill.nights,
-      taxable: final ? Number(b.roomCharges ?? 0) - Number(b.discount) : bill.taxable,
-      taxPercent: final ? Number(b.taxPercent ?? 0) : bill.taxPercent,
-      tax: final ? Number(b.taxAmount ?? 0) : bill.taxAmount,
-      extras: final ? Number(b.extraCharges ?? 0) : bill.extraCharges,
+      // Room ka taxable + service charge; GST = room + extras dono; extras GST ke bina
+      taxable: money(bill.taxable + bill.roomService),
+      taxPercent: bill.taxPercent,
+      tax: money(bill.taxAmount + bill.extrasTax),
+      extras: money(bill.extrasBase + bill.extrasService),
       total,
       paid: bill.paid,
       due: money(total - bill.paid),

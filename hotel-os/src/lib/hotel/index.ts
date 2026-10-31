@@ -2,6 +2,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { todayKey } from "@/lib/time";
+import { extrasTax, readBreakup, roomTax, type SavedBreakup, type TaxSettings } from "@/lib/hotel/tax";
 
 // Hotel ka saara hisaab — raat ginna, GST slab, room lock, overlap check, bill
 
@@ -44,12 +45,6 @@ export function addDays(d: Date, n: number) {
 // Kitni raatein — same din aana-jaana bhi 1 raat gina jaata hai
 export function nightsBetween(checkIn: Date, checkOut: Date) {
   return Math.max(1, Math.round((checkOut.getTime() - checkIn.getTime()) / DAY_MS));
-}
-
-// Room rent GST (22 Sep 2025 se): ek raat ₹7,500 tak 5%, usse upar 18%
-export function roomGstPercent(perNight: number, enabled: boolean) {
-  if (!enabled) return 0;
-  return perNight > 7500 ? 18 : 5;
 }
 
 // Transaction ke andar se user ko dikhne wali galti (400/404/409)
@@ -138,16 +133,29 @@ export interface Bill {
   mealCharges: number;
   discount: number;
   taxable: number;
+  // Room ka service charge (owner Settings) — GST isi ke saath
+  servicePercent: number;
+  roomService: number;
   taxPercent: number;
   taxAmount: number;
+  // taxable + service charge + GST
+  roomTotal: number;
+  // Staff ke daale extra charges ka jod (jaise daale)
   extraCharges: number;
+  // Extras — GST ke bina rakam, service charge, GST (andar ho ya upar se)
+  extrasBase: number;
+  extrasService: number;
+  extrasTaxPercent: number;
+  extrasTax: number;
+  extrasTaxIncluded: boolean;
+  extrasTotal: number;
   total: number;
   paid: number;
   due: number;
 }
 
-// Bill — room rent (+ extra bed) − discount pe GST; extra charges (khana/laundry) final amount
-export function computeBill(b: BillInput, gstEnabled: boolean, checkOutOverride?: Date): Bill {
+// Bill — room rent (+ extra bed + meal) − discount, us pe service charge + GST; extras pe owner ki setting ka GST / service charge
+export function computeBill(b: BillInput, tax: TaxSettings, checkOutOverride?: Date): Bill {
   const nights = nightsBetween(b.checkIn, checkOutOverride ?? b.checkOut);
   // Meal plan — guest × raat × rate; room tariff ka hissa, isliye GST bhi usi slab se
   const mealCharges = money(n(b.mealRate) * (b.adults + b.children) * nights);
@@ -157,12 +165,47 @@ export function computeBill(b: BillInput, gstEnabled: boolean, checkOutOverride?
   const discount = money(Math.min(n(b.discount), roomCharges));
   const taxable = money(roomCharges - discount);
   // Slab discount ke baad wale ek raat ke rate se
-  const taxPercent = roomGstPercent(taxable / nights, gstEnabled);
-  const taxAmount = money((taxable * taxPercent) / 100);
+  const room = roomTax(taxable, nights, tax);
   const extraCharges = money(b.charges.reduce((s, c) => s + n(c.amount), 0));
-  const total = money(taxable + taxAmount + extraCharges);
+  const extras = extrasTax(extraCharges, tax);
+  const total = money(room.roomTotal + extras.extrasTotal);
   const paid = money(b.payments.reduce((s, p) => s + n(p.amount), 0));
-  return { nights, perNight, roomCharges, mealCharges, discount, taxable, taxPercent, taxAmount, extraCharges, total, paid, due: money(total - paid) };
+  return { nights, perNight, roomCharges, mealCharges, discount, taxable, ...room, extraCharges, ...extras, total, paid, due: money(total - paid) };
+}
+
+// Check-out pe booking mein save hone wala hissa
+export function breakupOf(bill: Bill): SavedBreakup {
+  const { servicePercent, roomService, extrasBase, extrasService, extrasTaxPercent, extrasTax, extrasTaxIncluded } = bill;
+  return { servicePercent, roomService, extrasBase, extrasService, extrasTaxPercent, extrasTax, extrasTaxIncluded };
+}
+
+// Check-out ho gaya toh save hua bill (baad mein GST / service charge setting badle toh bhi wahi); paid hamesha abhi ka
+export function finalBill(
+  live: Bill,
+  b: { status: string; roomCharges: Num; discount: Num; taxPercent: Num; taxAmount: Num; extraCharges: Num; total: Num; taxBreakup: unknown }
+): Bill {
+  if (b.status !== "CHECKED_OUT" || b.total == null) return live;
+  const roomCharges = n(b.roomCharges);
+  const discount = n(b.discount);
+  const taxable = money(roomCharges - discount);
+  const taxAmount = n(b.taxAmount);
+  const extraCharges = n(b.extraCharges);
+  const saved = readBreakup(b.taxBreakup, extraCharges);
+  const total = n(b.total);
+  return {
+    ...live,
+    roomCharges,
+    discount,
+    taxable,
+    taxPercent: n(b.taxPercent),
+    taxAmount,
+    roomTotal: money(taxable + saved.roomService + taxAmount),
+    extraCharges,
+    ...saved,
+    extrasTotal: money(saved.extrasBase + saved.extrasService + saved.extrasTax),
+    total,
+    due: money(total - live.paid),
+  };
 }
 
 // 10 digit mobile — "+91 98765-43210" bhi chale

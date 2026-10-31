@@ -8,6 +8,7 @@ import { ID_TYPES, addDaysKey, inr, input, shortDate } from "@/lib/hotel/ui";
 import { idPhotoDataUrl } from "@/lib/hotel/photo";
 import { MAX_ID_PHOTOS } from "@/lib/hotel/id-photos";
 import { MEAL_LABEL, type MealPlan } from "@/lib/hotel/meal-plans";
+import { NO_TAX, roomTax, type TaxSettings } from "@/lib/hotel/tax";
 import { RoomPortal } from "./room-portal";
 
 // Booking QR (reception) scan karke customer khud booking request bhejta hai (bina login).
@@ -29,7 +30,7 @@ interface RoomTypeInfo {
 }
 
 interface Info {
-  hotel: { name: string; property: string; logo: string | null; address: string; phone: string | null; checkInTime: string; checkOutTime: string; gst: boolean };
+  hotel: { name: string; property: string; logo: string | null; address: string; phone: string | null; checkInTime: string; checkOutTime: string; tax?: TaxSettings };
   today: string;
   checkIn: string;
   checkOut: string;
@@ -248,14 +249,13 @@ export default function GuestBookingPage() {
   // Meal plan — room type badla aur woh plan wahan nahi toh EP
   const plans = type?.mealPlans ?? [{ plan: "EP" as MealPlan, rate: 0 }];
   const plan: MealPlan = plans.some((p) => p.plan === mealPlan) ? mealPlan : "EP";
-  // Andaaza — room + meal plan, GST slab ek raat ke kul kiraye se (server ke quote jaisa: 7500 se upar 18%, warna 5%)
+  // Andaaza — room + meal plan → service charge + GST (server ke quote jaisa, owner ki setting se)
   const stay = type?.quote
     ? (() => {
         const q = type.quote;
         const meals = (plans.find((p) => p.plan === plan)?.rate ?? 0) * (adults + children) * q.nights;
-        const base = q.room + meals;
-        const taxPercent = h.gst ? (base / q.nights > 7500 ? 18 : 5) : 0;
-        return { taxPercent, total: Math.round((base + (base * taxPercent) / 100) * 100) / 100 };
+        const t = roomTax(q.room + meals, q.nights, h.tax ?? NO_TAX);
+        return { taxPercent: t.taxPercent, servicePercent: t.servicePercent, total: t.roomTotal };
       })()
     : null;
 
@@ -519,6 +519,7 @@ export default function GuestBookingPage() {
                   <p className="text-xs text-gray-500 truncate">
                     {type.name} · {type.quote.nights} night{type.quote.nights === 1 ? "" : "s"} ({shortDate(checkIn)} → {shortDate(checkOut)})
                     {plan !== "EP" ? ` · ${MEAL_LABEL[plan]}` : ""}
+                    {stay.servicePercent > 0 ? ` · incl. ${stay.servicePercent}% service charge` : ""}
                     {stay.taxPercent > 0 ? ` · incl. ${stay.taxPercent}% GST` : ""}
                   </p>
                 </>

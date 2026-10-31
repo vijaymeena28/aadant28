@@ -194,6 +194,21 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: "Check-in / check-out time must be like 12:00" }, { status: 400 });
     }
 
+    // Tax & charges (GST, service charge) — sirf owner badle; baaki staff ke save mein ye chhod do
+    const isOwner = ctx.role === "OWNER";
+    const pct = (v: unknown, max: number) => {
+      if (v === undefined || !isOwner) return undefined;
+      const x = Number(v);
+      return Number.isFinite(x) && x >= 0 && x <= max ? Math.round(x * 100) / 100 : NaN;
+    };
+    const roomGstRate = body.roomGstRate === null ? (isOwner ? null : undefined) : pct(body.roomGstRate, 28);
+    const extrasGstPercent = pct(body.extrasGstPercent, 28);
+    const serviceChargePercent = pct(body.serviceChargePercent, 30);
+    if ([roomGstRate, extrasGstPercent, serviceChargePercent].some((x) => typeof x === "number" && Number.isNaN(x))) {
+      return NextResponse.json({ success: false, error: "GST must be 0 to 28% and service charge 0 to 30%" }, { status: 400 });
+    }
+    const ownerBool = (v: unknown) => (isOwner && typeof v === "boolean" ? v : undefined);
+
     const updated = await db.restaurant.update({
       where: { id: ctx.restaurantId },
       data: {
@@ -207,7 +222,12 @@ export async function PATCH(request: Request) {
         logo,
         checkInTime,
         checkOutTime,
-        roomGstEnabled: typeof body.roomGstEnabled === "boolean" ? body.roomGstEnabled : undefined,
+        roomGstEnabled: ownerBool(body.roomGstEnabled),
+        roomGstRate,
+        extrasGstPercent,
+        extrasGstIncluded: ownerBool(body.extrasGstIncluded),
+        serviceChargePercent,
+        serviceOnExtras: ownerBool(body.serviceOnExtras),
         // Roz ka report kitne baje (IST 0–23); null = band
         reportHour:
           body.reportHour === undefined

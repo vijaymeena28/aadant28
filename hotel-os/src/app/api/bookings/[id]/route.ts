@@ -9,8 +9,9 @@ import { getPaySettings, payOptions } from "@/lib/hotel/pay";
 import { nightlyRates, toStored } from "@/lib/hotel/rates";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
 import { readOtherGuests } from "@/lib/hotel/other-guests";
+import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 import {
-  HotelError, ID_TYPES, PAY_METHODS, foreignSchema, clashMessage, computeBill, dateKey, findClash, lockRoom, nightsBetween,
+  HotelError, ID_TYPES, PAY_METHODS, foreignSchema, breakupOf, clashMessage, computeBill, finalBill, dateKey, findClash, lockRoom, nightsBetween,
   parseDateKey, today,
 } from "@/lib/hotel";
 
@@ -41,14 +42,15 @@ export async function GET(_request: Request, { params }: Params) {
 
     const [b, settings, qr] = await Promise.all([
       loadBooking(id, ctx.outletId),
-      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { roomGstEnabled: true } }),
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: TAX_SELECT }),
       // QR se aayi booking — guest ka ID photo wahan hai
       db.bookingRequest.findUnique({ where: { bookingId: id }, select: { id: true, idDocuments: { select: { id: true, guestIndex: true }, orderBy: { createdAt: "asc" } } } }),
     ]);
     const pay = await getPaySettings(ctx.restaurantId);
     if (!b) return jsonError("Booking not found", 404);
 
-    const bill = computeBill(b, !!settings?.roomGstEnabled);
+    const tax = readTax(settings);
+    const bill = finalBill(computeBill(b, tax), b);
     return NextResponse.json({
       success: true,
       data: {
@@ -90,7 +92,8 @@ export async function GET(_request: Request, { params }: Params) {
         charges: b.charges.map((c) => ({ id: c.id, description: c.description, amount: Number(c.amount), createdAt: c.createdAt })),
         payments: b.payments.map((p) => ({ id: p.id, amount: Number(p.amount), method: p.method, note: p.note, createdAt: p.createdAt })),
         bill,
-        gstEnabled: !!settings?.roomGstEnabled,
+        // Check-out popup ka andaaza isi se (server jaisa hisaab)
+        tax,
         otherGuests: readOtherGuests(b.otherGuests),
         qrRequest: qr ? { id: qr.id, idPhotos: qr.idDocuments.map((x) => ({ id: x.id, guest: x.guestIndex })) } : null,
         // Check-out pe guest ko dikhane ke liye UPI QR
@@ -170,8 +173,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const first = await db.booking.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true, roomId: true } });
     if (!first) return jsonError("Booking not found", 404);
 
-    const settings = await db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { roomGstEnabled: true } });
-    const gstOn = !!settings?.roomGstEnabled;
+    const tax = readTax(await db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: TAX_SELECT }));
     const now = today();
     const canDiscount = await canGiveDiscount(ctx);
 
@@ -266,7 +268,7 @@ export async function PATCH(request: Request, { params }: Params) {
             payments.push(p);
           }
           const discount = body.discount ?? b.discount;
-          const bill = computeBill({ ...b, nightRates, discount, payments }, gstOn, storedCheckOut);
+          const bill = computeBill({ ...b, nightRates, discount, payments }, tax, storedCheckOut);
           if (bill.due > 0.5 && !body.allowDue) {
             throw new HotelError(`₹${bill.due.toFixed(2)} is still due. Collect the payment or mark it as pending.`);
           }
@@ -285,6 +287,7 @@ export async function PATCH(request: Request, { params }: Params) {
               discount: bill.discount,
               taxPercent: bill.taxPercent,
               taxAmount: bill.taxAmount,
+              taxBreakup: { ...breakupOf(bill) },
               total: bill.total,
             },
           });

@@ -1,7 +1,8 @@
 import { randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { ACTIVE_BOOKING, BLOCK_BUSY, money, roomGstPercent } from "@/lib/hotel";
+import { ACTIVE_BOOKING, BLOCK_BUSY, money } from "@/lib/hotel";
+import { TAX_SELECT, roomTax, type TaxSettings } from "@/lib/hotel/tax";
 
 // QR se customer booking — token, khaali rooms, andaaze ka hisaab
 
@@ -15,7 +16,7 @@ export function newToken(bytes = 12) {
 }
 
 const HOTEL_SELECT = {
-  select: { id: true, name: true, logo: true, address: true, city: true, phone: true, checkInTime: true, checkOutTime: true, roomGstEnabled: true },
+  select: { id: true, name: true, logo: true, address: true, city: true, phone: true, checkInTime: true, checkOutTime: true, ...TAX_SELECT },
 } as const;
 const LIVE_OUTLET = { isActive: true, restaurant: { isActive: true, businessType: "HOTEL" as const } };
 
@@ -71,12 +72,11 @@ export async function freeRooms(outletId: string, checkIn: Date, checkOut: Date,
     .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
 }
 
-// Customer ko dikhane wala andaaza — raat-raat ka rate (calendar) + GST (extra charges baad mein)
+// Customer ko dikhane wala andaaza — raat-raat ka rate (calendar) + service charge + GST (extra charges baad mein)
 // meals — meal plan ka poora hissa (room tariff mein, GST slab bhi usi se)
-export function quote(rates: number[], gstOn: boolean, meals = 0) {
+export function quote(rates: number[], tax: TaxSettings, meals = 0) {
   const nights = Math.max(1, rates.length);
   const room = money(rates.reduce((s, r) => s + r, 0) + meals);
-  const taxPercent = roomGstPercent(room / nights, gstOn);
-  const tax = money((room * taxPercent) / 100);
-  return { nights, room, taxPercent, tax, total: money(room + tax) };
+  const t = roomTax(room, nights, tax);
+  return { nights, room, servicePercent: t.servicePercent, service: t.roomService, taxPercent: t.taxPercent, tax: t.taxAmount, total: t.roomTotal };
 }

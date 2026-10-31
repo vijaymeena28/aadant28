@@ -13,6 +13,7 @@ import {
   money, nightsBetween, parseDateKey, today,
 } from "@/lib/hotel";
 import { MEAL_LABEL, MEAL_PLANS, planRate } from "@/lib/hotel/meal-plans";
+import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 
 // Booking list — view: arrivals (aane wale) / inhouse (ruke hue) / past / cancelled
 export async function GET(request: Request) {
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
     };
     const upcoming = view === "arrivals" || view === "inhouse";
 
-    const [rows, gst] = await Promise.all([
+    const [rows, hotel] = await Promise.all([
       db.booking.findMany({
         where,
         // Din ke group ke hisaab se: aane wale checkIn se, checked out checkOut se (naya pehle)
@@ -65,11 +66,12 @@ export async function GET(request: Request) {
           payments: { select: { amount: true } },
         },
       }),
-      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { roomGstEnabled: true } }),
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: TAX_SELECT }),
     ]);
 
+    const tax = readTax(hotel);
     const data = rows.map((b) => {
-      const bill = computeBill(b, !!gst?.roomGstEnabled);
+      const bill = computeBill(b, tax);
       return {
         id: b.id,
         bookingNumber: b.bookingNumber,

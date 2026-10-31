@@ -8,7 +8,7 @@ import { confirmDialog } from "@/components/dialogs";
 import { MAX_SOURCE_BYTES, isAllowedImage, resizeToDataUrl } from "@/lib/image-resize";
 
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { HotelSettings } from "./hotel-settings";
+import { HotelSettings, type HotelSettingsValue } from "./hotel-settings";
 import { PhoneAlerts } from "./phone-alerts";
 import { WhatsAppSettings } from "./whatsapp-settings";
 import { DataExportCard } from "./data-export";
@@ -33,7 +33,12 @@ export default function SettingsPage() {
     gstNumber: "",
     checkInTime: "12:00",
     checkOutTime: "11:00",
-    roomGstEnabled: false,
+    roomGstMode: "off" as HotelSettingsValue["roomGstMode"],
+    roomGstRate: "",
+    extrasGstPercent: "0",
+    extrasGstIncluded: true,
+    serviceChargePercent: "0",
+    serviceOnExtras: false,
     weekendDays: [5, 6] as number[],
     reportHour: "23",
   });
@@ -56,7 +61,12 @@ export default function SettingsPage() {
             gstNumber: r.gstNumber || "",
             checkInTime: r.checkInTime || "12:00",
             checkOutTime: r.checkOutTime || "11:00",
-            roomGstEnabled: !!r.roomGstEnabled,
+            roomGstMode: (!r.roomGstEnabled ? "off" : r.roomGstRate == null ? "slab" : "fixed") as HotelSettingsValue["roomGstMode"],
+            roomGstRate: r.roomGstRate == null ? "" : String(Number(r.roomGstRate)),
+            extrasGstPercent: String(Number(r.extrasGstPercent ?? 0)),
+            extrasGstIncluded: r.extrasGstIncluded !== false,
+            serviceChargePercent: String(Number(r.serviceChargePercent ?? 0)),
+            serviceOnExtras: !!r.serviceOnExtras,
             weekendDays: Array.isArray(r.weekendDays) ? r.weekendDays : [5, 6],
             reportHour: r.reportHour == null ? "off" : String(r.reportHour),
           };
@@ -96,12 +106,24 @@ export default function SettingsPage() {
   }, [dirty]);
 
   const handleSave = async () => {
+    if (form.roomGstMode === "fixed" && !(Number(form.roomGstRate) > 0)) {
+      toast.error("Enter your room GST %");
+      return;
+    }
     setSaving(true);
     try {
+      // GST dropdown → DB ke fields (off / slab = rate null / fixed = rate)
+      const { roomGstMode, ...rest } = form;
       const res = await fetch("/hotel/api/restaurant", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...rest,
+          roomGstEnabled: roomGstMode !== "off",
+          roomGstRate: roomGstMode === "fixed" ? Number(form.roomGstRate) : null,
+          extrasGstPercent: Number(form.extrasGstPercent) || 0,
+          serviceChargePercent: Number(form.serviceChargePercent) || 0,
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -250,8 +272,9 @@ export default function SettingsPage() {
       <WhatsAppSettings />
 
       <HotelSettings
-          value={{ gstNumber: form.gstNumber, roomGstEnabled: form.roomGstEnabled, checkInTime: form.checkInTime, checkOutTime: form.checkOutTime, weekendDays: form.weekendDays, reportHour: form.reportHour }}
+          value={form}
           onChange={(patch) => setForm({ ...form, ...patch })}
+          isOwner={isOwner}
         />
 
 

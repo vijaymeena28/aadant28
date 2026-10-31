@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { computeBill, dateKey, nightsBetween } from "@/lib/hotel";
+import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 import { appOrigin, newToken } from "@/lib/hotel/requests";
 import { checkinLink, feedbackLink } from "@/lib/hotel/feedback";
 
@@ -37,7 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     });
     if (!b) return jsonError("Booking not found", 404);
     const [hotel, info] = await Promise.all([
-      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { name: true, address: true, city: true, phone: true, checkInTime: true, checkOutTime: true, roomGstEnabled: true } }),
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { name: true, address: true, city: true, phone: true, checkInTime: true, checkOutTime: true, ...TAX_SELECT } }),
       db.guestInfo.findUnique({ where: { outletId: ctx.outletId } }),
     ]);
     if (!hotel) return jsonError("Hotel not found", 404);
@@ -96,7 +97,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         token = newToken(16);
         await db.booking.update({ where: { id: b.id }, data: { publicToken: token } });
       }
-      const bill = computeBill(b, hotel.roomGstEnabled);
+      const bill = computeBill(b, readTax(hotel));
       const total = b.total != null ? Number(b.total) : bill.total;
       text = [
         `Thank you for staying at *${hotel.name}*, ${name}.`,

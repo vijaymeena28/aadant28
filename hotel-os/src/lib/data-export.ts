@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { db } from "@/lib/db";
-import { computeBill, dateKey } from "@/lib/hotel";
+import { computeBill, dateKey, finalBill } from "@/lib/hotel";
+import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 import { istDayEnd, istDayStart } from "@/lib/hotel/date-range";
 import { sourceLabel } from "@/lib/hotel/reports";
 
@@ -26,7 +27,7 @@ export async function buildHotelExport(restaurantId: string, outletId: string, f
   const end = istDayEnd(to);
 
   const [hotel, outlet, bookings, payments, charges, guests, rooms, stock] = await Promise.all([
-    db.restaurant.findUnique({ where: { id: restaurantId }, select: { name: true, roomGstEnabled: true } }),
+    db.restaurant.findUnique({ where: { id: restaurantId }, select: { name: true, ...TAX_SELECT } }),
     db.outlet.findUnique({ where: { id: outletId }, select: { name: true } }),
     db.booking.findMany({
       where: { outletId, checkIn: { gte: fromDate, lte: toDate } },
@@ -114,6 +115,7 @@ export async function buildHotelExport(restaurantId: string, outletId: string, f
     { header: "Source", key: "source", width: 12 },
     { header: "Room charges", key: "roomc", width: 14, style: { numFmt: money } },
     { header: "Discount", key: "disc", width: 11, style: { numFmt: money } },
+    { header: "Service charge", key: "service", width: 13, style: { numFmt: money } },
     { header: "GST", key: "tax", width: 11, style: { numFmt: money } },
     { header: "Extra charges", key: "extra", width: 13, style: { numFmt: money } },
     { header: "Total", key: "total", width: 13, style: { numFmt: money } },
@@ -123,11 +125,11 @@ export async function buildHotelExport(restaurantId: string, outletId: string, f
     { header: "Checked out at", key: "cout", width: 20 },
     { header: "Notes", key: "notes", width: 28 },
   ]);
+  const tax = readTax(hotel);
   for (const x of bookings) {
-    const bill = computeBill(x, !!hotel?.roomGstEnabled);
-    const done = x.status === "CHECKED_OUT" && x.total != null;
+    const bill = finalBill(computeBill(x, tax), x);
     const paid = bill.paid;
-    const total = x.status === "CANCELLED" || x.status === "NO_SHOW" ? 0 : done ? num(x.total) : bill.total;
+    const total = x.status === "CANCELLED" || x.status === "NO_SHOW" ? 0 : bill.total;
     b.addRow({
       no: x.bookingNumber,
       bill: x.billNumber ?? "",
@@ -142,10 +144,11 @@ export async function buildHotelExport(restaurantId: string, outletId: string, f
       kids: x.children,
       status: STATUS[x.status] ?? x.status,
       source: sourceLabel(x.source),
-      roomc: done ? num(x.roomCharges) : bill.roomCharges,
+      roomc: bill.roomCharges,
       disc: bill.discount,
-      tax: done ? num(x.taxAmount) : bill.taxAmount,
-      extra: done ? num(x.extraCharges) : bill.extraCharges,
+      service: bill.roomService + bill.extrasService,
+      tax: bill.taxAmount + bill.extrasTax,
+      extra: bill.extraCharges,
       total,
       paid,
       due: Math.round((total - paid) * 100) / 100,

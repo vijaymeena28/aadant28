@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getMembership } from "@/lib/api";
 import { canAccess } from "@/lib/permissions";
 import { dateKey, nightsBetween } from "@/lib/hotel";
+import { readBreakup } from "@/lib/hotel/tax";
 import { PrintButton } from "@/app/print/bill/[id]/print-button";
 
 // Group GST bill — company ke naam (GSTIN ke saath), har room ki line, ek total
@@ -34,9 +35,11 @@ export default async function GroupBillPage({ params }: { params: Promise<{ id: 
   let total = 0;
   let paid = 0;
   const lines = bookings.map((b) => {
-    const t = Number(b.roomCharges ?? 0) - Number(b.discount);
-    const x = Number(b.taxAmount ?? 0);
-    const e = Number(b.extraCharges ?? 0);
+    // Service charge room ke taxable mein, GST = room + extras, extras GST ke bina
+    const br = readBreakup(b.taxBreakup, Number(b.extraCharges ?? 0));
+    const t = Number(b.roomCharges ?? 0) - Number(b.discount) + br.roomService;
+    const x = Number(b.taxAmount ?? 0) + br.extrasTax;
+    const e = br.extrasBase + br.extrasService;
     const tt = Number(b.total ?? 0);
     const p = b.payments.reduce((s, q) => s + Number(q.amount), 0);
     taxable += t;

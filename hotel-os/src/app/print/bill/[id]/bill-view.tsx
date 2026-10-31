@@ -1,6 +1,7 @@
 import { MEAL_LABEL, isMealPlan } from "@/lib/hotel/meal-plans";
 import { db } from "@/lib/db";
-import { computeBill } from "@/lib/hotel";
+import { computeBill, finalBill } from "@/lib/hotel";
+import { TAX_SELECT, extrasTaxLines, half, readTax } from "@/lib/hotel/tax";
 import { getPaySettings, payOptions, upiInfo } from "@/lib/hotel/pay";
 import { PrintButton } from "./print-button";
 
@@ -30,25 +31,14 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
 
   const hotel = await db.restaurant.findUnique({
     where: { id: b.restaurantId },
-    select: { name: true, logo: true, address: true, city: true, phone: true, email: true, gstNumber: true, roomGstEnabled: true },
+    select: { name: true, logo: true, address: true, city: true, phone: true, email: true, gstNumber: true, ...TAX_SELECT },
   });
   if (!hotel) return null;
 
   const final = b.status === "CHECKED_OUT" && b.total != null;
-  const live = computeBill(b, hotel.roomGstEnabled);
-  // Check-out ho gaya toh save hua bill (baad mein GST setting badle toh bhi wahi)
-  const bill = final
-    ? {
-        ...live,
-        roomCharges: Number(b.roomCharges),
-        discount: Number(b.discount),
-        taxPercent: Number(b.taxPercent),
-        taxAmount: Number(b.taxAmount),
-        extraCharges: Number(b.extraCharges),
-        total: Number(b.total),
-        due: Math.round((Number(b.total) - live.paid) * 100) / 100,
-      }
-    : live;
+  // Check-out ho gaya toh save hua bill (baad mein GST / service charge setting badle toh bhi wahi)
+  const bill = finalBill(computeBill(b, readTax(hotel)), b);
+  const xt = extrasTaxLines(bill);
 
   // Baaki rakam ho aur UPI chalu ho — bill pe scan karke pay
   const pay = await getPaySettings(b.restaurantId);
@@ -75,7 +65,7 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
             </div>
           </div>
           <div className="text-right">
-            <p className="text-lg font-bold">{final ? (bill.taxPercent > 0 ? "TAX INVOICE" : "BILL") : "PROFORMA"}</p>
+            <p className="text-lg font-bold">{final ? (bill.taxAmount + bill.extrasTax > 0 ? "TAX INVOICE" : "BILL") : "PROFORMA"}</p>
             {b.billNumber && <p>No. {b.billNumber}</p>}
             <p className="text-gray-600">{b.bookingNumber}</p>
             <p className="text-gray-600">{fmtDay(b.checkedOutAt ?? new Date())}</p>
@@ -135,21 +125,27 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
                 <td className="py-2 text-right">− {inr(bill.discount)}</td>
               </tr>
             )}
-            {bill.taxPercent > 0 && (
+            {bill.roomService > 0 && (
+              <tr className="border-b border-dashed">
+                <td className="py-2">Service charge @ {bill.servicePercent}%</td>
+                <td className="py-2 text-right">{inr(bill.roomService)}</td>
+              </tr>
+            )}
+            {bill.taxAmount > 0 && (
               <>
                 <tr>
                   <td className="py-1 text-gray-600">CGST @ {bill.taxPercent / 2}%</td>
-                  <td className="py-1 text-right text-gray-600">{inr(bill.taxAmount / 2)}</td>
+                  <td className="py-1 text-right text-gray-600">{inr(half(bill.taxAmount))}</td>
                 </tr>
                 <tr className="border-b border-dashed">
                   <td className="py-1 text-gray-600">SGST @ {bill.taxPercent / 2}%</td>
-                  <td className="py-1 text-right text-gray-600">{inr(bill.taxAmount / 2)}</td>
+                  <td className="py-1 text-right text-gray-600">{inr(bill.taxAmount - half(bill.taxAmount))}</td>
                 </tr>
               </>
             )}
             <tr className="font-semibold">
               <td className="py-2">Room total</td>
-              <td className="py-2 text-right">{inr(bill.roomCharges - bill.discount + bill.taxAmount)}</td>
+              <td className="py-2 text-right">{inr(bill.roomTotal)}</td>
             </tr>
             {b.charges.length > 0 && (
               <tr>
@@ -162,10 +158,35 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
                 <td className="py-2 text-right">{inr(Number(c.amount))}</td>
               </tr>
             ))}
+            {/* Extras pe service charge + GST — owner ki setting; GST andar ho toh sirf dikhao, jodo nahi */}
+            {bill.extrasService > 0 && (
+              <tr className="border-b border-dashed">
+                <td className="py-2">Service charge @ {bill.servicePercent}%</td>
+                <td className="py-2 text-right">{inr(bill.extrasService)}</td>
+              </tr>
+            )}
+            {xt.inside > 0 && (
+              <tr className="border-b border-dashed">
+                {/* Rakam upar ki lines mein pehle se — total mein dobara nahi */}
+                <td colSpan={2} className="py-1 text-gray-600">Above amounts include GST @ {bill.extrasTaxPercent}% ({inr(xt.inside)}: CGST {inr(half(xt.inside))} + SGST {inr(xt.inside - half(xt.inside))})</td>
+              </tr>
+            )}
+            {xt.added > 0 && (
+              <>
+                <tr>
+                  <td className="py-1 text-gray-600">CGST @ {bill.extrasTaxPercent / 2}%</td>
+                  <td className="py-1 text-right text-gray-600">{inr(half(xt.added))}</td>
+                </tr>
+                <tr className="border-b border-dashed">
+                  <td className="py-1 text-gray-600">SGST @ {bill.extrasTaxPercent / 2}%</td>
+                  <td className="py-1 text-right text-gray-600">{inr(xt.added - half(xt.added))}</td>
+                </tr>
+              </>
+            )}
             {b.charges.length > 0 && (
               <tr className="font-semibold">
                 <td className="py-2">Services total</td>
-                <td className="py-2 text-right">{inr(bill.extraCharges)}</td>
+                <td className="py-2 text-right">{inr(bill.extrasTotal)}</td>
               </tr>
             )}
           </tbody>

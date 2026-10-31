@@ -37,11 +37,18 @@ interface RoomData {
     // roomCharges mein se meal plan ka hissa
     mealCharges?: number;
     discount: number;
+    servicePercent?: number;
+    roomService?: number;
     taxPercent: number;
     taxAmount: number;
     roomTotal: number;
     extras: { description: string; amount: number; date: string }[];
     extraCharges: number;
+    extrasService?: number;
+    extrasTaxPercent?: number;
+    extrasTaxInside?: number;
+    extrasTaxAdded?: number;
+    extrasTotal?: number;
     total: number;
     paid: number;
     due: number;
@@ -378,7 +385,8 @@ function BillPanel({ bill }: { bill: NonNullable<RoomData["bill"]> }) {
       {row(`Room rent · ${bill.nights} night${bill.nights === 1 ? "" : "s"}`, bill.roomCharges - (bill.mealCharges ?? 0))}
       {(bill.mealCharges ?? 0) > 0 && row("Meal plan", bill.mealCharges ?? 0)}
       {bill.discount > 0 && row("Discount", -bill.discount)}
-      {bill.taxPercent > 0 && row(`GST ${bill.taxPercent}%`, bill.taxAmount, true)}
+      {(bill.roomService ?? 0) > 0 && row(`Service charge ${bill.servicePercent}%`, bill.roomService ?? 0)}
+      {bill.taxAmount > 0 && row(`GST ${bill.taxPercent}%`, bill.taxAmount, true)}
       <div className="flex justify-between py-1 font-semibold border-t mt-1"><span>Room total</span><span>{inr(bill.roomTotal)}</span></div>
 
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mt-4">Room service &amp; extras</p>
@@ -387,7 +395,10 @@ function BillPanel({ bill }: { bill: NonNullable<RoomData["bill"]> }) {
       ) : (
         bill.extras.map((e, i) => <div key={i}>{row(`${e.description} (${shortDate(e.date)})`, e.amount)}</div>)
       )}
-      <div className="flex justify-between py-1 font-semibold border-t mt-1"><span>Services total</span><span>{inr(bill.extraCharges)}</span></div>
+      {(bill.extrasService ?? 0) > 0 && row(`Service charge ${bill.servicePercent}%`, bill.extrasService ?? 0)}
+      {(bill.extrasTaxAdded ?? 0) > 0 && row(`GST ${bill.extrasTaxPercent}%`, bill.extrasTaxAdded ?? 0, true)}
+      {(bill.extrasTaxInside ?? 0) > 0 && <p className="text-xs text-gray-500 py-1">Prices include GST {bill.extrasTaxPercent}% ({inr(bill.extrasTaxInside ?? 0)})</p>}
+      <div className="flex justify-between py-1 font-semibold border-t mt-1"><span>Services total</span><span>{inr(bill.extrasTotal ?? bill.extraCharges)}</span></div>
 
       <div className="flex justify-between py-2 mt-3 border-t-2 text-base font-bold"><span>Total</span><span>{inr(bill.total)}</span></div>
       {bill.paid !== 0 && row("Paid / advance", -bill.paid)}

@@ -7,6 +7,7 @@ import { restaurantHasAccess } from "@/lib/subscription";
 import { ID_TYPES, addDays, cleanPhone, dateKey, nightsBetween, parseDateKey, today } from "@/lib/hotel";
 import { freeRooms, newToken, quote, resolveEntry } from "@/lib/hotel/requests";
 import { nightlyRates } from "@/lib/hotel/rates";
+import { readTax } from "@/lib/hotel/tax";
 import { notifyHotel } from "@/lib/push";
 import { checkGuestCards, decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
 import { otherGuestSchema } from "@/lib/hotel/other-guests";
@@ -61,7 +62,8 @@ export async function GET(request: Request, { params }: Params) {
           phone: outlet.phone || h.phone,
           checkInTime: h.checkInTime,
           checkOutTime: h.checkOutTime,
-          gst: h.roomGstEnabled,
+          // Guest ke page pe andaaza (meal plan badalne pe) — server jaisa hisaab
+          tax: readTax(h),
         },
         // Room ka QR — ye room pehle se chuna; guest ruka ho toh booking nahi (room service)
         room: entry.room ? { id: entry.room.id, number: entry.room.number, roomTypeId: entry.room.roomTypeId, occupied: entry.room.occupied } : null,
@@ -82,7 +84,7 @@ export async function GET(request: Request, { params }: Params) {
             maxChildren: t.maxChildren,
             rate,
             freeRooms: free.filter((r) => r.roomTypeId === t.id).map((r) => ({ id: r.id, number: r.number, floor: r.floor })),
-            quote: dateError ? null : quote(nightsRates, h.roomGstEnabled),
+            quote: dateError ? null : quote(nightsRates, readTax(h)),
             // Meal plans — har guest har raat ka extra (EP hamesha)
             mealPlans: plansOf(t).map((p) => ({ plan: p, rate: planRate(t, p) ?? 0 })),
           };
@@ -164,7 +166,7 @@ export async function POST(request: Request, { params }: Params) {
     const mealRate = planRate(type, d.mealPlan);
     if (mealRate == null) return jsonError(`${type.name} does not offer ${MEAL_LABEL[d.mealPlan]}. Please choose another meal plan.`, 400);
     const rates = (await nightlyRates(db, type.id, checkIn, checkOut)).map((x) => x.rate);
-    const est = quote(rates, outlet.restaurant.roomGstEnabled, mealRate * (d.adults + d.children) * Math.max(1, rates.length));
+    const est = quote(rates, readTax(outlet.restaurant), mealRate * (d.adults + d.children) * Math.max(1, rates.length));
     const req = await db.bookingRequest.create({
       data: {
         token: newToken(16),

@@ -5,6 +5,7 @@ import { jsonError } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { restaurantHasAccess } from "@/lib/subscription";
 import { computeBill, dateKey, today } from "@/lib/hotel";
+import { extrasTaxLines, readTax } from "@/lib/hotel/tax";
 import { resolveEntry } from "@/lib/hotel/requests";
 import { makePass, readPass } from "@/lib/hotel/guest-pass";
 import { STAFF_TYPES, type ServiceLine } from "@/lib/hotel/services";
@@ -117,7 +118,8 @@ export async function GET(request: Request, { params }: Params) {
         // Ab tak ka bill — aaj tak ki raatein (check-out pe final)
         bill: await (async () => {
           const end = stay.checkOut > today() ? stay.checkOut : today();
-          const b = computeBill(stay, h.roomGstEnabled, end);
+          const b = computeBill(stay, readTax(h), end);
+          const xt = extrasTaxLines(b);
           return {
             upi: b.due > 0.5 && pay && payOptions(pay).upi ? await upiInfo(pay, b.due, `Room ${room.number}`, h.name) : null,
             nights: b.nights,
@@ -125,11 +127,19 @@ export async function GET(request: Request, { params }: Params) {
             roomCharges: b.roomCharges,
             mealCharges: b.mealCharges,
             discount: b.discount,
+            servicePercent: b.servicePercent,
+            roomService: b.roomService,
             taxPercent: b.taxPercent,
             taxAmount: b.taxAmount,
-            roomTotal: b.taxable + b.taxAmount,
+            roomTotal: b.roomTotal,
             extras: stay.charges.map((c) => ({ description: c.description, amount: Number(c.amount), date: dateKey(c.createdAt) })),
             extraCharges: b.extraCharges,
+            extrasService: b.extrasService,
+            extrasTaxPercent: b.extrasTaxPercent,
+            // GST jo extras ke daam mein pehle se hai (sirf dikhana) / upar se juda
+            extrasTaxInside: xt.inside,
+            extrasTaxAdded: xt.added,
+            extrasTotal: b.extrasTotal,
             total: b.total,
             paid: b.paid,
             due: b.due,

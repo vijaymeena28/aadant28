@@ -116,6 +116,14 @@ model Restaurant {
   checkOutTime         String       @default("11:00")
   // Hotel — room rent pe GST lagao (GST registered ho tabhi ON); slab rate ke hisaab se apne aap
   roomGstEnabled       Boolean      @default(false)
+  // Hotel — room GST fixed % (null = sarkari slab: ek raat ₹7,500 tak 5%, upar 18%)
+  roomGstRate          Decimal?     @db.Decimal(5, 2)
+  // Hotel — extra charges (khana / laundry / minibar) pe GST %; 0 = nahi lagta
+  extrasGstPercent     Decimal      @default(0) @db.Decimal(5, 2)
+  // Hotel — staff jo extra charge daale usme GST pehle se (true) ya bill pe upar se jude (false)
+  extrasGstIncluded    Boolean      @default(true)
+  // Hotel — service charge (serviceChargePercent) extra charges pe bhi; warna sirf room pe
+  serviceOnExtras      Boolean      @default(false)
   // Hotel — weekend raatein (0 = Ravivar ... 6 = Shanivar); in raaton pe room type ka weekend rate
   weekendDays          Int[]        @default([5, 6])
   // Billiard — customer QR se game shuru kare toh staff "Start" dabaye tab timer chale
@@ -1524,6 +1532,8 @@ model Booking {
   discount      Decimal       @default(0) @db.Decimal(10, 2)
   taxPercent    Decimal?      @db.Decimal(5, 2)
   taxAmount     Decimal?      @db.Decimal(10, 2)
+  // Check-out pe service charge + extras GST ka hissa (lib/hotel/tax.ts SavedBreakup) — setting badle toh bhi bill wahi
+  taxBreakup    Json?
   total         Decimal?      @db.Decimal(10, 2)
   createdById   String?
   cancelledAt   DateTime?

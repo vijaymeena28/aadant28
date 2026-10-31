@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { addDays, computeBill, dateKey, money, nightsBetween, parseDateKey } from "@/lib/hotel";
 import { istDayEnd, istDayStart } from "@/lib/hotel/date-range";
+import { TAX_SELECT, readBreakup, readTax } from "@/lib/hotel/tax";
 
 // Reports ka hisaab — ek property (outlet), IST dates [from, to] dono shamil.
 // Kamai = jin bills ka check-out in dino mein hua. Occupancy = in dino ki bhari raatein.
@@ -54,9 +55,9 @@ export async function hotelReport(outletId: string, r: ReportRange) {
       _sum: { total: true },
       _count: { _all: true },
     }),
-    db.outlet.findUnique({ where: { id: outletId }, select: { restaurant: { select: { roomGstEnabled: true } } } }),
+    db.outlet.findUnique({ where: { id: outletId }, select: { restaurant: { select: TAX_SELECT } } }),
   ]);
-  const gstOn = !!outlet?.restaurant.roomGstEnabled;
+  const taxSettings = readTax(outlet?.restaurant);
 
   // Har din kitne room bhare
   const perDay = new Map<string, { occupied: number; revenue: number }>();
@@ -77,11 +78,13 @@ export async function hotelReport(outletId: string, r: ReportRange) {
   let pendingDue = 0;
   const bySource = new Map<string, { bookings: number; revenue: number }>();
   for (const b of bills) {
-    const t = b.total != null ? Number(b.total) : computeBill(b, gstOn).total;
-    const room = Number(b.roomCharges ?? 0) - Number(b.discount ?? 0);
+    const t = b.total != null ? Number(b.total) : computeBill(b, taxSettings).total;
+    // Service charge room ki kamai mein; GST = room + extras; extras GST ke bina
+    const br = readBreakup(b.taxBreakup, Number(b.extraCharges ?? 0));
+    const room = Number(b.roomCharges ?? 0) - Number(b.discount ?? 0) + br.roomService;
     roomRevenue += room;
-    tax += Number(b.taxAmount ?? 0);
-    extras += Number(b.extraCharges ?? 0);
+    tax += Number(b.taxAmount ?? 0) + br.extrasTax;
+    extras += br.extrasBase + br.extrasService;
     total += t;
     billedNights += nightsBetween(b.checkIn, b.checkOut);
     const paid = b.payments.reduce((s, p) => s + Number(p.amount), 0);

@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { computeBill, dateKey, nightsBetween } from "@/lib/hotel";
+import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 import { newToken } from "@/lib/hotel/requests";
 import { feedbackLink } from "@/lib/hotel/feedback";
 import { sendTemplate, waNumber, whatsappConfigured } from "@/lib/whatsapp";
@@ -98,7 +99,7 @@ export async function sendBookingWhatsApp(bookingId: string, kind: Exclude<WaKin
   if (!to) return { sent: false, error: "No valid phone number" };
 
   const [hotel, info, groupRooms] = await Promise.all([
-    db.restaurant.findUnique({ where: { id: b.restaurantId }, select: { name: true, address: true, city: true, phone: true, checkInTime: true, checkOutTime: true, roomGstEnabled: true, googleReviewUrl: true } }),
+    db.restaurant.findUnique({ where: { id: b.restaurantId }, select: { name: true, address: true, city: true, phone: true, checkInTime: true, checkOutTime: true, googleReviewUrl: true, ...TAX_SELECT } }),
     db.guestInfo.findUnique({ where: { outletId: b.outletId } }),
     b.groupId ? db.booking.findMany({ where: { groupId: b.groupId, status: { notIn: ["CANCELLED", "NO_SHOW"] } }, select: { room: { select: { number: true } } } }) : null,
   ]);
@@ -123,7 +124,7 @@ export async function sendBookingWhatsApp(bookingId: string, kind: Exclude<WaKin
       token = newToken(16);
       await db.booking.update({ where: { id: b.id }, data: { publicToken: token } });
     }
-    const bill = computeBill(b, hotel.roomGstEnabled);
+    const bill = computeBill(b, readTax(hotel));
     const total = b.total != null ? Number(b.total) : bill.total;
     params = [hotel.name, name, b.billNumber ? `Bill ${b.billNumber}` : "Your bill", `${rs(total)}${bill.due > 0.5 ? ` (balance ${rs(bill.due)})` : ""}`, `${origin()}/hotel/bill/${token}`];
   } else {
