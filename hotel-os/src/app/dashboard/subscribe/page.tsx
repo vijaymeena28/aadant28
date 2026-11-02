@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
+import { trackPixel } from "@/lib/meta-pixel";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { IncludedFeatures, PlanCards } from "@/components/plans/PlansGrid";
 import { CircleCheck, PartyPopper } from "lucide-react";
@@ -138,6 +139,8 @@ export default function SubscribePage() {
             const verifyData = await verifyRes.json();
             if (verifyData.success) {
               setSuccess(true);
+              // Meta ads — payment hui (₹ kharch vs ₹ aaye ka hisaab)
+              trackPixel("Purchase", { value: d.amount / 100, currency: d.currency, content_name: d.planName });
               load();
             } else {
               toast.error(`${verifyData.error}. If money was deducted, please contact support with your payment ID ${response.razorpay_payment_id}.`);

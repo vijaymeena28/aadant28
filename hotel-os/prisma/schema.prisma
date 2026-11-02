@@ -97,6 +97,9 @@ model User {
   sessionVersion Int      @default(0)
   // Kis app se register hua (gym / hotel / restaurant / billiard) — admin "New Signups" ke liye; purane = null
   signupProduct  BusinessType?
+  // Ad se aaya toh kahan se (utm_source; fbclid = "facebook") aur kaunsa campaign — admin "New Signups" mein
+  signupSource   String?
+  signupCampaign String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

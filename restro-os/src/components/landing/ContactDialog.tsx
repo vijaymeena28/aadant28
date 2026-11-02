@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
 import { CONTACT_TOPICS } from "@/lib/contact";
+import { trackPixel } from "@/lib/meta-pixel";
 import { SocialButtons, type SocialHrefs } from "./SocialButtons";
 
 const input =
@@ -62,7 +63,11 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
       });
       const j = await res.json();
       if (!j.success) setError(j.error || "Could not send. Please try again.");
-      else setDone(true);
+      else {
+        setDone(true);
+        // Meta ads — enquiry aayi
+        trackPixel("Lead", { content_name: form.topic });
+      }
     } catch {
       setError("Network problem — please try again.");
     } finally {

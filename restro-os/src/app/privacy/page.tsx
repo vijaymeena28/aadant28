@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         <li>Name and mobile number entered while ordering.</li>
         <li>Order details: items, amounts, table and time.</li>
       </ul>
-      <p><strong>Automatically:</strong> a login cookie to keep you signed in, and basic technical logs such as IP address used to prevent abuse.</p>
+      <p><strong>Automatically:</strong> a login cookie to keep you signed in, basic technical logs such as IP address used to prevent abuse, and on public pages the ad that brought you to us (see Cookies).</p>
 
       <h2>2. How we use data</h2>
       <ul>
@@ -52,6 +52,7 @@ export default function PrivacyPage() {
       <h2>4. Sharing</h2>
       <ul>
         <li><strong>Razorpay</strong> — to process payments and verify linked bank accounts.</li>
+        <li><strong>Meta Platforms</strong> — website visits, sign-ups and purchases (not dashboard data), to measure our ads.</li>
         <li><strong>Hosting and infrastructure providers</strong> — to store and serve data securely.</li>
         <li><strong>Authorities</strong> — when required by law.</li>
       </ul>
@@ -77,7 +78,13 @@ export default function PrivacyPage() {
       </p>
 
       <h2>8. Cookies</h2>
-      <p>We use a single essential cookie to keep you logged in. We do not use advertising cookies.</p>
+      <p>
+        We use an essential cookie to keep you logged in. On our public website, sign-up and plan purchase pages we also
+        use the Meta Pixel (by Meta Platforms) and a small cookie that remembers which ad or link brought you to us, so
+        we can measure our advertising. These record page visits, sign-ups and purchases — never your dashboard data,
+        your guests&apos; data or your passwords. They are not used on the dashboard or on guest ordering pages. You can
+        block them in your browser settings or through Meta&apos;s ad preferences.
+      </p>
 
       <h2>9. Changes</h2>
       <p>We may update this policy. The &ldquo;Last updated&rdquo; date at the top shows the latest version.</p>

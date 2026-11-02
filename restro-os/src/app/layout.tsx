@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Toaster } from "sonner";
 import { DialogHost } from "@/components/dialogs";
+import { MetaPixel } from "@/components/meta-pixel";
 import { SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -46,6 +47,7 @@ export default function RootLayout({
         {children}
         <Toaster position="top-center" richColors closeButton />
         <DialogHost />
+        <MetaPixel />
       </body>
     </html>
   );

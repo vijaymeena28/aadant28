@@ -23,6 +23,9 @@ interface Row {
   phone: string | null;
   createdAt: string;
   signupProduct: Product | null;
+  // Ad se aaya toh — "facebook" + campaign naam
+  signupSource: string | null;
+  signupCampaign: string | null;
   freeAccount: boolean;
   plans: { id: string; product: Product; name: string; source: string; endDate: string; active: boolean }[];
 }
@@ -142,6 +145,12 @@ export default function AdminSignups() {
                     <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${app(r.signupProduct).color}`}>{app(r.signupProduct).label}</span>
                   ) : (
                     <span className="text-gray-400">—</span>
+                  )}
+                  {r.signupSource && (
+                    <p className="text-xs text-gray-500 mt-1.5">
+                      via <b className="text-gray-700">{r.signupSource}</b>
+                      {r.signupCampaign ? ` · ${r.signupCampaign}` : ""}
+                    </p>
                   )}
                 </td>
                 <td className="px-4 py-3 text-sm text-gray-600">{fmt(r.createdAt)}</td>

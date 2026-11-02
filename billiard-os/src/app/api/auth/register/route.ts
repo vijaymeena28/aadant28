@@ -6,6 +6,8 @@ import { z } from "zod";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { redeemTrialCode } from "@/lib/trial";
 import { PRODUCT } from "@/lib/product";
+import { cookies } from "next/headers";
+import { SOURCE_COOKIE, parseAdSource } from "@/lib/meta-pixel";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Please enter your name").max(80),
@@ -54,6 +56,9 @@ export async function POST(request: Request) {
     // Hash password — plain text kabhi save nahi karte
     const hashedPassword = await bcrypt.hash(password, 12);
 
+    // Ad se aaya toh kahan se (Meta / Google...) — website pe aate hi cookie mein rakha tha
+    const ad = parseAdSource((await cookies()).get(SOURCE_COOKIE)?.value);
+
     // Create user
     const user = await db.user.create({
       data: {
@@ -63,6 +68,8 @@ export async function POST(request: Request) {
         phone: phone || null,
         // Kis app se aaya — admin "New Signups" mein dikhta hai
         signupProduct: PRODUCT,
+        signupSource: ad.source,
+        signupCampaign: ad.campaign,
       },
     });
 

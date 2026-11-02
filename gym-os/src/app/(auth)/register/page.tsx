@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { trackPixel } from "@/lib/meta-pixel";
+import { PRODUCT } from "@/lib/product";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -51,6 +53,9 @@ export default function RegisterPage() {
         setLoading(false);
         return;
       }
+
+      // Meta ads ko batao — naya signup (isi tarah ke aur log laata hai)
+      trackPixel("CompleteRegistration", { content_name: PRODUCT });
 
       const trial = data.data?.trial;
       if (trial && !trial.ok) {

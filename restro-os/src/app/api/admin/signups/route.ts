@@ -16,7 +16,7 @@ export async function GET() {
         where: { isSaasAdmin: false, restaurantUsers: { none: {} } },
         orderBy: { createdAt: "desc" },
         take: 1000,
-        select: { id: true, name: true, email: true, phone: true, createdAt: true, signupProduct: true, isSaasAdmin: true },
+        select: { id: true, name: true, email: true, phone: true, createdAt: true, signupProduct: true, signupSource: true, signupCampaign: true, isSaasAdmin: true },
       }),
       db.plan.findMany({
         where: { isActive: true },
@@ -49,6 +49,8 @@ export async function GET() {
         phone: u.phone,
         createdAt: u.createdAt,
         signupProduct: u.signupProduct,
+        signupSource: u.signupSource,
+        signupCampaign: u.signupCampaign,
         freeAccount: isFreeUser(u),
         plans: [...latest.values()].map((s) => ({
           id: s.id,
