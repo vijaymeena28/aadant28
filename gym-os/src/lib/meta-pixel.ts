@@ -17,7 +17,7 @@ export function loadMetaPixel() {
   const w = window as unknown as PixelWindow;
   if (!META_PIXEL_ID || w.fbq) return;
   const fbq = function (...args: unknown[]) {
-    if (fbq.callMethod) fbq.callMethod.apply(fbq, args);
+    if (fbq.callMethod) fbq.callMethod.call(fbq, ...args);
     else fbq.queue.push(args);
   } as Fbq;
   fbq.push = fbq;
