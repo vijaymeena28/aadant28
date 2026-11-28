@@ -36,7 +36,9 @@ export default async function GymSoftwarePage() {
       <div className="bg-[#E8F3FE] border-b border-[#D5E7FB] text-center text-sm py-2.5 px-4">
         Running a restaurant or café? <Link href="/" className="font-semibold text-[#1558B0] underline">See restaurant software</Link>
       </div>
-      <GymSection plans={plans} />
+      <main>
+        <GymSection plans={plans} />
+      </main>
       <SiteFooter />
     </div>
   );

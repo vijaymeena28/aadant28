@@ -45,7 +45,7 @@ export function PlanCards<T extends PlanBasic>({
             <div className="flex items-start justify-between gap-3">
               <p className="font-[family-name:var(--font-display)] font-bold text-2xl">{plan.displayName}</p>
               {onOffer ? (
-                <span className="inline-flex items-center gap-1 text-xs font-bold rounded-full px-3 py-1 bg-orange-500 text-white text-center">
+                <span className="inline-flex items-center gap-1 text-xs font-bold rounded-full px-3 py-1 bg-orange-700 text-white text-center">
                   <BadgePercent className="w-3.5 h-3.5" aria-hidden="true" /> {plan.offerLabel || "Offer"}
                 </span>
               ) : plan.savePct ? (

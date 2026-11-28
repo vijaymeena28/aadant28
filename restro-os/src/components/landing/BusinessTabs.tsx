@@ -65,7 +65,7 @@ export function BusinessTabs({ restaurant, hotel, billiard, gym }: { restaurant:
                     <Icon size={26} strokeWidth={2} />
                     <span className="text-center sm:text-left min-w-0">
                       <span className="block font-[family-name:var(--font-display)] font-bold text-lg sm:text-2xl leading-tight">{label}</span>
-                      <span className={`block text-[11px] sm:text-xs ${active ? "text-white/80" : "text-[#5B6B82]"}`}>{sub}</span>
+                      <span className={`block text-[11px] sm:text-xs ${active ? "text-white" : "text-[#5B6B82]"}`}>{sub}</span>
                     </span>
                   </button>
                 );

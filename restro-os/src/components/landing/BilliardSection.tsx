@@ -106,7 +106,7 @@ function ConfirmPreview() {
       {[["₹300 · UPI", "Snooker 2 · #9 · 2 players"], ["₹180 · Cash", "Pool 1 · #11 · Raj"]].map(([a, b]) => (
         <div key={a} className="mt-2 rounded-xl bg-amber-400/15 border border-amber-300/30 px-3 py-2 flex items-center justify-between gap-2">
           <span><b className="block text-amber-100">{a}</b><span className="text-white/70">{b}</span></span>
-          <span className="rounded-lg bg-emerald-500 text-white text-[11px] font-semibold px-2 py-1">Received</span>
+          <span className="rounded-lg bg-emerald-700 text-white text-[11px] font-semibold px-2 py-1">Received</span>
         </div>
       ))}
       <p className="mt-3 text-white/70">The table is already free for the next group.</p>

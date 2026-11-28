@@ -51,8 +51,8 @@ export async function SiteFooter() {
             {BUSINESS.addressLines.map((l) => (
               <span key={l} className="block">{l}</span>
             ))}
-            <a href={`mailto:${BUSINESS.email}`} className="block mt-2 hover:text-white">{BUSINESS.email}</a>
-            <a href={BUSINESS.phoneHref} className="block hover:text-white">{BUSINESS.phone}</a>
+            <a href={`mailto:${BUSINESS.email}`} className="block mt-1 py-1.5 hover:text-white">{BUSINESS.email}</a>
+            <a href={BUSINESS.phoneHref} className="block py-1.5 hover:text-white">{BUSINESS.phone}</a>
           </address>
           <SocialIcons links={links} />
         </div>

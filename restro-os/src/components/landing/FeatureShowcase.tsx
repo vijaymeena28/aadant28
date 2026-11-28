@@ -120,11 +120,11 @@ function MenuPhone() {
               <span className={`text-[9px] font-bold rounded-md px-2 py-1 ${d.add === "ADD" ? "border border-[#1E6FD9] text-[#1E6FD9]" : "bg-[#1E6FD9] text-white"}`}>{d.add}</span>
             </div>
           ))}
-          <div className="flex items-center gap-2 opacity-50">
+          <div className="flex items-center gap-2">
             <span className="w-9 h-9 rounded-lg bg-gray-200 shrink-0" />
             <div className="flex-1">
-              <p className="text-[10.5px] font-semibold flex items-center gap-1"><FoodMark /> Hara Bhara Kebab</p>
-              <p className="text-[9px] text-gray-500">Sold out</p>
+              <p className="text-[10.5px] font-semibold text-gray-600 flex items-center gap-1"><span className="opacity-50 flex"><FoodMark /></span> Hara Bhara Kebab</p>
+              <p className="text-[9px] text-gray-600">Sold out</p>
             </div>
           </div>
         </div>
@@ -312,7 +312,7 @@ function KotPreview() {
 function BillPreview() {
   const rows: [string, string, string?][] = [
     ["Subtotal", "₹1,240.00"],
-    ["Discount 10%", "− ₹124.00", "text-emerald-600"],
+    ["Discount 10%", "− ₹124.00", "text-emerald-700"],
     ["CGST 2.5%", "₹27.90"],
     ["SGST 2.5%", "₹27.90"],
   ];
@@ -385,7 +385,7 @@ function InventoryPreview() {
 
 function AttendancePreview() {
   const days = ["P", "P", "½", "P", "A", "P", "Off", "P", "P", "L", "P", "P", "P", "Off"];
-  const tone: Record<string, string> = { P: "bg-emerald-500 text-white", A: "bg-red-500 text-white", "½": "bg-amber-400 text-white", L: "bg-sky-400 text-white", Off: "bg-gray-200 text-gray-600" };
+  const tone: Record<string, string> = { P: "bg-emerald-700 text-white", A: "bg-red-600 text-white", "½": "bg-amber-700 text-white", L: "bg-sky-700 text-white", Off: "bg-gray-200 text-gray-600" };
   return (
     <Stage>
       <div className="w-full max-w-[320px] rounded-2xl bg-white shadow-sm p-3.5">
@@ -547,7 +547,7 @@ function CombosPreview() {
         <div className="rounded-xl bg-white shadow-sm p-3 border border-orange-200">
           <p className="text-[10px] text-gray-500">29% of tables order these together</p>
           <p className="text-[11.5px] font-bold mt-0.5">Paneer Tikka + Lassi + 2 Roti</p>
-          <p className="text-[11px] mt-1"><span className="text-gray-400 line-through mr-1">₹329</span><b>₹299</b> <Pill tone="blue">Combo</Pill></p>
+          <p className="text-[11px] mt-1"><span className="text-gray-600 line-through mr-1">₹329</span><b>₹299</b> <Pill tone="blue">Combo</Pill></p>
         </div>
         <div className="rounded-xl bg-white shadow-sm px-3 py-2 flex items-center gap-2 border border-amber-200">
           <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-700 to-amber-900 shrink-0" />
@@ -555,7 +555,7 @@ function CombosPreview() {
             <p className="text-[8.5px] font-semibold text-amber-700 tracking-wide">GOES WELL WITH</p>
             <p className="text-[10.5px] font-semibold truncate">Brownie · ₹79</p>
           </div>
-          <span className="text-[9.5px] font-bold bg-amber-500 text-white rounded-md px-2 py-1">+ Add</span>
+          <span className="text-[9.5px] font-bold bg-amber-700 text-white rounded-md px-2 py-1">+ Add</span>
         </div>
       </div>
     </Stage>
@@ -569,7 +569,7 @@ function MemberPreview() {
         <div className="rounded-xl bg-white shadow-sm p-3">
           <p className="text-[11.5px] font-bold">👋 Welcome back, Rahul!</p>
           <p className="text-[10px] text-gray-600 mt-0.5">Your usual: <b>Cold Coffee + Sandwich</b></p>
-          <div className="mt-2 rounded-lg bg-amber-500 text-white text-[10px] font-semibold text-center py-1.5">Order again</div>
+          <div className="mt-2 rounded-lg bg-amber-700 text-white text-[10px] font-semibold text-center py-1.5">Order again</div>
         </div>
         <div className="rounded-xl bg-gradient-to-r from-amber-100 to-yellow-50 border border-amber-200 px-3 py-2">
           <p className="text-[11px] font-bold text-amber-900">⭐ Gold member · 10% off</p>
@@ -596,7 +596,7 @@ function CallStaffPreview() {
         <div className="rounded-xl bg-amber-50 border-2 border-amber-300 px-2.5 py-2 flex items-center gap-2 shadow-sm">
           <span className="w-7 h-7 rounded-lg bg-amber-400 text-white text-[12px] flex items-center justify-center">🧾</span>
           <p className="flex-1 text-[10.5px] font-bold">Table 4 — Bill requested</p>
-          <span className="text-[9px] font-bold bg-emerald-600 text-white rounded-md px-2 py-1">Done</span>
+          <span className="text-[9px] font-bold bg-emerald-700 text-white rounded-md px-2 py-1">Done</span>
         </div>
       </div>
     </Stage>
@@ -656,7 +656,7 @@ function WhatsAppBillPreview() {
       <div className="w-full max-w-[250px] rounded-2xl bg-[#E5DDD5] p-2.5">
         <div className="ml-auto max-w-[210px] rounded-lg rounded-tr-none bg-[#DCF8C6] px-2.5 py-2 shadow-sm">
           <p className="text-[10px]">Hi Rahul! Thank you for dining at Spice Garden. Your bill INV-0123 (₹1,172):</p>
-          <p className="text-[10px] text-[#1E6FD9] underline mt-0.5">aadant28.in/bill/…</p>
+          <p className="text-[10px] text-[#1558B0] underline mt-0.5">aadant28.in/bill/…</p>
           <p className="text-right text-[8px] text-gray-500 mt-0.5">9:41 PM ✓✓</p>
         </div>
         <div className="mt-2 rounded-lg bg-white px-2.5 py-2 text-[9.5px] font-[family-name:var(--font-mono)]">
@@ -680,7 +680,7 @@ function InsightsPreview() {
           <div className="mt-2 flex items-end gap-1.5 h-12">
             {bars.map((h, i) => <span key={i} className={`flex-1 rounded-t ${i === 5 ? "bg-[#1E6FD9]" : "bg-[#BFD9F7]"}`} style={{ height: `${h}%` }} />)}
           </div>
-          <div className="flex justify-between text-[8px] text-gray-400 mt-0.5">{days.map((d, i) => <span key={i}>{d}</span>)}</div>
+          <div className="flex justify-between text-[8px] text-gray-600 mt-0.5">{days.map((d, i) => <span key={i}>{d}</span>)}</div>
         </div>
         <div className="rounded-xl bg-white shadow-sm p-2.5">
           <p className="text-[9px] text-gray-500">Today&apos;s sales</p>
@@ -711,7 +711,7 @@ function WinBackPreview() {
             {sent ? (
               <span className="text-[9px] font-semibold text-emerald-700">✓ Sent</span>
             ) : (
-              <span className="text-[9px] font-bold bg-[#25D366] text-white rounded-md px-2 py-1">Send</span>
+              <span className="text-[9px] font-bold bg-[#075E54] text-white rounded-md px-2 py-1">Send</span>
             )}
           </div>
         ))}
@@ -751,7 +751,7 @@ function ReservationsPreview() {
             <div key={w.n} className="space-y-1">
               <p className="text-[10px] font-medium">{i + 1}. {w.n}</p>
               <p className="text-[9px] text-gray-500">Waiting {w.w}</p>
-              {i === 0 && <span className="inline-block text-[9px] font-bold bg-[#25D366] text-white rounded-md px-1.5 py-0.5">Table ready →</span>}
+              {i === 0 && <span className="inline-block text-[9px] font-bold bg-[#075E54] text-white rounded-md px-1.5 py-0.5">Table ready →</span>}
             </div>
           ))}
         </div>
@@ -772,7 +772,7 @@ function OfflinePreview() {
           <div className="flex justify-between font-bold"><span>OFF-3 · Table 5</span><span>₹540</span></div>
           <p className="text-gray-500">KOT printed · Bill printed</p>
         </div>
-        <div className="rounded-xl bg-emerald-500 text-white px-3 py-2 text-[10.5px] font-semibold">Back online · all synced ✓</div>
+        <div className="rounded-xl bg-emerald-700 text-white px-3 py-2 text-[10.5px] font-semibold">Back online · all synced ✓</div>
       </div>
     </Stage>
   );
@@ -1029,7 +1029,7 @@ function FeatureCard({ f }: { f: Feature }) {
           <span className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${f.dark ? "text-[#9CC4F0]" : "text-[#5B6B82]"}`}>
             {LABEL[f.audience]}
           </span>
-          {f.isNew && <span className="ml-auto text-[10px] font-bold tracking-wider bg-orange-500 text-white rounded-full px-2 py-0.5">NEW</span>}
+          {f.isNew && <span className="ml-auto text-[10px] font-bold tracking-wider bg-orange-700 text-white rounded-full px-2 py-0.5">NEW</span>}
         </div>
         <h3 className="mt-4 font-[family-name:var(--font-display)] font-bold text-xl sm:text-[22px] tracking-tight">{f.title}</h3>
         <p className={`mt-2 text-[15px] leading-relaxed ${f.dark ? "text-white/75" : "text-[#5B6B82]"}`}>{f.text}</p>

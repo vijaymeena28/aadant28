@@ -103,7 +103,7 @@ function BillPreview() {
       {rows.map(([a, b]) => (
         <div key={a} className="flex justify-between py-0.5"><span>{a}</span><span>{b}</span></div>
       ))}
-      <div className="flex justify-between py-0.5 text-[#1FA67A]"><span>Advance paid</span><span>− ₹2,000</span></div>
+      <div className="flex justify-between py-0.5 text-[#0F7B57]"><span>Advance paid</span><span>− ₹2,000</span></div>
       <div className="border-t border-dashed border-[#9FB3C8] my-2.5" />
       <div className="flex justify-between font-semibold text-[13px]"><span>TO PAY</span><span>₹3,570</span></div>
     </div>
@@ -387,7 +387,7 @@ function FeatureCard({ f }: { f: Feature }) {
             <f.icon className="w-5 h-5" strokeWidth={2} />
           </span>
           <span className={`text-[11px] font-semibold tracking-[0.14em] uppercase ${f.dark ? "text-[#9CC4F0]" : "text-[#5B6B82]"}`}>{LABEL[f.audience]}</span>
-          {f.isNew && <span className="ml-auto text-[10px] font-bold tracking-wider bg-orange-500 text-white rounded-full px-2 py-0.5">NEW</span>}
+          {f.isNew && <span className="ml-auto text-[10px] font-bold tracking-wider bg-orange-700 text-white rounded-full px-2 py-0.5">NEW</span>}
         </div>
         <h3 className="mt-4 font-[family-name:var(--font-display)] font-bold text-xl sm:text-[22px] tracking-tight">{f.title}</h3>
         <p className={`mt-2 text-[15px] leading-relaxed ${f.dark ? "text-white/75" : "text-[#5B6B82]"}`}>{f.text}</p>
@@ -512,7 +512,7 @@ export function HotelSection({ plans }: { plans: PlanCard[] }) {
       <section aria-label="What's new" className="mx-auto max-w-6xl px-4 sm:px-6 pt-10">
         <div className="rounded-3xl border border-orange-200 bg-gradient-to-r from-orange-50 to-amber-50 px-5 py-5 sm:px-7">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="text-[11px] font-bold tracking-[0.16em] bg-orange-500 text-white rounded-full px-3 py-1">NEW</span>
+            <span className="text-[11px] font-bold tracking-[0.16em] bg-orange-700 text-white rounded-full px-3 py-1">NEW</span>
             <p className="font-semibold text-[#0B2545]">Less running around, no money slipping away</p>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">

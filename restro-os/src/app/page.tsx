@@ -112,7 +112,7 @@ function KitchenTicket() {
           <span>₹1,050</span>
         </div>
         <div className="flex justify-end mt-3">
-          <span className="ticket-stamp inline-block rotate-[-8deg] border-2 border-[#1FA67A] text-[#1FA67A] rounded-md px-2 py-0.5 text-[11px] font-bold tracking-wider">
+          <span className="ticket-stamp inline-block rotate-[-8deg] border-2 border-[#0F7B57] text-[#0F7B57] rounded-md px-2 py-0.5 text-[11px] font-bold tracking-wider">
             PAID · UPI ✓
           </span>
         </div>
@@ -181,7 +181,7 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
       <section aria-label="What's new" className="mx-auto max-w-6xl px-4 sm:px-6 pt-10">
         <div className="rounded-3xl border border-orange-200 bg-gradient-to-r from-orange-50 to-amber-50 px-5 py-5 sm:px-7">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="text-[11px] font-bold tracking-[0.16em] bg-orange-500 text-white rounded-full px-3 py-1">NEW</span>
+            <span className="text-[11px] font-bold tracking-[0.16em] bg-orange-700 text-white rounded-full px-3 py-1">NEW</span>
             <p className="font-semibold text-[#0B2545]">Tools that bring guests back and raise every bill</p>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -297,13 +297,15 @@ export default async function HomePage() {
       ]) }} />
       <LandingHeader />
       {offer && <OfferBanner offer={offer} />}
-      <BusinessTabs
-        restaurant={<RestaurantSection plans={plans} />}
-        hotel={<HotelSection plans={hotelPlans} />}
-        billiard={<BilliardSection plans={billiardPlans} />}
-        gym={<GymSection plans={gymPlans} />}
-      />
-      <FaqSection faqs={HOME_FAQS} />
+      <main>
+        <BusinessTabs
+          restaurant={<RestaurantSection plans={plans} />}
+          hotel={<HotelSection plans={hotelPlans} />}
+          billiard={<BilliardSection plans={billiardPlans} />}
+          gym={<GymSection plans={gymPlans} />}
+        />
+        <FaqSection faqs={HOME_FAQS} />
+      </main>
       <SiteFooter />
     </div>
   );

@@ -35,7 +35,9 @@ export default async function HotelSoftwarePage() {
       <div className="bg-[#E8F3FE] border-b border-[#D5E7FB] text-center text-sm py-2.5 px-4">
         Running a restaurant or café? <Link href="/" className="font-semibold text-[#1558B0] underline">See restaurant software</Link>
       </div>
-      <HotelSection plans={plans} />
+      <main>
+        <HotelSection plans={plans} />
+      </main>
       <SiteFooter />
     </div>
   );
