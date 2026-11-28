@@ -23,6 +23,8 @@ export function FullLogo({
         alt={`${BUSINESS.brand} logo`}
         width={512}
         height={512}
+        // Icon 72px se bada kahin nahi dikhta — iske bina 1080px wali image aati thi
+        sizes="72px"
         className={`${iconClassName} shrink-0`}
         priority
       />

@@ -12,7 +12,28 @@ type Fbq = ((...args: unknown[]) => void) & {
 };
 type PixelWindow = { fbq?: Fbq; _fbq?: Fbq };
 
-// Meta ka base code (fbevents.js) — ek hi baar; script aane tak events queue mein rehte hain
+// fbevents.js (bhaari, ~260 KB) page khulte hi nahi — visitor ke pehle scroll / tap / key pe, ya itni der baad (jo pehle ho).
+// Page jaldi dikhe (PageSpeed); tab tak ke events queue mein rehte hain aur script aate hi chale jaate hain
+const SCRIPT_WAIT_MS = 6000;
+const WAKE_EVENTS = ["scroll", "pointerdown", "touchstart", "keydown"] as const;
+
+function loadScriptWhenIdle() {
+  let done = false;
+  const inject = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    WAKE_EVENTS.forEach((e) => window.removeEventListener(e, inject));
+    const s = document.createElement("script");
+    s.async = true;
+    s.src = "https://connect.facebook.net/en_US/fbevents.js";
+    document.head.appendChild(s);
+  };
+  const timer = setTimeout(inject, SCRIPT_WAIT_MS);
+  WAKE_EVENTS.forEach((e) => window.addEventListener(e, inject, { passive: true }));
+}
+
+// Meta ka base code — ek hi baar; script aane tak events queue mein rehte hain
 export function loadMetaPixel() {
   const w = window as unknown as PixelWindow;
   if (!META_PIXEL_ID || w.fbq) return;
@@ -26,10 +47,7 @@ export function loadMetaPixel() {
   fbq.queue = [];
   w.fbq = fbq;
   w._fbq = fbq;
-  const s = document.createElement("script");
-  s.async = true;
-  s.src = "https://connect.facebook.net/en_US/fbevents.js";
-  document.head.appendChild(s);
+  loadScriptWhenIdle();
   // autoConfig band — Meta khud se button / form ka text na uthaye
   fbq("set", "autoConfig", false, META_PIXEL_ID);
   fbq("init", META_PIXEL_ID);

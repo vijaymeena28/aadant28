@@ -3,6 +3,9 @@ const nextConfig = {
   // Alag folder mein build (dev server chalte hue bhi) — NEXT_DIST_DIR=.next-build
   distDir: process.env.NEXT_DIST_DIR || ".next",
 
+  // CSS seedha HTML ke andar (alag CSS file ka wait nahi) — page jaldi dikhta hai (PageSpeed: render-blocking)
+  experimental: { inlineCss: true },
+
   // Hotel alag app (../hotel-os, basePath "/hotel") — aadant28.in/hotel/... wahan chala jaata hai.
   // Live pe HOTEL_OS_URL = hotel-os ke Vercel project ka URL; laptop pe hotel-os port 3001 pe.
   async rewrites() {
