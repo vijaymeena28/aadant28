@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { CircleCheck } from "lucide-react";
+import { JUST_REGISTERED_KEY, type JustRegistered } from "@/lib/just-registered";
 import { clearPageCache } from "@/lib/page-cache";
 import { InstallAppButton } from "@/components/install-app-button";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -15,6 +15,22 @@ export default function LoginPage() {
     email: "",
     password: "",
   });
+
+  // Abhi-abhi register karke aaya — "account ban gaya, ab login karo" message + email pehle se bhara
+  const [justRegistered, setJustRegistered] = useState<JustRegistered | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("registered") !== "1") return;
+    let saved: JustRegistered = {};
+    try {
+      saved = JSON.parse(sessionStorage.getItem(JUST_REGISTERED_KEY) || "{}") || {};
+    } catch {
+      saved = {};
+    }
+    setJustRegistered(saved);
+    const email = saved.email;
+    if (email) setForm((f) => (f.email ? f : { ...f, email }));
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -43,7 +59,20 @@ export default function LoginPage() {
 
       // Hotel se login = hotel hi khule (admin bhi). Hotel nahi hai toh dashboard setup pe bhejta hai; admin panel ka link wahan
       clearPageCache();
-      router.push("/dashboard");
+      let dest: string = "/dashboard";
+      // Register pe trial code nahi chala tha — Subscription page pe kaaran dikhao, wahan dobara try
+      if (justRegistered?.trialError) {
+        const q = new URLSearchParams({ trialError: justRegistered.trialError, code: justRegistered.trialCode || "" });
+        dest = `/dashboard/subscribe?${q}`;
+      }
+      try {
+        sessionStorage.removeItem(JUST_REGISTERED_KEY);
+      } catch {
+        // koi baat nahi
+      }
+      // Poora page load (router.push nahi) — bina plan wale account ko dashboard se Subscription page pe
+      // bhejte waqt router.push pe page loop mein atak ke khaali safed reh jaata tha.
+      window.location.assign(`/hotel${dest}`);
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);
@@ -54,6 +83,19 @@ export default function LoginPage() {
     <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Welcome back</h1>
       <p className="text-gray-500 text-sm mb-6">Log in to your hotel dashboard</p>
+
+      {justRegistered && (
+        <div role="status" className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-lg flex gap-2">
+          <CircleCheck className="w-5 h-5 shrink-0 text-emerald-600" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">Your account is created!</p>
+            <p>
+              Now log in with your email and password to continue.
+              {justRegistered.trialDays ? ` Your ${justRegistered.trialDays}-day free trial is ready.` : ""}
+            </p>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">

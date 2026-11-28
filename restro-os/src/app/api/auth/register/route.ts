@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
@@ -73,18 +72,7 @@ export async function POST(request: Request) {
       },
     });
 
-    // Auto-login after register — session mein save karo
-    const session = await getSession();
-    session.userId = user.id;
-    session.email = user.email;
-    session.name = user.name;
-    session.isSaasAdmin = user.isSaasAdmin;
-    session.sessionVersion = user.sessionVersion;
-    // Naye user ka koi restaurant nahi — pichhle login ka data hatao
-    delete session.restaurantId;
-    delete session.restaurantName;
-    delete session.role;
-    await session.save();
+    // Auto-login nahi — register ke baad login page pe "account ban gaya, ab login karo" dikhta hai
 
     // Trial code — fail ho toh bhi account ban chuka hai; owner Subscription page pe dobara try kar sakta hai
     let trial: { ok: boolean; days?: number; error?: string } | null = null;

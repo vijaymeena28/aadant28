@@ -274,6 +274,11 @@ export default function SubscribePage() {
               Valid till <b>{formatDate(active.endDate)}</b> · {daysLeft} day{daysLeft === 1 ? "" : "s"} left
             </p>
           </div>
+          {active.isTrial && (
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-full px-3 py-1 self-start sm:self-center">
+              Choose a plan below to continue after the trial
+            </span>
+          )}
           {daysLeft <= 7 && !active.isTrial && (
             <span className="text-xs font-semibold text-amber-700 bg-amber-50 rounded-full px-3 py-1 self-start sm:self-center">
               Renew soon to avoid interruption

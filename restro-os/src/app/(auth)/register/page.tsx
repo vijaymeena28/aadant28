@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { trackPixel } from "@/lib/meta-pixel";
 import { PRODUCT } from "@/lib/product";
+import { JUST_REGISTERED_KEY } from "@/lib/just-registered";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -57,14 +58,23 @@ export default function RegisterPage() {
       // Meta ads ko batao — naya signup (isi tarah ke aur log laata hai)
       trackPixel("CompleteRegistration", { content_name: PRODUCT });
 
+      // Account ban gaya — ab login page pe "account ban gaya, ab login karo" message (email pehle se bhara).
+      // Trial code na chala ho toh login ke baad Subscription page pe kaaran dikhta hai.
       const trial = data.data?.trial;
-      if (trial && !trial.ok) {
-        // Account ban gaya, trial nahi laga — Subscription page pe kaaran dikhao, wahan dobara try
-        const q = new URLSearchParams({ trialError: trial.error || "Trial code did not work", code: trialCode.trim() });
-        router.push(`/dashboard/subscribe?${q}`);
-        return;
+      try {
+        sessionStorage.setItem(
+          JUST_REGISTERED_KEY,
+          JSON.stringify({
+            email: form.email.trim(),
+            trialDays: trial?.ok ? trial.days : undefined,
+            trialError: trial && !trial.ok ? trial.error || "Trial code did not work" : undefined,
+            trialCode: trial && !trial.ok ? trialCode.trim() : undefined,
+          })
+        );
+      } catch {
+        // Storage band ho (private mode) — message phir bhi dikhega, bas email khud bharna hoga
       }
-      router.push("/dashboard");
+      router.push("/login?registered=1");
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);

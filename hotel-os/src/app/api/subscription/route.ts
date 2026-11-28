@@ -79,7 +79,7 @@ export async function GET() {
               startDate: active.startDate,
               endDate: active.endDate,
               amount: Number(active.amount),
-              isTrial: active.source === "TRIAL_CODE",
+              isTrial: active.source === "TRIAL_CODE" || active.source === "FREE_TRIAL",
             }
           : null,
         freeAccess: subscriptionRequired() ? isFreeUser(user) : true,

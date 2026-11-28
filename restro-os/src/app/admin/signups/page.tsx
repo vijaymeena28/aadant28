@@ -166,7 +166,7 @@ export default function AdminSignups() {
                         <div key={p.id} className="mb-1.5">
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${app(p.product).color}`}>{app(p.product).label}</span>{" "}
                           <span className="text-gray-900">{p.name}</span>
-                          <span className="text-xs text-gray-500">{p.source === "ADMIN_GRANT" ? " · free (admin)" : p.source === "TRIAL_CODE" ? " · trial code" : ""}</span>
+                          <span className="text-xs text-gray-500">{p.source === "ADMIN_GRANT" ? " · free (admin)" : p.source === "TRIAL_CODE" ? " · trial code" : p.source === "FREE_TRIAL" ? " · free trial" : ""}</span>
                           <p className={`text-xs ${!p.active ? "text-red-600" : left <= 3 ? "text-amber-600" : "text-gray-500"}`}>
                             {p.active ? `till ${fmt(p.endDate)} · ${left} days left` : `ended ${fmt(p.endDate)}`}
                             {p.active && (

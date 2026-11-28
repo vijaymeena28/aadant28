@@ -125,6 +125,94 @@ export async function userHasAccess(
   else if (restaurantId) ok = await outletHasAccess(restaurantId, outlet ?? null);
   // Abhi restaurant nahi bana — owner ne khud plan liya ho
   else ok = !!(await activeSubscriptionForUser(userId));
+  // Plan nahi — naya account ho toh isi app ka free trial abhi shuru
+  if (!ok) ok = await startFreeTrial(userId, restaurantId, outlet ?? null);
   if (ok) rememberAccess(key);
   return ok;
+}
+
+// ---------------------------------------------------------------------------
+// FREE TRIAL — naye account ko har app (restaurant / hotel / gym / billiard) mein ek baar FREE_TRIAL_DAYS din free.
+// Register wale din se ginte hain; har app mein pehli baar dashboard / setup khulte hi us app ka plan banta hai (sirf bache hue din).
+// FREE_TRIAL_DAYS="0" (.env) = band. FREE_TRIAL_FROM = is din ke baad bane accounts ko hi (purane accounts ko nahi).
+
+function freeTrialDays() {
+  const days = Number(process.env.FREE_TRIAL_DAYS ?? 7);
+  return Number.isFinite(days) && days > 0 ? Math.floor(days) : 0;
+}
+
+function freeTrialFrom() {
+  const from = new Date(process.env.FREE_TRIAL_FROM || "2026-11-01T00:00:00+05:30");
+  return isNaN(from.getTime()) ? new Date("2026-11-01T00:00:00+05:30") : from;
+}
+
+// Trial diya toh true. Staff / doosri branch / pehle plan le chuka account / purana account — false.
+async function startFreeTrial(
+  userId: string,
+  restaurantId: string | undefined,
+  outlet: { id: string; isMain: boolean } | null
+) {
+  const days = freeTrialDays();
+  if (!days) return false;
+  // Doosri branch ka plan alag hota hai — trial sirf main business pe
+  if (outlet && !outlet.isMain) return false;
+
+  try {
+    const user = await db.user.findUnique({ where: { id: userId }, select: { createdAt: true } });
+    if (!user || user.createdAt < freeTrialFrom()) return false;
+    // Trial register wale din se ginte hain — doosra app baad mein khole toh bache hue din hi milte hain
+    const endDate = new Date(user.createdAt.getTime() + days * 86400000);
+    if (endDate <= new Date()) return false;
+
+    if (restaurantId) {
+      const membership = await db.restaurantUser.findUnique({
+        where: { userId_restaurantId: { userId, restaurantId } },
+        select: { role: true },
+      });
+      if (membership?.role !== "OWNER") return false;
+    }
+
+    const plan = await db.plan.findFirst({
+      where: { product: PRODUCT, isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { price: "asc" }],
+      select: { id: true },
+    });
+    if (!plan) return false;
+
+    return await db.$transaction(async (tx) => {
+      // Ek saath kai request aayein (dashboard + API) toh bhi ek hi trial bane
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`free-trial:${userId}:${PRODUCT}`}))`;
+
+      // Is app mein pehle kabhi plan raha (paid / trial code / admin / free trial) — dobara free nahi
+      const earlier = await tx.subscription.findFirst({
+        where: {
+          product: PRODUCT,
+          status: { notIn: ["PENDING", "FAILED"] },
+          OR: restaurantId ? [{ userId }, { restaurantId }] : [{ userId }],
+        },
+        select: { id: true },
+      });
+      if (earlier) return false;
+
+      await tx.subscription.create({
+        data: {
+          userId,
+          restaurantId: restaurantId || null,
+          planId: plan.id,
+          product: PRODUCT,
+          status: "ACTIVE",
+          amount: 0,
+          source: "FREE_TRIAL",
+          note: `${days}-day free trial`,
+          startDate: new Date(),
+          endDate,
+        },
+      });
+      return true;
+    });
+  } catch (err) {
+    // Trial na lag paye toh bas plan wala page — login band nahi karna
+    console.error("Free trial error:", err);
+    return false;
+  }
 }

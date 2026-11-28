@@ -125,7 +125,7 @@ export default function AdminBilliards() {
                     <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${STATUS[r.status].color}`}>{STATUS[r.status].label}</span>
                     {r.plan && (
                       <p className="text-xs text-gray-500 mt-1">
-                        {r.plan.name}{r.plan.source === "ADMIN_GRANT" ? " · free (admin)" : r.plan.source === "TRIAL_CODE" ? " · trial code" : ""}
+                        {r.plan.name}{r.plan.source === "ADMIN_GRANT" ? " · free (admin)" : r.plan.source === "TRIAL_CODE" ? " · trial code" : r.plan.source === "FREE_TRIAL" ? " · free trial" : ""}
                       </p>
                     )}
                   </td>
