@@ -264,7 +264,7 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
         <div className="mx-auto max-w-6xl rounded-3xl bg-[#1E6FD9] text-white px-6 py-12 sm:px-12 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div>
             <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl tracking-tight">Put your menu on every table tonight.</h2>
-            <p className="mt-2 text-white/85">Add your menu, print the QR codes, and take your first order.</p>
+            <p className="mt-2 text-white">Add your menu, print the QR codes, and take your first order.</p>
           </div>
           <Link href="/register" className="shrink-0 px-7 py-3.5 font-semibold text-[#1558B0] bg-white hover:bg-[#E8F3FE] rounded-xl transition text-center">
             Register your restaurant

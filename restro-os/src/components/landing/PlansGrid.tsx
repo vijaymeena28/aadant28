@@ -49,7 +49,7 @@ export function PlanCards<T extends PlanBasic>({
                   <BadgePercent className="w-3.5 h-3.5" aria-hidden="true" /> {plan.offerLabel || "Offer"}
                 </span>
               ) : plan.savePct ? (
-                <span className="inline-flex items-center gap-1 text-xs font-bold rounded-full px-3 py-1 bg-[#22C55E] text-white">
+                <span className="inline-flex items-center gap-1 text-xs font-bold rounded-full px-3 py-1 bg-green-700 text-white">
                   <BadgePercent className="w-3.5 h-3.5" aria-hidden="true" /> Save {plan.savePct}%
                 </span>
               ) : (

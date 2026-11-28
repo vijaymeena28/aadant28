@@ -221,7 +221,7 @@ function TrackingPreview() {
           ))}
         </div>
         <div className="mt-1.5 flex justify-between text-[8.5px] text-gray-500">
-          {steps.map((s, i) => <span key={s} className={i === 2 ? "text-orange-600 font-semibold" : ""}>{s}</span>)}
+          {steps.map((s, i) => <span key={s} className={i === 2 ? "text-orange-700 font-semibold" : ""}>{s}</span>)}
         </div>
       </div>
     </Stage>
@@ -657,7 +657,7 @@ function WhatsAppBillPreview() {
         <div className="ml-auto max-w-[210px] rounded-lg rounded-tr-none bg-[#DCF8C6] px-2.5 py-2 shadow-sm">
           <p className="text-[10px]">Hi Rahul! Thank you for dining at Spice Garden. Your bill INV-0123 (₹1,172):</p>
           <p className="text-[10px] text-[#1558B0] underline mt-0.5">aadant28.in/bill/…</p>
-          <p className="text-right text-[8px] text-gray-500 mt-0.5">9:41 PM ✓✓</p>
+          <p className="text-right text-[8px] text-gray-700 mt-0.5">9:41 PM ✓✓</p>
         </div>
         <div className="mt-2 rounded-lg bg-white px-2.5 py-2 text-[9.5px] font-[family-name:var(--font-mono)]">
           <div className="flex justify-between"><span>Subtotal</span><span>₹1,240</span></div>

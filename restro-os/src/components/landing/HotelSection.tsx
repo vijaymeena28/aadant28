@@ -597,7 +597,7 @@ export function HotelSection({ plans }: { plans: PlanCard[] }) {
         <div className="mx-auto max-w-6xl rounded-3xl bg-[#1E6FD9] text-white px-6 py-12 sm:px-12 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div>
             <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl tracking-tight">Set up your rooms tonight. Take your first booking tomorrow.</h2>
-            <p className="mt-2 text-white/85">Add room types and numbers, invite your staff, and you are ready.</p>
+            <p className="mt-2 text-white">Add room types and numbers, invite your staff, and you are ready.</p>
           </div>
           <a href="/hotel/register" className="shrink-0 px-7 py-3.5 font-semibold text-[#1558B0] bg-white hover:bg-[#E8F3FE] rounded-xl transition text-center">
             Register your hotel
