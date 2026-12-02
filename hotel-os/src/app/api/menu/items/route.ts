@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/api";
+import { clearGuestPageCache } from "@/lib/hotel/guest-cache";
 
 // Hindi naam — khaali ho toh null (customer ko English dikhega)
 // Teekhapan 0–3
@@ -128,6 +129,7 @@ export async function POST(request: Request) {
       },
     });
 
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true, data: item });
   } catch (error) {
     console.error("Create item error:", error);
@@ -287,6 +289,7 @@ export async function PATCH(request: Request) {
     });
     await deleteMenuImages([oldImageToDelete], ctx.restaurantId);
 
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     console.error("Update item error:", error);
@@ -329,6 +332,7 @@ export async function DELETE(request: Request) {
     await db.menuItem.delete({ where: { id: itemId } });
     await deleteMenuImages([item.image], ctx.restaurantId);
 
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Delete item error:", error);

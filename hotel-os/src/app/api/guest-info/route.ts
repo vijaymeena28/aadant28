@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { DEFAULT_EMERGENCY } from "@/lib/hotel/services";
+import { clearGuestPageCache } from "@/lib/hotel/guest-cache";
 
 // Room page pe guest ko dikhne wali jaankari — WiFi, WhatsApp, reception, review, info, emergency (har property alag)
 export async function GET() {
@@ -71,6 +72,7 @@ export async function PUT(request: Request) {
       emergency: d.emergency.filter((e) => e.phone),
     };
     await db.guestInfo.upsert({ where: { outletId: ctx.outletId }, create: { outletId: ctx.outletId, ...data }, update: data });
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Save guest info error:", error);

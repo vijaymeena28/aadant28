@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/api";
+import { clearGuestPageCache } from "@/lib/hotel/guest-cache";
 
 // Hindi naam — khaali ho toh null (customer ko English dikhega)
 const hiText = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
       },
     });
 
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true, data: category });
   } catch (error) {
     console.error("Create category error:", error);
@@ -130,6 +132,7 @@ export async function PATCH(request: Request) {
       },
     });
 
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     console.error("Update category error:", error);
@@ -162,6 +165,7 @@ export async function DELETE(request: Request) {
     await db.menuCategory.delete({ where: { id: category.id } });
     await deleteMenuImages(photos.map((p) => p.image), ctx.restaurantId);
 
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Delete category error:", error);

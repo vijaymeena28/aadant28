@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
+import { clearGuestPageCache } from "@/lib/hotel/guest-cache";
 
 // Room service ki list — FREE (towel, paani...) aur PAID (menu). ?kind=FREE|PAID
 export async function GET(request: Request) {
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
         sortOrder: count + i + 1,
       })),
     });
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Create service item error:", error);
@@ -98,6 +100,7 @@ export async function PATCH(request: Request) {
       },
     });
     if (!count) return jsonError("Item not found", 404);
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Update service item error:", error);
@@ -114,6 +117,7 @@ export async function DELETE(request: Request) {
     const id = new URL(request.url).searchParams.get("id") || "";
     const { count } = await db.serviceItem.deleteMany({ where: { id, outletId: ctx.outletId } });
     if (!count) return jsonError("Item not found", 404);
+    clearGuestPageCache(ctx.outletId); // guest ke room page ka cache turant taaza
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Delete service item error:", error);

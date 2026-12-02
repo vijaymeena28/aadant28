@@ -11,6 +11,7 @@ import { makePass, readPass } from "@/lib/hotel/guest-pass";
 import { STAFF_TYPES, type ServiceLine } from "@/lib/hotel/services";
 import { getPaySettings, payOptions, upiInfo } from "@/lib/hotel/pay";
 import { notifyHotel } from "@/lib/push";
+import { getRoomPageData } from "@/lib/hotel/guest-cache";
 
 // Room ka QR — guest ruka ho toh Room page (bina login). Pehchaan: booking wale mobile ke aakhri 4 ank.
 type Params = { params: Promise<{ token: string }> };
@@ -39,38 +40,9 @@ export async function GET(request: Request, { params }: Params) {
     if (readPass(pass, room.id) !== stay.id) return NextResponse.json({ success: true, data: { ...base, verified: false } });
 
     const pay = await getPaySettings(entry.outlet.restaurantId);
-    const [info, items, menu, requests] = await Promise.all([
-      db.guestInfo.findUnique({ where: { outletId: entry.outlet.id } }),
-      db.serviceItem.findMany({
-        where: { outletId: entry.outlet.id, kind: "FREE", isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        select: { id: true, name: true, maxQty: true },
-      }),
-      // Hotel ke restaurant ka menu (Menu page) — sirf chalu category / item / variant / add-on
-      db.menuCategory.findMany({
-        where: { outletId: entry.outlet.id, isActive: true },
-        orderBy: { sortOrder: "asc" },
-        select: {
-          id: true,
-          name: true,
-          items: {
-            where: { isAvailable: true },
-            orderBy: { sortOrder: "asc" },
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              basePrice: true,
-              image: true,
-              foodType: true,
-              isBestseller: true,
-              spiceLevel: true,
-              variants: { where: { isAvailable: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, price: true } },
-              addons: { where: { isAvailable: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, price: true } },
-            },
-          },
-        },
-      }),
+    // WiFi / info, free items, menu — 5 min cache (lib/hotel/guest-cache.ts); requests aur bill hamesha taaza
+    const [{ info, freeItems, menu }, requests] = await Promise.all([
+      getRoomPageData(entry.outlet.id),
       db.serviceRequest.findMany({
         where: { bookingId: stay.id },
         orderBy: { createdAt: "desc" },
@@ -96,25 +68,8 @@ export async function GET(request: Request, { params }: Params) {
           infoText: info?.infoText ?? null,
           emergency: Array.isArray(info?.emergency) ? info.emergency : [],
         },
-        freeItems: items,
-        menu: menu
-          .filter((c) => c.items.length > 0)
-          .map((c) => ({
-            id: c.id,
-            name: c.name,
-            items: c.items.map((i) => ({
-              id: i.id,
-              name: i.name,
-              description: i.description,
-              price: Number(i.basePrice),
-              image: i.image,
-              foodType: i.foodType,
-              isBestseller: i.isBestseller,
-              spiceLevel: i.spiceLevel,
-              variants: i.variants.map((v) => ({ id: v.id, name: v.name, price: Number(v.price) })),
-              addons: i.addons.map((a) => ({ id: a.id, name: a.name, price: Number(a.price) })),
-            })),
-          })),
+        freeItems,
+        menu,
         // Ab tak ka bill — aaj tak ki raatein (check-out pe final)
         bill: await (async () => {
           const end = stay.checkOut > today() ? stay.checkOut : today();

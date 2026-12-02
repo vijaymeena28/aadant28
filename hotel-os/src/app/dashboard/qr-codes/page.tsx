@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { toast } from "sonner";
-import { BedDouble, ConciergeBell, Download, ExternalLink, Pause, Pencil, Play, Plus, Printer, QrCode, RefreshCw, Trash2, X } from "lucide-react";
+import { BedDouble, ConciergeBell, Copy, Download, ExternalLink, MessageCircle, Pause, Pencil, Play, Plus, Printer, QrCode, RefreshCw, Trash2, X } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { api, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
@@ -136,9 +136,25 @@ export default function QrCodesPage() {
     call(`/hotel/api/room-qr?roomId=${r.id}`, "DELETE", undefined, "QR removed");
   };
 
+  // Booking link guest ko seedha bhejna — jo guest hotel mein nahi hai (phone / WhatsApp pe poochh raha hai) woh QR scan nahi kar sakta
+  const copyBookingLink = async (q: BookingQr) => {
+    try {
+      await navigator.clipboard.writeText(q.url);
+      toast.success("Booking link copied");
+    } catch {
+      toast.error("Could not copy. Open the link and copy it from the address bar.");
+    }
+  };
+  // WhatsApp khulta hai, message likha hua — staff contact chun ke Send dabaye
+  const whatsappBookingLink = (q: BookingQr) => {
+    const text = `Namaste! To book a room at *${hotelName}*, please open this link, choose your dates and room, and send your request:
+${q.url}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+
   if (!qrs || !rooms) return <PageSkeleton />;
 
-  const cardBox = (key: string, title: string, sub: string, actions: React.ReactNode, dim = false) => (
+  const cardBox = (key: string, title: string, sub: string, actions: React.ReactNode, dim = false, share?: React.ReactNode) => (
     <div key={key} className={`bg-white rounded-xl border border-gray-200 p-4 ${dim ? "opacity-60" : ""}`}>
       <div className="flex items-start justify-between gap-2 mb-2">
         <div className="min-w-0">
@@ -160,6 +176,7 @@ export default function QrCodesPage() {
           <Printer className="w-4 h-4" aria-hidden="true" /> Print
         </button>
       </div>
+      {share}
       <div className="flex justify-center gap-1 mt-2 text-gray-600">{actions}</div>
     </div>
   );
@@ -198,7 +215,7 @@ export default function QrCodesPage() {
       {qrs.length > 0 && (
         <section className="mb-8">
           <h2 className="font-semibold text-gray-900 mb-1 flex items-center gap-2"><BedDouble className="w-4 h-4 text-[#1E6FD9]" aria-hidden="true" /> Booking QR codes</h2>
-          <p className="text-xs text-gray-500 mb-3">Guests scan these to send a booking request. Requests come to Bookings → Online requests.</p>
+          <p className="text-xs text-gray-500 mb-3">Guests scan these to send a booking request. You can also send the link on WhatsApp. Requests come to Bookings → Online requests.</p>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {qrs.map((q) =>
               cardBox(`b:${q.id}`, q.label, q.isActive ? "Booking · On" : "Booking · Off", (
@@ -208,7 +225,17 @@ export default function QrCodesPage() {
                   {iconBtn(q.isActive ? `Turn off ${q.label}` : `Turn on ${q.label}`, () => call("/hotel/api/booking-qr", "PATCH", { id: q.id, isActive: !q.isActive }, q.isActive ? "QR turned off" : "QR turned on"), q.isActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />)}
                   {iconBtn(`New QR for ${q.label}`, () => newBookingLink(q), <RefreshCw className="w-4 h-4" />, true)}
                 </>
-              ), !q.isActive)
+              ), !q.isActive, (
+                // Link seedha guest ko — band QR ka link kaam nahi karta, isliye tab button bhi band
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  <button disabled={!q.isActive} onClick={() => copyBookingLink(q)} className={`${btnSoft} inline-flex items-center justify-center gap-1.5`}>
+                    <Copy className="w-4 h-4" aria-hidden="true" /> Copy link
+                  </button>
+                  <button disabled={!q.isActive} onClick={() => whatsappBookingLink(q)} className={`${btnSoft} inline-flex items-center justify-center gap-1.5`}>
+                    <MessageCircle className="w-4 h-4" aria-hidden="true" /> WhatsApp
+                  </button>
+                </div>
+              ))
             )}
           </div>
         </section>
