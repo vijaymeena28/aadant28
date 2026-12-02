@@ -150,7 +150,7 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
               lands on your kitchen screen — no running back and forth with a notepad.
             </p>
             <div className="mt-8 flex flex-col sm:flex-row gap-3">
-              <Link href="/register" className="px-7 py-3.5 font-semibold text-white bg-[#1E6FD9] hover:bg-[#1558B0] rounded-xl shadow-[0_10px_24px_-10px_rgba(30,111,217,0.8)] transition text-center">
+              <Link href="/register?b=restaurant"className="px-7 py-3.5 font-semibold text-white bg-[#1E6FD9] hover:bg-[#1558B0] rounded-xl shadow-[0_10px_24px_-10px_rgba(30,111,217,0.8)] transition text-center">
                 Register your restaurant
               </Link>
               <a href="#plans" className="px-7 py-3.5 font-semibold text-[#0B2545] bg-white border border-[#CFE3F9] hover:border-[#1E6FD9] rounded-xl transition text-center">
@@ -266,7 +266,7 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
             <h2 className="font-[family-name:var(--font-display)] font-bold text-3xl tracking-tight">Put your menu on every table tonight.</h2>
             <p className="mt-2 text-white">Add your menu, print the QR codes, and take your first order.</p>
           </div>
-          <Link href="/register" className="shrink-0 px-7 py-3.5 font-semibold text-[#1558B0] bg-white hover:bg-[#E8F3FE] rounded-xl transition text-center">
+          <Link href="/register?b=restaurant"className="shrink-0 px-7 py-3.5 font-semibold text-[#1558B0] bg-white hover:bg-[#E8F3FE] rounded-xl transition text-center">
             Register your restaurant
           </Link>
         </div>

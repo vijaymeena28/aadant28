@@ -6,11 +6,19 @@ import { useRouter } from "next/navigation";
 import { trackPixel } from "@/lib/meta-pixel";
 import { PRODUCT } from "@/lib/product";
 import { JUST_REGISTERED_KEY } from "@/lib/just-registered";
+import { BusinessChoice } from "@/components/business-choice";
 
 export default function RegisterPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // /register bina chune khule (footer, trial code ka link) toh pehle business chunna padta hai —
+  // warna hotel wala galti se restaurant ka account bana leta. Restaurant = link mein ?b=restaurant.
+  const [chosen, setChosen] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("b") === "restaurant") setChosen(true);
+  }, []);
 
   const [form, setForm] = useState({
     name: "",
@@ -84,7 +92,9 @@ export default function RegisterPage() {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Create your account</h1>
-      <p className="text-gray-500 text-sm mb-6">Start managing your restaurant today</p>
+      <p className="text-gray-500 text-sm mb-6">{chosen ? "Start managing your restaurant today" : "Start managing your business today"}</p>
+
+      <BusinessChoice current={chosen ? "restaurant" : null} page="register" />
 
       {error && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
@@ -92,6 +102,7 @@ export default function RegisterPage() {
         </div>
       )}
 
+      {chosen && (
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
@@ -174,10 +185,11 @@ export default function RegisterPage() {
           {loading ? "Creating account..." : "Create Account"}
         </button>
       </form>
+      )}
 
       <p className="mt-6 text-center text-sm text-gray-500">
         Already have an account?{" "}
-        <Link href="/login" className="text-[#1E6FD9] hover:text-[#1558B0] font-medium">
+        <Link href={chosen ? "/login?b=restaurant" : "/login"}className="text-[#1E6FD9] hover:text-[#1558B0] font-medium">
           Login
         </Link>
       </p>

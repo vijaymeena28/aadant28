@@ -77,7 +77,7 @@ export default function RestaurantBillingSoftwarePage() {
 
       <h2>Get started today</h2>
       <p>
-        <Link href="/register">Register your restaurant</Link>, add your menu and print your first bill in minutes. Every
+        <Link href="/register?b=restaurant">Register your restaurant</Link>, add your menu and print your first bill in minutes. Every
         feature is in every plan — see <Link href="/pricing">pricing</Link> or <Link href="/contact">contact us</Link> for a
         demo.
       </p>

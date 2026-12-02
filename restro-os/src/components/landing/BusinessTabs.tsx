@@ -10,7 +10,9 @@ export const BUSINESS_TAB_EVENT = "aadant28:business-tab";
 // Header ke neeche teen bade option — Restaurant (yahi app) / Hotel (alag app hotel-os, aadant28.in/hotel)
 // / Billiard (alag app billiard-os, aadant28.in/billiard). Har ek ka landing apna Section component.
 export function BusinessTabs({ restaurant, hotel, billiard, gym }: { restaurant: React.ReactNode; hotel: React.ReactNode; billiard: React.ReactNode; gym: React.ReactNode }) {
-  const [tab, setTab] = useState<BusinessTab>("restaurant");
+  // Shuru mein koi bhi chuna hua nahi (null) — customer khud chune, warna hotel wala galti se restaurant mein login kar leta tha.
+  // Neeche ka content tab tak restaurant wala hi dikhta hai (Google ko milne wala page wahi rahe).
+  const [tab, setTab] = useState<BusinessTab | null>(null);
 
   // Menu se #hotel / #billiard / #restaurant pe aaye toh wahi tab kholo
   useEffect(() => {
@@ -76,7 +78,7 @@ export function BusinessTabs({ restaurant, hotel, billiard, gym }: { restaurant:
         </div>
       </section>
 
-      {tab === "restaurant" ? restaurant : tab === "hotel" ? hotel : tab === "gym" ? gym : billiard}
+      {tab === "hotel" ? hotel : tab === "gym" ? gym : tab === "billiard" ? billiard : restaurant}
     </>
   );
 }

@@ -6,10 +6,23 @@ import { CircleCheck } from "lucide-react";
 import { JUST_REGISTERED_KEY, type JustRegistered } from "@/lib/just-registered";
 import { clearPageCache } from "@/lib/page-cache";
 import { InstallAppButton } from "@/components/install-app-button";
+import { BusinessChoice, businessUrl, rememberBusiness, rememberedBusiness } from "@/components/business-choice";
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // /login bina chune bhi khulta hai (footer, purana bookmark) — tab pehle business chunna padta hai, form uske baad.
+  // Restaurant chuna hua tab maana jaata hai jab: link mein ?b=restaurant, abhi yahin register kiya, ya pichhli baar restaurant mein login kiya tha.
+  const [chosen, setChosen] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("b") === "restaurant" || q.get("registered") === "1") return setChosen(true);
+    const last = rememberedBusiness();
+    if (last === "restaurant") setChosen(true);
+    // Pichhli baar hotel / billiard / gym mein login kiya tha — usi ka login page (wahan bhi business badal sakte hain)
+    else if (last) window.location.replace(businessUrl(last, "login"));
+  }, []);
 
   const [form, setForm] = useState({
     email: "",
@@ -59,6 +72,7 @@ export default function LoginPage() {
 
       // AADANT28 admin (bina restaurant ke) seedha admin panel pe
       clearPageCache();
+      rememberBusiness("restaurant");
       let dest: string = data.data.isAdmin && !data.data.hasRestaurant ? "/admin" : "/dashboard";
       // Register pe trial code nahi chala tha — Subscription page pe kaaran dikhao, wahan dobara try
       if (justRegistered?.trialError) {
@@ -82,7 +96,9 @@ export default function LoginPage() {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Welcome back</h1>
-      <p className="text-gray-500 text-sm mb-6">Login to your restaurant dashboard</p>
+      <p className="text-gray-500 text-sm mb-6">{chosen ? "Login to your restaurant dashboard" : "Log in to your dashboard"}</p>
+
+      <BusinessChoice current={chosen ? "restaurant" : null} page="login" />
 
       {justRegistered && (
         <div role="status" className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-lg flex gap-2">
@@ -103,6 +119,8 @@ export default function LoginPage() {
         </div>
       )}
 
+      {chosen && (
+      <>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
@@ -148,10 +166,12 @@ export default function LoginPage() {
       <div className="mt-4">
         <InstallAppButton />
       </div>
+      </>
+      )}
 
       <p className="mt-6 text-center text-sm text-gray-500">
         Don&apos;t have an account?{" "}
-        <Link href="/register" className="text-[#1E6FD9] hover:text-[#1558B0] font-medium">
+        <Link href={chosen ? "/register?b=restaurant" : "/register"}className="text-[#1E6FD9] hover:text-[#1558B0] font-medium">
           Register
         </Link>
       </p>

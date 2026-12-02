@@ -75,7 +75,7 @@ export default function QrMenuOrderingPage() {
 
       <h2>Put your menu on every table tonight</h2>
       <p>
-        <Link href="/register">Register your restaurant</Link>, add your menu and print the QR codes. See{" "}
+        <Link href="/register?b=restaurant">Register your restaurant</Link>, add your menu and print the QR codes. See{" "}
         <Link href="/pricing">pricing</Link> or <Link href="/contact">contact us</Link> for help.
       </p>
 

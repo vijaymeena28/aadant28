@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { trackPixel } from "@/lib/meta-pixel";
 import { PRODUCT } from "@/lib/product";
 import { JUST_REGISTERED_KEY } from "@/lib/just-registered";
+import { BusinessChoice } from "@/components/business-choice";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -85,6 +86,9 @@ export default function RegisterPage() {
     <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Create your account</h1>
       <p className="text-gray-500 text-sm mb-6">Start managing your gym today</p>
+
+      {/* Chaaron business dikhte hain, yeh wala chuna hua — galat app mein account na bane */}
+      <BusinessChoice current="gym" page="register" />
 
       {error && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">

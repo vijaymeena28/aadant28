@@ -6,6 +6,7 @@ import { CircleCheck } from "lucide-react";
 import { JUST_REGISTERED_KEY, type JustRegistered } from "@/lib/just-registered";
 import { clearPageCache } from "@/lib/page-cache";
 import { InstallAppButton } from "@/components/install-app-button";
+import { BusinessChoice, rememberBusiness } from "@/components/business-choice";
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false);
@@ -59,6 +60,7 @@ export default function LoginPage() {
 
       // Billiard se login = billiard hi khule (admin bhi). Billiard club nahi hai toh dashboard setup pe bhejta hai
       clearPageCache();
+      rememberBusiness("billiard");
       let dest: string = "/dashboard";
       // Register pe trial code nahi chala tha — Subscription page pe kaaran dikhao, wahan dobara try
       if (justRegistered?.trialError) {
@@ -83,6 +85,9 @@ export default function LoginPage() {
     <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Welcome back</h1>
       <p className="text-gray-500 text-sm mb-6">Log in to your billiard dashboard</p>
+
+      {/* Chaaron business dikhte hain, yeh wala chuna hua — galat app mein login na ho */}
+      <BusinessChoice current="billiard" page="login" />
 
       {justRegistered && (
         <div role="status" className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-lg flex gap-2">

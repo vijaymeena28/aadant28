@@ -378,7 +378,7 @@ export default function FeaturesGuidePage() {
         <h2>6. How to get started</h2>
         <ul>
           <li>
-            <Link href="/register">Register your restaurant</Link> and choose a plan.
+            <Link href="/register?b=restaurant">Register your restaurant</Link> and choose a plan.
           </li>
           <li>Add your menu — dishes, prices and photos.</li>
           <li>Add your tables and print the QR codes.</li>

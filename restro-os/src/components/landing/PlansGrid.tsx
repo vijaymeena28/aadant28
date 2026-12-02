@@ -160,7 +160,7 @@ export function PricingTrust() {
 
 // Public pages (landing, /pricing) — button Register pe le jaata hai
 // business = hotel / billiard: unke plans, button unke register pe (features ki lambi list restaurant wali hai, isliye nahi)
-const REGISTER = { restaurant: "/register", hotel: "/hotel/register", billiard: "/billiard/register", gym: "/gym/register" };
+const REGISTER = { restaurant: "/register?b=restaurant",hotel: "/hotel/register", billiard: "/billiard/register", gym: "/gym/register" };
 
 export function PlansGrid({ plans, business = "restaurant" }: { plans: PlanBasic[]; business?: keyof typeof REGISTER }) {
   return (

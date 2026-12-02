@@ -20,8 +20,10 @@ const menuLinks = [
 ];
 
 // Log in / Register kahan le jaayein — home page pe Hotel/Billiard tab chuna ho toh woh app (alag app, isliye <a>)
+// none = abhi koi business chuna nahi — login / register page pe pehle business chunna padta hai
 const AUTH_LINKS = {
-  restaurant: { login: "/login", register: "/register", registerLong: "Register your restaurant" },
+  none: { login: "/login", register: "/register", registerLong: "Register your business" },
+  restaurant: { login: "/login?b=restaurant", register: "/register?b=restaurant", registerLong: "Register your restaurant" },
   hotel: { login: "/hotel/login", register: "/hotel/register", registerLong: "Register your hotel" },
   billiard: { login: "/billiard/login", register: "/billiard/register", registerLong: "Register your club" },
   gym: { login: "/gym/login", register: "/gym/register", registerLong: "Register your gym" },
@@ -29,10 +31,11 @@ const AUTH_LINKS = {
 
 // Dark blue header — logo left, naam center, login/register + menu right
 // initialBusiness = "hotel" / "billiard" — /hotel-software, /billiard-software page pe Log in / Register usi app wala
-export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusiness?: BusinessTab } = {}) {
+// Kuch na diya ho toh koi business chuna hua nahi — Log in / Register pe customer khud chunta hai
+export function LandingHeader({ initialBusiness = null }: { initialBusiness?: BusinessTab | null } = {}) {
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState(false);
-  const [business, setBusiness] = useState<BusinessTab>(initialBusiness);
+  const [business, setBusiness] = useState<BusinessTab | null>(initialBusiness);
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -40,22 +43,23 @@ export function LandingHeader({ initialBusiness = "restaurant" }: { initialBusin
     return () => window.removeEventListener("keydown", close);
   }, []);
 
-  // Home page ka tab (BusinessTabs) — baaki pages pe event aata hi nahi, restaurant hi rehta hai
+  // Home page ka tab (BusinessTabs) — jab tak customer tab na chune, koi business nahi (null)
   useEffect(() => {
+    const isTab = (v: unknown): v is BusinessTab => v === "restaurant" || v === "hotel" || v === "billiard" || v === "gym";
     const onTab = (e: Event) => {
       const d = (e as CustomEvent).detail;
-      setBusiness(d === "hotel" || d === "billiard" || d === "gym" ? d : "restaurant");
+      setBusiness(isTab(d) ? d : null);
     };
     window.addEventListener(BUSINESS_TAB_EVENT, onTab);
     // aadant28.in/#hotel ya #billiard link se seedha aaye — tab ka event chhoot bhi jaaye toh bhi
-    if (window.location.pathname === "/" && (window.location.hash === "#hotel" || window.location.hash === "#billiard" || window.location.hash === "#gym")) {
-      setBusiness(window.location.hash.slice(1) as BusinessTab);
-    }
+    const hash = window.location.hash.slice(1);
+    if (window.location.pathname === "/" && isTab(hash)) setBusiness(hash);
     return () => window.removeEventListener(BUSINESS_TAB_EVENT, onTab);
   }, []);
 
-  const auth = AUTH_LINKS[business];
-  const AuthLink = business === "restaurant" ? Link : "a";
+  const auth = AUTH_LINKS[business ?? "none"];
+  // Hotel / Billiard / Gym alag app hain — unke liye poora page load (<a>)
+  const AuthLink = !business || business === "restaurant" ? Link : "a";
 
   return (
     <header className="sticky top-0 z-40 bg-[#0F2E57] text-white shadow-[0_6px_20px_-12px_rgba(11,37,69,0.8)]">
