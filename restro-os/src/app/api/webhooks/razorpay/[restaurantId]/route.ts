@@ -19,7 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
   }
 
   try {
-    await handlePaymentEvent(JSON.parse(raw));
+    await handlePaymentEvent(JSON.parse(raw), restaurantId); // sirf isi restaurant ke apne Razorpay payments
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Restaurant webhook error:", error);

@@ -21,7 +21,7 @@ export async function POST(request: Request) {
 
   try {
     const event = JSON.parse(raw);
-    await handlePaymentEvent(event);
+    await handlePaymentEvent(event, null); // null = platform webhook: sirf RAZORPAY_PLATFORM payments
 
     // AADANT28 subscription payment — sirf isi (platform) webhook se, restaurant ke webhook se nahi
     if (event.event === "payment.captured" || event.event === "order.paid") {

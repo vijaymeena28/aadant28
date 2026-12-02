@@ -134,7 +134,9 @@ export function verifyCheckoutSignature(
 
 // AADANT28 ke apne Razorpay account ka checkout (subscription) signature
 export function verifyPlatformCheckout(razorpayOrderId: string, razorpayPaymentId: string, signature: string) {
-  const expected = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET || "")
+  const secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!secret) return false; // secret na ho toh koi signature sahi nahi — khaali key se bana signature koi bhi bana sakta hai
+  const expected = createHmac("sha256", secret)
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
     .digest("hex");
   return safeEqual(expected, signature);
@@ -277,10 +279,20 @@ export async function markOrderPaid(params: {
   return activated;
 }
 
-// Webhook se — Razorpay order id se payment dhundho
-export async function markPaidByRazorpayOrder(razorpayOrderId: string, razorpayPaymentId: string) {
+// Webhook se — Razorpay order id se payment dhundho.
+// ownerRestaurantId = jis owner ke webhook pe event aaya (uske apne secret se sign hua); null = AADANT28 ka platform webhook.
+// Owner apna secret khud jaanta hai, isliye uske webhook se sirf USI ke RAZORPAY_OWN payment paid ho sakte hain —
+// warna koi bhi owner kisi doosre business ke order ko bina paise "paid" kar deta.
+export async function markPaidByRazorpayOrder(razorpayOrderId: string, razorpayPaymentId: string, ownerRestaurantId: string | null) {
   const payment = await db.onlinePayment.findUnique({ where: { razorpayOrderId } });
   if (!payment) return false;
+  const allowed = ownerRestaurantId
+    ? payment.restaurantId === ownerRestaurantId && payment.mode === "RAZORPAY_OWN"
+    : payment.mode === "RAZORPAY_PLATFORM";
+  if (!allowed) {
+    console.warn("Razorpay webhook ignored: payment does not belong to this webhook", { razorpayOrderId, ownerRestaurantId });
+    return false;
+  }
   return markOrderPaid({ orderId: payment.orderId, razorpayPaymentId });
 }
 
@@ -312,9 +324,9 @@ type RazorpayEvent = {
   };
 };
 
-export async function handlePaymentEvent(event: RazorpayEvent) {
+export async function handlePaymentEvent(event: RazorpayEvent, ownerRestaurantId: string | null) {
   if (event.event !== "payment.captured" && event.event !== "order.paid") return;
   const paymentId = event.payload?.payment?.entity?.id;
   const orderId = event.payload?.payment?.entity?.order_id || event.payload?.order?.entity?.id;
-  if (paymentId && orderId) await markPaidByRazorpayOrder(orderId, paymentId);
+  if (paymentId && orderId) await markPaidByRazorpayOrder(orderId, paymentId, ownerRestaurantId);
 }

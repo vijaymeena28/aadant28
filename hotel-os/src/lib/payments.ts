@@ -17,7 +17,9 @@ export function platformClient() {
 
 // Checkout ke baad signature check
 export function verifyPlatformCheckout(razorpayOrderId: string, razorpayPaymentId: string, signature: string) {
-  const expected = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET || "")
+  const secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!secret) return false; // secret na ho toh koi signature sahi nahi — khaali key se bana signature koi bhi bana sakta hai
+  const expected = createHmac("sha256", secret)
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
     .digest("hex");
   const ab = Buffer.from(expected);
