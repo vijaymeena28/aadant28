@@ -9,20 +9,20 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   // Baaki pages ka title "Pricing | AADANT28" jaisa bane
-  title: { default: "AADANT28 (Aadant 28) — Restaurant & Hotel Management Software", template: "%s | AADANT28" },
+  title: { default: "AADANT28 (Aadant 28) — Restaurant, Hotel, Billiard & Gym Software", template: "%s | AADANT28" },
   description: SITE_DESCRIPTION,
   applicationName: "AADANT28",
   keywords: ["Aadant", "AADANT28", "Aadant28", "Aadant 28", "restaurant management software", "restaurant POS software", "restaurant billing software", "hotel management software", "QR menu ordering", "restaurant billing", "KOT", "hotel booking software", "GST billing", "Jaipur"],
   openGraph: {
     type: "website",
     siteName: "AADANT28",
-    title: "AADANT28 (Aadant 28) — Restaurant & Hotel Management Software",
+    title: "AADANT28 (Aadant 28) — Restaurant, Hotel, Billiard & Gym Software",
     description: SITE_DESCRIPTION,
     url: SITE_URL,
     locale: "en_IN",
     images: [{ url: "/logo-full.png", alt: "AADANT28" }],
   },
-  twitter: { card: "summary", title: "AADANT28 (Aadant 28) — Restaurant & Hotel Management Software", description: SITE_DESCRIPTION, images: ["/logo-full.png"] },
+  twitter: { card: "summary", title: "AADANT28 (Aadant 28) — Restaurant, Hotel, Billiard & Gym Software", description: SITE_DESCRIPTION, images: ["/logo-full.png"] },
   // App install (manifest) sirf dashboard/login/admin pe — customer ke QR page pe "Install app" na aaye
   // Google Search Console + Bing Webmaster ka "HTML tag" code — Vercel env mein daalo (sirf content="..." wala hissa)
   verification: {

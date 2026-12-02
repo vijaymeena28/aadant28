@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "AADANT28 Gym (Aadant) — Gym Management Software",
-  description: "AADANT28 (Aadant) gym software — table timers per player, QR start, food orders, KOT and GST bills",
+  description: "AADANT28 (Aadant) gym software — members, plans, dues, renewals, WhatsApp reminders, QR attendance and UPI renewal",
   icons: { icon: "/gym/logo-icon.png", apple: "/gym/apple-touch-icon.png" },
 };
 
