@@ -6,18 +6,26 @@ import { useRouter } from "next/navigation";
 import { trackPixel } from "@/lib/meta-pixel";
 import { PRODUCT } from "@/lib/product";
 import { JUST_REGISTERED_KEY } from "@/lib/just-registered";
-import { BusinessChoice } from "@/components/business-choice";
+import { BusinessChoice, BusinessPopup, businessPath, type Business } from "@/components/business-choice";
+import { PasswordInput } from "@/components/password-input";
+
+const BUSINESSES: Business[] = ["restaurant", "hotel", "billiard", "gym"];
+// Meta ads ko kis product ka signup bataya jaaye (har app ke lib/product.ts jaisa)
+const PRODUCT_OF: Record<Business, string> = { restaurant: PRODUCT, hotel: "HOTEL", billiard: "BILLIARD", gym: "GYM" };
 
 export default function RegisterPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // /register bina chune khule (footer, trial code ka link) toh pehle business chunna padta hai —
-  // warna hotel wala galti se restaurant ka account bana leta. Restaurant = link mein ?b=restaurant.
-  const [chosen, setChosen] = useState(false);
+  // /register bina chune bhi khulta hai (footer, trial code ka link). Form hamesha khula rehta hai;
+  // bina business chune Create Account dabaye toh "Select your business" popup aata hai aur chunte hi usi business ka account banta hai —
+  // warna hotel wala galti se restaurant ka account bana leta. Pehle se chuna hua = link mein ?b=...
+  const [business, setBusiness] = useState<Business | null>(null);
+  const [ask, setAsk] = useState(false);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("b") === "restaurant") setChosen(true);
+    const b = new URLSearchParams(window.location.search).get("b") as Business | null;
+    if (b && BUSINESSES.includes(b)) setBusiness(b);
   }, []);
 
   const [form, setForm] = useState({
@@ -43,13 +51,19 @@ export default function RegisterPage() {
     setError("");
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!business) return setAsk(true);
+    register(business);
+  };
+
+  // Chune hue business ke app mein account (hotel / billiard / gym alag app hain — /hotel/api/..., /billiard/api/..., /gym/api/...)
+  const register = async (b: Business) => {
     setLoading(true);
     setError("");
 
     try {
-      const res = await fetch("/api/auth/register", {
+      const res = await fetch(businessPath(b, "/api/auth/register"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, trialCode: trialCode.trim() || undefined }),
@@ -64,7 +78,7 @@ export default function RegisterPage() {
       }
 
       // Meta ads ko batao — naya signup (isi tarah ke aur log laata hai)
-      trackPixel("CompleteRegistration", { content_name: PRODUCT });
+      trackPixel("CompleteRegistration", { content_name: PRODUCT_OF[b] });
 
       // Account ban gaya — ab login page pe "account ban gaya, ab login karo" message (email pehle se bhara).
       // Trial code na chala ho toh login ke baad Subscription page pe kaaran dikhta hai.
@@ -82,7 +96,7 @@ export default function RegisterPage() {
       } catch {
         // Storage band ho (private mode) — message phir bhi dikhega, bas email khud bharna hoga
       }
-      router.push("/login?registered=1");
+      router.push(`/login?registered=1&b=${b}`);
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);
@@ -92,9 +106,9 @@ export default function RegisterPage() {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Create your account</h1>
-      <p className="text-gray-500 text-sm mb-6">{chosen ? "Start managing your restaurant today" : "Start managing your business today"}</p>
+      <p className="text-gray-500 text-sm mb-6">{business ? `Start managing your ${business === "billiard" ? "billiard club" : business} today` : "Start managing your business today"}</p>
 
-      <BusinessChoice current={chosen ? "restaurant" : null} page="register" />
+      <BusinessChoice current={business} page="register" onChoose={setBusiness} />
 
       {error && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
@@ -102,7 +116,6 @@ export default function RegisterPage() {
         </div>
       )}
 
-      {chosen && (
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
@@ -125,23 +138,14 @@ export default function RegisterPage() {
             value={form.email}
             onChange={handleChange}
             required
-            placeholder="rahul@restaurant.com"
+            placeholder={`rahul@${business || "example"}.com`}
             className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
           />
         </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-          <input
-            type="password"
-            name="password"
-            value={form.password}
-            onChange={handleChange}
-            required
-            minLength={8}
-            placeholder="Minimum 8 characters"
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
-          />
+          <PasswordInput value={form.password} onChange={handleChange} minLength={8} placeholder="Minimum 8 characters" autoComplete="new-password" />
         </div>
 
         <div>
@@ -185,14 +189,25 @@ export default function RegisterPage() {
           {loading ? "Creating account..." : "Create Account"}
         </button>
       </form>
-      )}
 
       <p className="mt-6 text-center text-sm text-gray-500">
         Already have an account?{" "}
-        <Link href={chosen ? "/login?b=restaurant" : "/login"}className="text-[#1E6FD9] hover:text-[#1558B0] font-medium">
+        <Link href={business ? `/login?b=${business}` : "/login"} className="text-[#1E6FD9] hover:text-[#1558B0] font-medium">
           Login
         </Link>
       </p>
+
+      {ask && (
+        <BusinessPopup
+          action="create your account"
+          onClose={() => setAsk(false)}
+          onChoose={(b) => {
+            setBusiness(b);
+            setAsk(false);
+            register(b);
+          }}
+        />
+      )}
     </div>
   );
 }

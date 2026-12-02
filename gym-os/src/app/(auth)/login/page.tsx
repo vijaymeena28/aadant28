@@ -7,6 +7,7 @@ import { JUST_REGISTERED_KEY, type JustRegistered } from "@/lib/just-registered"
 import { clearPageCache } from "@/lib/page-cache";
 import { InstallAppButton } from "@/components/install-app-button";
 import { BusinessChoice, rememberBusiness } from "@/components/business-choice";
+import { PasswordInput } from "@/components/password-input";
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false);
@@ -131,15 +132,7 @@ export default function LoginPage() {
               Forgot password?
             </Link>
           </div>
-          <input
-            type="password"
-            name="password"
-            value={form.password}
-            onChange={handleChange}
-            required
-            placeholder="Enter your password"
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
-          />
+          <PasswordInput value={form.password} onChange={handleChange} placeholder="Enter your password" autoComplete="current-password" />
         </div>
 
         <button
