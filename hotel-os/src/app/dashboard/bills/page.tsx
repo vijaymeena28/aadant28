@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Link2, MessageCircle, Printer, Receipt, Search, Users } from "lucide-react";
+import { FileSpreadsheet, Link2, MessageCircle, Printer, Receipt, Search, Users } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
 import { peekCache, putCache } from "@/lib/page-cache";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
@@ -11,7 +11,8 @@ import { api, inr, shortDate } from "@/lib/hotel/ui";
 import { sendWhatsApp } from "@/lib/hotel/wa-share";
 import { DateFilter, dayHeading, groupByDay, rangeQuery, type DateRange } from "../date-filter";
 
-// Saare bill ek jagah — dhoondho, print karo, WhatsApp pe bhejo, link copy karo
+// Saare bill ek jagah — dhoondho, print karo, WhatsApp pe bhejo, link copy karo.
+// "Print list" / "Excel" — chuni hui dates ki poori list (din ki check-out report)
 
 interface Bill {
   id: string;
@@ -59,6 +60,18 @@ export default function BillsPage() {
   const [view, setView] = useState<string>("final");
   const [q, setQ] = useState("");
   const [range, setRange] = useState<DateRange>(null);
+  // Reports page se aaye (?from=&to=) — wahi dates chuni hui; filter ko naye value se dobara banao
+  const [filterKey, setFilterKey] = useState(0);
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    const from = p.get("from") || "";
+    const to = p.get("to") || "";
+    const ok = /^\d{4}-\d{2}-\d{2}$/;
+    if (ok.test(from) && ok.test(to) && from <= to) {
+      setRange({ from, to });
+      setFilterKey(1);
+    }
+  }, []);
   const cacheKey = `hotel-bills:${view}`;
   const [data, setData] = useState<Data | null>(() => peekCache(cacheKey) ?? null);
   const [loading, setLoading] = useState(true);
@@ -86,12 +99,72 @@ export default function BillsPage() {
   };
 
   const running = view === "running";
+  const hasBills = !!data && data.bills.length > 0;
+  const listTitle = running ? "Guests in house" : view === "due" ? "Payment due" : "Check-out report";
+  const listDates = range ? (range.from === range.to ? shortDate(range.from) : `${shortDate(range.from)} – ${shortDate(range.to)}`) : "All dates";
 
   return (
     <div>
-      <div className="mb-4">
-        <h1 className="text-2xl font-bold text-gray-900 mb-1">Bills</h1>
-        <p className="text-gray-500 text-sm">Find any bill, print it or send it on WhatsApp</p>
+      <style>{`@media print { aside, .no-print, [data-sonner-toaster] { display: none !important } main { margin: 0 !important; padding: 0 !important } @page { size: A4 landscape; margin: 8mm } }`}</style>
+
+      {/* Sirf print mein — poori list ek table mein */}
+      {hasBills && (
+        <div className="hidden print:block">
+          <h2 className="text-lg font-bold mb-2">{listTitle} · {listDates}</h2>
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="text-left border-b border-gray-400">
+                {["#", running ? "Check-in" : "Checked out", "Bill no.", "Guest", "Mobile", "Room", "Stay", "Nights"].map((h) => (
+                  <th key={h} className="px-1.5 py-1 font-semibold">{h}</th>
+                ))}
+                {["Bill total", "Received", "Due"].map((h) => (
+                  <th key={h} className="px-1.5 py-1 font-semibold text-right">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.bills.map((b, i) => (
+                <tr key={b.id} className="border-b border-gray-200">
+                  <td className="px-1.5 py-1">{i + 1}</td>
+                  <td className="px-1.5 py-1 whitespace-nowrap">{shortDate(b.day)}</td>
+                  <td className="px-1.5 py-1 whitespace-nowrap">{b.billNumber ?? "Running"}</td>
+                  <td className="px-1.5 py-1">{b.guestName}</td>
+                  <td className="px-1.5 py-1">{b.guestPhone}</td>
+                  <td className="px-1.5 py-1">{b.roomNumber}</td>
+                  <td className="px-1.5 py-1 whitespace-nowrap">{shortDate(b.checkIn)} → {shortDate(b.checkOut)}</td>
+                  <td className="px-1.5 py-1">{b.nights}</td>
+                  <td className="px-1.5 py-1 text-right">{inr(b.total)}</td>
+                  <td className="px-1.5 py-1 text-right">{inr(b.paid)}</td>
+                  <td className="px-1.5 py-1 text-right">{b.due > 0.5 ? inr(b.due) : "—"}</td>
+                </tr>
+              ))}
+              <tr className="font-bold border-t border-gray-400">
+                <td className="px-1.5 py-1.5" colSpan={8}>Total · {data.totals.count} {running ? "guest" : "bill"}{data.totals.count === 1 ? "" : "s"}</td>
+                <td className="px-1.5 py-1.5 text-right">{inr(data.totals.total)}</td>
+                <td className="px-1.5 py-1.5 text-right">{inr(data.totals.paid)}</td>
+                <td className="px-1.5 py-1.5 text-right">{inr(data.totals.due)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="no-print">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-1">Bills</h1>
+          <p className="text-gray-500 text-sm">Find any bill, print it or send it on WhatsApp. Choose a date to print that day&apos;s check-out report.</p>
+        </div>
+        {hasBills && (
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => window.print()} className={`${action} border-gray-200 bg-white hover:bg-gray-50`}>
+              <Printer className="w-4 h-4" aria-hidden="true" /> Print list
+            </button>
+            <a href={`/hotel/api/bills?view=${view}&q=${encodeURIComponent(q.trim())}${rangeQuery(range)}&format=xlsx`} className={`${action} border-gray-200 bg-white hover:bg-gray-50`}>
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> Excel
+            </a>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
@@ -122,7 +195,7 @@ export default function BillsPage() {
             className="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]"
           />
         </label>
-        <DateFilter value={range} onChange={setRange} />
+        <DateFilter key={filterKey} value={range} onChange={setRange} />
       </div>
 
       {data && data.totals.count > 0 && (
@@ -231,6 +304,7 @@ export default function BillsPage() {
           </div>
         ))
       )}
+      </div>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import { db } from "@/lib/db";
-import { addDays, computeBill, dateKey, money, nightsBetween, parseDateKey } from "@/lib/hotel";
+import { addDays, computeBill, dateKey, money, nightsBetween, parseDateKey, rateForNights } from "@/lib/hotel";
 import { istDayEnd, istDayStart } from "@/lib/hotel/date-range";
 import { TAX_SELECT, readBreakup, readTax } from "@/lib/hotel/tax";
 
 // Reports ka hisaab — ek property (outlet), IST dates [from, to] dono shamil.
 // Kamai = jin bills ka check-out in dino mein hua. Occupancy = in dino ki bhari raatein.
+// Roz ka hisaab: room ka kiraya raat-raat (jis raat ruka), bill check-out ke din, paisa jis din mila.
 
 export type ReportRange = { from: string; to: string };
 
@@ -34,7 +35,22 @@ export async function hotelReport(outletId: string, r: ReportRange) {
     // Bhari raatein — check-in / check-out wali bookings jo in dino se takraati hain
     db.booking.findMany({
       where: { outletId, status: { in: ["CHECKED_IN", "CHECKED_OUT"] }, checkIn: { lt: endExclusive }, checkOut: { gt: from } },
-      select: { checkIn: true, checkOut: true },
+      select: {
+        status: true,
+        checkIn: true,
+        checkOut: true,
+        ratePerNight: true,
+        nightRates: true,
+        extraBeds: true,
+        extraBedRate: true,
+        mealRate: true,
+        adults: true,
+        children: true,
+        discount: true,
+        roomCharges: true,
+        extraCharges: true,
+        taxBreakup: true,
+      },
     }),
     // Kamai — in dino check-out hue bills
     db.booking.findMany({
@@ -59,14 +75,34 @@ export async function hotelReport(outletId: string, r: ReportRange) {
   ]);
   const taxSettings = readTax(outlet?.restaurant);
 
-  // Har din kitne room bhare
-  const perDay = new Map<string, { occupied: number; revenue: number }>();
-  for (let i = 0; i < days; i++) perDay.set(dateKey(addDays(from, i)), { occupied: 0, revenue: 0 });
+  // Har din kitne room bhare + us raat ka room kiraya (discount ke baad, service charge ke saath, GST ke bina)
+  const perDay = new Map<string, { occupied: number; revenue: number; roomIncome: number; received: number }>();
+  for (let i = 0; i < days; i++) perDay.set(dateKey(addDays(from, i)), { occupied: 0, revenue: 0, roomIncome: 0, received: 0 });
   for (const s of stays) {
-    for (let d = s.checkIn < from ? from : s.checkIn; d < s.checkOut && d < endExclusive; d = addDays(d, 1)) {
-      const row = perDay.get(dateKey(d));
-      if (row) row.occupied++;
+    const nights = nightsBetween(s.checkIn, s.checkOut);
+    // Raat-raat ka kiraya (rate calendar + extra bed + meal plan) — discount / service charge usi anupaat mein baantte hain
+    const perNight = rateForNights(s, nights).map((rate) => rate + s.extraBeds * Number(s.extraBedRate ?? 0) + Number(s.mealRate ?? 0) * (s.adults + s.children));
+    const gross = perNight.reduce((sum, x) => sum + x, 0);
+    let net: number;
+    if (s.status === "CHECKED_OUT" && s.roomCharges != null) {
+      // Bill band — wahi rakam jo "Room revenue" mein ginti hai
+      net = Number(s.roomCharges) - Number(s.discount ?? 0) + readBreakup(s.taxBreakup, Number(s.extraCharges ?? 0)).roomService;
+    } else {
+      // Abhi ruka hua — ab tak ke rate se
+      const live = computeBill({ ...s, charges: [], payments: [] }, taxSettings);
+      net = live.taxable + live.roomService;
     }
+    for (let i = 0; i < nights; i++) {
+      const row = perDay.get(dateKey(addDays(s.checkIn, i)));
+      if (!row) continue;
+      row.occupied++;
+      row.roomIncome += gross > 0 ? (perNight[i] / gross) * net : net / nights;
+    }
+  }
+  // Paisa — jis din (IST) mila
+  for (const p of payments) {
+    const row = perDay.get(dateKey(new Date(p.createdAt.getTime() + 5.5 * 3600_000)));
+    if (row) row.received += Number(p.amount);
   }
   const roomNightsSold = Array.from(perDay.values()).reduce((sum, d) => sum + d.occupied, 0);
 
@@ -130,7 +166,9 @@ export async function hotelReport(outletId: string, r: ReportRange) {
       day,
       occupied: v.occupied,
       occupancy: roomCount ? Math.round((v.occupied / roomCount) * 100) : 0,
+      roomIncome: money(v.roomIncome),
       revenue: money(v.revenue),
+      received: money(v.received),
     })),
   };
 }

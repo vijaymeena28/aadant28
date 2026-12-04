@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ClipboardList, FileSpreadsheet } from "lucide-react";
+import { ClipboardList, FileSpreadsheet, Receipt } from "lucide-react";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { api, btnPrimary, btnSoft, inr, shortDate, peekApi } from "@/lib/hotel/ui";
 import { DateFilter, type DateRange } from "../date-filter";
@@ -28,7 +28,7 @@ interface Report {
   received: number;
   byMethod: { method: string; amount: number }[];
   bySource: { source: string; label: string; bookings: number; revenue: number }[];
-  daily: { day: string; occupied: number; occupancy: number; revenue: number }[];
+  daily: { day: string; occupied: number; occupancy: number; roomIncome: number; revenue: number; received: number }[];
 }
 
 const METHOD: Record<string, string> = { CASH: "Cash", UPI: "UPI", CARD: "Card", ONLINE: "Online (Razorpay)", OTHER: "Other" };
@@ -47,7 +47,7 @@ export default function ReportsPage() {
   }, [range]);
 
   const q = r ? `from=${r.from}&to=${r.to}` : "";
-  const maxRev = r ? Math.max(1, ...r.daily.map((d) => d.revenue)) : 1;
+  const maxRev = r ? Math.max(1, ...r.daily.map((d) => d.roomIncome)) : 1;
 
   const card = (label: string, value: string, sub?: string, tone = "text-gray-900") => (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
@@ -69,6 +69,11 @@ export default function ReportsPage() {
             <a href={`/hotel/api/reports/gst?${q}`} className={`${btnPrimary} inline-flex items-center gap-2`}>
               <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> GST Excel
             </a>
+          )}
+          {r && (
+            <Link href={`/dashboard/bills?${q}`} className={`${btnSoft} inline-flex items-center gap-2`}>
+              <Receipt className="w-4 h-4" aria-hidden="true" /> Check-out bills
+            </Link>
           )}
           <Link href="/dashboard/register" className={`${btnSoft} inline-flex items-center gap-2`}>
             <ClipboardList className="w-4 h-4" aria-hidden="true" /> Guest register
@@ -108,6 +113,7 @@ export default function ReportsPage() {
                   </tbody>
                 </table>
               )}
+              <p className="text-xs text-gray-500 mt-2">A payment is counted on the day it was received.</p>
             </section>
             <section className="bg-white rounded-xl border border-gray-200 p-4">
               <h2 className="font-semibold text-gray-900 mb-2">Where bookings came from</h2>
@@ -128,19 +134,35 @@ export default function ReportsPage() {
 
           <section className="bg-white rounded-xl border border-gray-200 p-4 overflow-x-auto">
             <h2 className="font-semibold text-gray-900 mb-2">Day by day</h2>
-            <table className="w-full text-sm min-w-[520px]">
-              <thead><tr className="text-left text-xs text-gray-500"><th className="py-1 font-medium">Day</th><th className="py-1 font-medium">Rooms occupied</th><th className="py-1 font-medium text-right">Income</th><th className="py-1 w-1/3" aria-hidden="true" /></tr></thead>
+            <table className="w-full text-sm min-w-[720px]">
+              <thead>
+                <tr className="text-left text-xs text-gray-500">
+                  <th className="py-1 font-medium">Day</th>
+                  <th className="py-1 font-medium">Rooms occupied</th>
+                  <th className="py-1 font-medium text-right">Room income</th>
+                  <th className="py-1 w-1/5" aria-hidden="true" />
+                  <th className="py-1 font-medium text-right">Bills closed</th>
+                  <th className="py-1 font-medium text-right">Money received</th>
+                </tr>
+              </thead>
               <tbody className="divide-y">
                 {r.daily.map((d) => (
                   <tr key={d.day}>
                     <td className="py-1.5">{new Date(`${d.day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</td>
                     <td className="py-1.5">{d.occupied} / {r.rooms} <span className="text-gray-400">({d.occupancy}%)</span></td>
-                    <td className="py-1.5 text-right font-medium">{d.revenue ? inr(d.revenue) : "—"}</td>
-                    <td className="py-1.5 pl-3"><div className="h-2.5 rounded-full bg-[#E8F3FE]"><div className="h-2.5 rounded-full bg-[#1E6FD9]" style={{ width: `${(d.revenue / maxRev) * 100}%` }} /></div></td>
+                    <td className="py-1.5 text-right font-medium">{d.roomIncome ? inr(d.roomIncome) : "—"}</td>
+                    <td className="py-1.5 pl-3"><div className="h-2.5 rounded-full bg-[#E8F3FE]"><div className="h-2.5 rounded-full bg-[#1E6FD9]" style={{ width: `${(d.roomIncome / maxRev) * 100}%` }} /></div></td>
+                    <td className="py-1.5 text-right">{d.revenue ? inr(d.revenue) : "—"}</td>
+                    <td className="py-1.5 text-right font-medium text-green-700">{d.received ? inr(d.received) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            <ul className="text-xs text-gray-500 mt-3 space-y-0.5">
+              <li><b>Room income</b> — room rent of each night, shown on the night the guest stayed (after discount, without GST). Guests still in house are counted too.</li>
+              <li><b>Bills closed</b> — full bill (room + extras + GST) of guests who checked out that day.</li>
+              <li><b>Money received</b> — payments taken that day (advance, in between or at check-out).</li>
+            </ul>
           </section>
         </>
       )}

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
@@ -9,6 +10,7 @@ import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 import { appOrigin, newToken } from "@/lib/hotel/requests";
 
 // Bills page — view: final (check-out ho gaye) / running (ruke hue, abhi tak ka) / due (check-out ho gaya, paisa baaki)
+// ?format=xlsx — wahi list Excel mein (din ki check-out report)
 const IST = 5.5 * 3600_000;
 const istKey = (d: Date) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
 
@@ -98,6 +100,34 @@ export async function GET(request: Request) {
       : [];
 
     const sum = (k: "total" | "paid" | "due") => money(bills.reduce((s, b) => s + (k === "due" ? Math.max(0, b.due) : b[k]), 0));
+
+    if (url.searchParams.get("format") === "xlsx") {
+      const title = running ? "Guests in house" : view === "due" ? "Payment due" : "Check-out report";
+      const from = url.searchParams.get("from");
+      const to = url.searchParams.get("to");
+      const dates = range && from && to ? (from === to ? from : `${from} to ${to}`) : "All dates";
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet(title);
+      ws.addRow([`${title} — ${dates}`]).font = { bold: true, size: 14 };
+      ws.addRow([]);
+      ws.addRow(["S.No", running ? "Check-in" : "Checked out", "Bill no.", "Booking", "Guest", "Mobile", "Room", "Room type", "Check-in", "Check-out", "Nights", "Bill total", "Received", "Due"]).font = { bold: true };
+      bills.forEach((b, i) => {
+        ws.addRow([i + 1, b.day, b.billNumber ?? "Running", b.bookingNumber, b.guestName, b.guestPhone, b.roomNumber, b.roomType, b.checkIn, b.checkOut, b.nights, b.total, b.paid, Math.max(0, b.due)]);
+      });
+      ws.addRow(["", "", "", "", "Total", "", "", "", "", "", "", sum("total"), sum("paid"), sum("due")]).font = { bold: true };
+      ws.columns.forEach((c, i) => {
+        c.width = [6, 13, 11, 11, 24, 13, 7, 16, 12, 12, 8, 12, 12, 12][i] ?? 12;
+      });
+      ws.views = [{ state: "frozen", ySplit: 3 }];
+      const buf = await wb.xlsx.writeBuffer();
+      return new Response(buf as ArrayBuffer, {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${title.replace(/ /g, "-")}-${dates.replace(/ /g, "-")}.xlsx"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
     return NextResponse.json({
       success: true,
       data: {
