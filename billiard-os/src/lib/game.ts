@@ -13,6 +13,7 @@ import {
   playerLabel,
   playerShares,
   round2,
+  splitEven,
   withTax,
   type GamePayMethod,
   type GamePricing,
@@ -43,13 +44,23 @@ export const gameInclude = {
 type GameRow = Prisma.GameSessionGetPayload<{ include: typeof gameInclude }>;
 
 // Game ka rate (shuru hote waqt table se copy hua)
-function pricingOf(s: { ratePerHour: Prisma.Decimal; basePlayers: number; extraRate: Prisma.Decimal; capFrom: number | null; capRate: Prisma.Decimal | null }): GamePricing {
+function pricingOf(s: {
+  ratePerHour: Prisma.Decimal;
+  basePlayers: number;
+  extraRate: Prisma.Decimal;
+  capFrom: number | null;
+  capRate: Prisma.Decimal | null;
+  mode: string;
+  frameRate: Prisma.Decimal | null;
+}): GamePricing & { mode: string; frameRate: number | null } {
   return {
     ratePerHour: num(s.ratePerHour),
     basePlayers: s.basePlayers,
     extraRate: num(s.extraRate),
     capFrom: s.capFrom,
     capRate: s.capRate == null ? null : num(s.capRate),
+    mode: s.mode,
+    frameRate: s.frameRate == null ? null : num(s.frameRate),
   };
 }
 
@@ -72,6 +83,7 @@ export function sessionView(s: GameRow, now = new Date()): GameView {
     .filter((p) => p.status !== "CANCELLED")
     .map((p) => ({
       id: p.id,
+      payerName: p.payerName,
       kind: p.kind,
       playAmount: num(p.playAmount),
       minTopUp: num(p.minTopUp),
@@ -111,13 +123,15 @@ export function sessionView(s: GameRow, now = new Date()): GameView {
 }
 
 // In players ka timer abhi rok do — har ek ka minute/paisa jama (baaki players ke saath baanta hua)
+// FRAME mein paisa time se nahi — frame ka rate players mein barabar
 async function freezePlayers(tx: Prisma.TransactionClient, game: GameRow, ids: string[], now: Date) {
   const shares = playerShares(game.players, pricingOf(game), now.getTime());
+  const frameShares = splitEven(num(game.frameRate), game.players.length);
   const amounts = new Map<string, number>();
-  for (const p of game.players) {
+  for (const [i, p] of game.players.entries()) {
     if (!ids.includes(p.id) || p.leftAt) continue;
     const sh = shares.get(p.id)!;
-    const amount = Math.round(sh.amount);
+    const amount = game.mode === "FRAME" ? frameShares[i] ?? 0 : Math.round(sh.amount);
     await tx.gamePlayer.update({ where: { id: p.id }, data: { leftAt: now, minutes: msToMinutes(sh.ms), amount } });
     amounts.set(p.id, amount);
   }
@@ -182,10 +196,13 @@ export async function startGame(params: {
         gameCapFrom: true,
         gameCapRate: true,
         gameMinCharge: true,
+        gameMode: true,
+        gameFrameRate: true,
         outlet: { select: { restaurant: { select: { gameTaxPercent: true } } } },
       },
     });
-    if (!table?.gameKind || table.gameRatePerHour == null) throw new GameError("This is not a game table", 404);
+    if (!table || !isGameTable(table)) throw new GameError("This is not a game table", 404);
+    const frame = table.gameMode === "FRAME";
     if (await activeGame(tableId, tx)) throw new GameError("A game is already running on this table", 409);
 
     const pending = via === "QR" && params.needsApproval;
@@ -197,16 +214,19 @@ export async function startGame(params: {
         tableId,
         number,
         status: pending ? "PENDING" : "RUNNING",
-        ratePerHour: table.gameRatePerHour,
+        mode: table.gameMode,
+        frameRate: frame ? table.gameFrameRate : null,
+        ratePerHour: frame ? 0 : table.gameRatePerHour ?? 0,
         basePlayers: table.gameBasePlayers,
         extraRate: table.gameExtraRate,
         capFrom: table.gameCapFrom,
         capRate: table.gameCapRate,
-        minCharge: table.gameMinCharge,
+        minCharge: frame ? 0 : table.gameMinCharge,
         taxPercent: table.outlet.restaurant.gameTaxPercent,
         startedVia: via,
         startedAt: pending ? null : now,
-        players: { create: names.map((name) => ({ name, joinedAt: now, addedVia: via })) },
+        // createdAt +1ms har player — list usi order mein rahe jisme naam daale (joinedAt sabka same, timer saath)
+        players: { create: names.map((name, i) => ({ name, joinedAt: now, createdAt: new Date(now.getTime() + i), addedVia: via })) },
       },
       include: gameInclude,
     });
@@ -236,7 +256,7 @@ export async function addPlayers(sessionId: string, outletId: string, rawNames: 
     const playing = game.players.filter((p) => !p.leftAt).length;
     if (playing + names.length > MAX_PLAYERS) throw new GameError(`At most ${MAX_PLAYERS} players at a time`);
     const now = new Date();
-    await tx.gamePlayer.createMany({ data: names.map((name) => ({ sessionId, name, joinedAt: now, addedVia: via })) });
+    await tx.gamePlayer.createMany({ data: names.map((name, i) => ({ sessionId, name, joinedAt: now, createdAt: new Date(now.getTime() + i), addedVia: via })) });
     return tx.gameSession.findUniqueOrThrow({ where: { id: sessionId }, include: gameInclude });
   });
 }
@@ -303,12 +323,17 @@ export async function resumePlayer(sessionId: string, outletId: string, playerId
   });
 }
 
-// Bina payment game band (galti se shuru hua) — koi payment hua ho toh nahi
-export async function cancelGame(sessionId: string, outletId: string) {
+// Bina payment game band (galti se shuru hua) — koi payment hua ho toh nahi.
+// FREE_REMOVE_MINUTES se zyada chala game sirf owner cancel kare — warna staff game khilwa ke cancel kar de aur paisa jeb mein.
+export async function cancelGame(sessionId: string, outletId: string, isOwner: boolean) {
   return db.$transaction(async (tx) => {
     const game = await loadForUpdate(tx, sessionId, outletId);
     if (!ACTIVE_GAME_STATUSES.includes(game.status)) throw new GameError("This game has already ended");
     if (game.payments.some((p) => p.status !== "CANCELLED")) throw new GameError("Some players have paid — settle the rest instead of cancelling");
+    const minutes = game.startedAt ? msToMinutes(Date.now() - game.startedAt.getTime()) : 0;
+    if (minutes > FREE_REMOVE_MINUTES && !isOwner) {
+      throw new GameError(`This game has run ${minutes} min — only the owner can cancel it`, 403);
+    }
     await tx.gameSession.update({ where: { id: sessionId }, data: { status: "CANCELLED", endedAt: new Date() } });
     return tx.gameSession.findUniqueOrThrow({ where: { id: sessionId }, include: gameInclude });
   });
@@ -317,6 +342,9 @@ export async function cancelGame(sessionId: string, outletId: string) {
 // Hisaab — kuch players (playerIds) ya sab baaki (all). Unka timer abhi rukta hai.
 // Aakhri payment (koi baaki nahi bacha) pe game ka minimum lagta hai aur game band.
 // QR se: payment PENDING — staff paisa milne pe confirm kare. Staff se: seedha PAID.
+// payers — kaun dega (jaise haarne wala; doubles mein dono chuno toh barabar baant ke har ek ke naam alag payment).
+// Khaali = jin players ka hisaab hua wahi (group). name = player ka naam (khaali tha toh ab bhar do).
+// method CREDIT = udhaar: payment UNPAID, payer ke naam pe; owner baad mein "Collected" kare. Udhaar pe payer zaroori.
 export async function settleGame(params: {
   sessionId: string;
   outletId: string;
@@ -325,8 +353,11 @@ export async function settleGame(params: {
   via: "QR" | "STAFF";
   discount?: number;
   staffId?: string;
+  payers?: { playerId: string; name?: string }[];
 }) {
   const { sessionId, outletId, method, via } = params;
+  if (method === "CREDIT" && via === "QR") throw new GameError("Credit can only be given by the staff");
+  if (method === "CREDIT" && !params.payers?.length) throw new GameError("Choose who will pay later");
   return db.$transaction(async (tx) => {
     const game = await loadForUpdate(tx, sessionId, outletId);
     if (game.status !== "RUNNING") {
@@ -346,7 +377,10 @@ export async function settleGame(params: {
     // Aakhri payment — har player ka hissa rupaye mein round hua tha; poore game ka jod table ke asli rate ke barabar karo
     // (jaise ₹380 ko 6 mein baanto toh 63×6 = 378 — baaki ₹2 aakhri player pe)
     if (isFinal) {
-      const exact = [...playerShares(game.players, pricingOf(game), now.getTime()).values()].reduce((a, sh) => a + sh.amount, 0);
+      const exact =
+        game.mode === "FRAME"
+          ? num(game.frameRate)
+          : [...playerShares(game.players, pricingOf(game), now.getTime()).values()].reduce((a, sh) => a + sh.amount, 0);
       const diff = Math.round(exact) - [...amounts.values()].reduce((a, n) => a + n, 0);
       const last = targets[targets.length - 1];
       if (diff !== 0 && amounts.get(last.id)! + diff >= 0) {
@@ -361,33 +395,64 @@ export async function settleGame(params: {
     const gross = round2(play + topUp);
     const discount = Math.min(Math.max(0, round2(params.discount ?? 0)), gross);
     const { tax, total } = withTax(round2(gross - discount), num(game.taxPercent));
-    const status = via === "QR" ? "PENDING" : "PAID";
+    const status = via === "QR" ? "PENDING" : method === "CREDIT" ? "UNPAID" : "PAID";
 
-    const payment = await tx.gamePayment.create({
-      data: {
-        sessionId,
-        outletId,
-        kind: isFinal && targets.length === game.players.length ? "FULL" : "PLAYERS",
-        playAmount: play,
-        minTopUp: topUp,
-        discount,
-        tax,
-        amount: total,
-        method,
-        status,
-        requestedVia: via,
-        confirmedById: status === "PAID" ? params.staffId ?? null : null,
-        paidAt: status === "PAID" ? now : null,
-        players: { connect: targets.map((p) => ({ id: p.id })) },
-      },
-    });
+    // Kaun dega — game ke player hi; naam bhara ho toh player ka naam bhi wahi (bill / history pe sahi naam)
+    const payers: { id: string; name: string }[] = [];
+    for (const pr of params.payers ?? []) {
+      const pl = game.players.find((x) => x.id === pr.playerId);
+      if (!pl) throw new GameError("Player not found", 404);
+      if (payers.some((x) => x.id === pl.id)) continue;
+      const typed = pr.name?.trim().slice(0, 40);
+      if (typed && typed !== pl.name) await tx.gamePlayer.update({ where: { id: pl.id }, data: { name: typed } });
+      payers.push({ id: pl.id, name: typed || pl.name || "Player" });
+    }
+    if (method === "CREDIT" && payers.some((x) => /^Player \d+$/.test(x.name))) {
+      throw new GameError("Enter the name of the person who will pay later");
+    }
+
+    // Ek payer ho ya koi nahi = ek payment; doubles (2+ payers) = har ek ka barabar hissa, alag payment
+    const parts = Math.max(1, payers.length);
+    const split = (n: number) => {
+      if (Number.isInteger(n)) return splitEven(n, parts);
+      const each = Math.floor((n / parts) * 100) / 100;
+      return Array.from({ length: parts }, (_, i) => (i === parts - 1 ? round2(n - each * (parts - 1)) : each));
+    };
+    const [plays, topUps, discounts, taxes, totals] = [play, topUp, discount, tax, total].map(split);
+    const kind = isFinal && targets.length === game.players.length ? "FULL" : "PLAYERS";
+    const paymentIds: string[] = [];
+    for (let i = 0; i < parts; i++) {
+      const payer = payers[i];
+      // Payer ki row uske apne payment se judti hai; baaki players pehle payment se
+      const linked = targets.filter((p) => (payer ? p.id === payer.id : false) || (i === 0 && !payers.some((x) => x.id === p.id)));
+      const row = await tx.gamePayment.create({
+        data: {
+          sessionId,
+          outletId,
+          kind,
+          payerName: payer?.name ?? null,
+          playAmount: plays[i],
+          minTopUp: topUps[i],
+          discount: discounts[i],
+          tax: taxes[i],
+          amount: totals[i],
+          method,
+          status,
+          requestedVia: via,
+          confirmedById: status === "PAID" ? params.staffId ?? null : null,
+          paidAt: status === "PAID" ? now : null,
+          players: { connect: linked.map((p) => ({ id: p.id })) },
+        },
+      });
+      paymentIds.push(row.id);
+    }
 
     if (isFinal) {
       const pendingLeft = status === "PENDING" || game.payments.some((p) => p.status === "PENDING");
       await tx.gameSession.update({ where: { id: sessionId }, data: { status: pendingLeft ? "BILLING" : "CLOSED", endedAt: now } });
     }
     const updated = await tx.gameSession.findUniqueOrThrow({ where: { id: sessionId }, include: gameInclude });
-    return { game: updated, paymentId: payment.id, amount: total };
+    return { game: updated, paymentId: paymentIds[0], amount: total };
   });
 }
 
@@ -411,9 +476,11 @@ export async function confirmPayment(paymentId: string, outletId: string, staffI
   return db.$transaction(async (tx) => {
     const { game, row } = await loadPayment(tx, paymentId, outletId);
     if (row.status !== "PENDING" && row.status !== "UNPAID") throw new GameError("This payment is already done");
+    // Udhaar ka paisa aaya — kis tareeke se aaya (bataya nahi toh cash)
+    const paidBy = method ?? (row.method === "CREDIT" ? "CASH" : undefined);
     await tx.gamePayment.update({
       where: { id: paymentId },
-      data: { status: "PAID", paidAt: new Date(), confirmedById: staffId, ...(method ? { method } : {}) },
+      data: { status: "PAID", paidAt: new Date(), confirmedById: staffId, ...(paidBy ? { method: paidBy } : {}) },
     });
     await closeBilling(tx, game, paymentId);
     return tx.gameSession.findUniqueOrThrow({ where: { id: game.id }, include: gameInclude });
@@ -439,4 +506,10 @@ export async function writeOffPayment(paymentId: string, outletId: string) {
     await tx.gamePayment.update({ where: { id: paymentId }, data: { status: "WRITTEN_OFF" } });
     return { game: await tx.gameSession.findUniqueOrThrow({ where: { id: game.id }, include: gameInclude }), amount: num(row.amount) };
   });
+}
+
+// Game table hai? FRAME mein frame ka rate chahiye, baaki mein ghante ka rate
+export function isGameTable(t: { gameKind: string | null; gameMode: string; gameRatePerHour: Prisma.Decimal | null; gameFrameRate: Prisma.Decimal | null }) {
+  if (!t.gameKind) return false;
+  return t.gameMode === "FRAME" ? t.gameFrameRate != null : t.gameRatePerHour != null;
 }

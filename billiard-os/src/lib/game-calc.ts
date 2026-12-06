@@ -11,8 +11,27 @@ export const GAME_KIND_LABEL: Record<string, string> = {
 };
 
 export const GAME_PAY_METHODS = ["CASH", "UPI", "CARD"] as const;
-export type GamePayMethod = (typeof GAME_PAY_METHODS)[number];
-export const GAME_PAY_LABEL: Record<string, string> = { CASH: "Cash", UPI: "UPI / Online", CARD: "Card" };
+export type GamePayMethod = (typeof GAME_PAY_METHODS)[number] | "CREDIT";
+// CREDIT = udhaar — paisa abhi nahi mila, kisi ke naam pe baaki (owner baad mein "Collected" kare)
+export const GAME_PAY_LABEL: Record<string, string> = { CASH: "Cash", UPI: "UPI / Online", CARD: "Card", CREDIT: "Credit (udhaar)" };
+
+// Table pe paisa kaise lagta hai:
+// PLAYER = har player ka apna timer (beech mein aaye/jaaye) / TABLE = poori table ka ek timer, flat rate /
+// FRAME = har frame ka fix rate (time se farak nahi). TABLE aur FRAME mein aam taur pe haarne wala pura paisa deta hai.
+export const GAME_MODES = ["FRAME", "TABLE", "PLAYER"] as const;
+export type GameMode = (typeof GAME_MODES)[number];
+export const GAME_MODE_LABEL: Record<string, string> = { FRAME: "Per frame", TABLE: "Per minute (whole table)", PLAYER: "Per player timer" };
+// Haarne wala dega — game khatam pe "Who lost?" puchte hain
+export const loserPays = (mode: string | undefined) => mode === "FRAME" || mode === "TABLE";
+
+// Currency — club ki setting (Restaurant.currency). Sirf browser mein setCurrency chalao (server pe ek hi module sab requests mein share hota hai).
+export const CURRENCY_SYMBOL: Record<string, string> = { INR: "₹", PKR: "Rs " };
+let symbol = "₹";
+export function setCurrency(code: string | null | undefined) {
+  symbol = CURRENCY_SYMBOL[code ?? ""] ?? "₹";
+}
+export const currencySymbol = () => symbol.trim();
+export const money = (n: number, sym = symbol) => `${sym}${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 // Ek game mein zyada se zyada players (ek saath khel rahe)
 export const MAX_PLAYERS = 12;
@@ -32,17 +51,24 @@ export interface GamePricing {
   extraRate: number;
   capFrom: number | null;
   capRate: number | null;
+  // Purane data mein nahi hota = PLAYER
+  mode?: string;
+  frameRate?: number | null;
 }
 
 export function tableRate(players: number, p: GamePricing) {
   if (players <= 0) return 0;
+  if (p.mode === "FRAME") return 0;
+  if (p.mode === "TABLE") return p.ratePerHour;
   if (p.capFrom && p.capRate != null && players >= p.capFrom) return p.capRate;
   return p.ratePerHour + Math.max(0, players - p.basePlayers) * p.extraRate;
 }
 
 // "₹300/hr up to 2 players · +₹20/hr each extra · ₹450/hr for 8+"
 export function pricingLabel(p: GamePricing) {
-  const r = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
+  const r = (n: number) => money(n);
+  if (p.mode === "FRAME") return `${r(p.frameRate ?? 0)} per frame`;
+  if (p.mode === "TABLE") return `${r(round2(p.ratePerHour / 60))}/min for the table`;
   const parts = [`${r(p.ratePerHour)}/hr${p.basePlayers > 1 ? ` up to ${p.basePlayers} players` : " for 1 player"}`];
   if (p.extraRate > 0) parts.push(`+${r(p.extraRate)}/hr each extra player`);
   if (p.capFrom && p.capRate != null) parts.push(`${r(p.capRate)}/hr for ${p.capFrom}+ players`);
@@ -78,6 +104,16 @@ export function playerShares(
 export const msToMinutes = (ms: number) => Math.round(ms / 60_000);
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
+
+// Poore rupaye n hisson mein barabar — bacha hua ₹1-₹1 pehle walon pe (200 / 3 = 67 + 67 + 66)
+export function splitEven(total: number, n: number) {
+  if (n <= 0) return [];
+  const each = Math.floor(total / n);
+  const parts = Array.from({ length: n }, () => each);
+  let left = Math.round(total - each * n);
+  for (let i = 0; left > 0 && i < n; i++, left--) parts[i] += 1;
+  return parts;
+}
 
 // Poore game ka minimum — saare players ka jod minimum se kam ho toh baaki aakhri payment mein judta hai
 export function minTopUp(totalPlay: number, minCharge: number) {
@@ -125,6 +161,8 @@ export interface GamePlayerView {
 
 export interface GamePaymentView {
   id: string;
+  // Kisne diya / kiske naam udhaar (null = group)
+  payerName: string | null;
   kind: string;
   playAmount: number;
   minTopUp: number;
@@ -152,6 +190,8 @@ export interface GameView {
   extraRate: number;
   capFrom: number | null;
   capRate: number | null;
+  mode: string;
+  frameRate: number | null;
   minCharge: number;
   taxPercent: number;
   // Abhi jitne khel rahe hain unke hisaab se table ka ghante ka rate
@@ -172,6 +212,7 @@ export interface GameView {
 // Chalte players ka minute/paisa abhi tak ka (server aur browser dono) — ruke players ka jama hua hi rehta hai
 export function liveGame(game: GameView, nowMs: number): GameView {
   const running = game.status === "RUNNING";
+  if (game.mode === "FRAME") return liveFrame(game, nowMs, running);
   const shares = running ? playerShares(game.players, game, nowMs) : null;
   const players = game.players.map((p) => {
     if (!p.running) return p;
@@ -184,4 +225,18 @@ export function liveGame(game: GameView, nowMs: number): GameView {
   const dueNow = Math.max(0, playTotal - sumOf(players.filter((p) => p.paymentId)));
   const playing = running ? players.filter((p) => p.running).length : 0;
   return { ...game, players, playTotal, dueNow, topUpNow: minTopUp(playTotal, game.minCharge), currentRate: tableRate(playing, game) };
+}
+
+// FRAME — paisa time se nahi: frame ka fix rate, players mein barabar (haarne wala dega toh payment mein uske naam).
+// Minute sirf dikhane / record ke liye.
+function liveFrame(game: GameView, nowMs: number, running: boolean): GameView {
+  const rate = game.frameRate ?? 0;
+  const shares = splitEven(rate, game.players.length);
+  const players = game.players.map((p, i) => {
+    if (!p.running) return p;
+    const ms = running ? Math.max(0, nowMs - new Date(p.joinedAt).getTime()) : 0;
+    return { ...p, minutes: msToMinutes(ms), amount: shares[i] ?? 0 };
+  });
+  const settled = players.filter((p) => p.paymentId).reduce((a, p) => a + p.amount, 0);
+  return { ...game, players, playTotal: rate, dueNow: Math.max(0, rate - settled), topUpNow: 0, currentRate: 0 };
 }

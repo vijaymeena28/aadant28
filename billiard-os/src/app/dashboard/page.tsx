@@ -63,7 +63,7 @@ export default async function DashboardPage() {
   const showStock = canAccess(restaurantUser.role, "inventory");
   // ROI + kal ki tayari (bhaari) — owner/manager ko; page inka intezaar nahi karta (Suspense se baad mein aate hain)
   const showInsights = canAccess(restaurantUser.role, "insights");
-  const [statusCounts, orderTotals, invoiceTotals, openTables, stockItems] = await Promise.all([
+  const [statusCounts, orderTotals, invoiceTotals, openTables, stockItems, outletRow] = await Promise.all([
     db.order.groupBy({
       by: ["status"],
       where: { restaurantId: restaurant.id, outletId, createdAt: { gte: since } },
@@ -85,7 +85,10 @@ export default async function DashboardPage() {
           select: { name: true, currentQty: true, lowStockLevel: true },
         })
       : Promise.resolve([]),
+    outletId ? db.outlet.findUnique({ where: { id: outletId }, select: { staffSeeSales: true } }) : Promise.resolve(null),
   ]);
+  // Aaj ka collection — owner ko hamesha; staff ko tabhi jab owner ne Game Tables → Setup mein haan kiya ho
+  const showSales = restaurantUser.role === "OWNER" || !!outletRow?.staffSeeSales;
 
   const countOf = (...statuses: string[]) =>
     statusCounts.filter((s) => statuses.includes(s.status)).reduce((sum, s) => sum + s._count, 0);
@@ -100,7 +103,9 @@ export default async function DashboardPage() {
 
   const stats: Stat[] = [
     { key: "orders", label: "Today's Orders", value: String(totalOrders), sub: `${countOf("CANCELLED")} cancelled`, color: "bg-[#E8F3FE] text-[#1558B0]" },
-    { key: "collected", label: "Collected", value: `₹${collected.toFixed(0)}`, sub: `${invoiceTotals._count} bills • ₹${orderValue.toFixed(0)} ordered`, color: "bg-emerald-50 text-emerald-700" },
+    ...(showSales
+      ? [{ key: "collected" as const, label: "Collected", value: `₹${collected.toFixed(0)}`, sub: `${invoiceTotals._count} bills • ₹${orderValue.toFixed(0)} ordered`, color: "bg-emerald-50 text-emerald-700" }]
+      : []),
     { key: "kitchen", label: "In Kitchen", value: String(pending), sub: `${countOf("READY")} ready to serve`, color: "bg-amber-50 text-amber-700" },
     { key: "tables", label: "Open Tables", value: String(openTables), sub: "bill pending", color: "bg-indigo-50 text-indigo-700" },
   ];
@@ -116,12 +121,12 @@ export default async function DashboardPage() {
       {/* Card dabao toh side panel mein poori list */}
       <StatCards stats={stats} />
 
-      {showInsights && (
+      {showInsights && showSales && (
         <Suspense fallback={null}>
           <PrepSlot restaurantId={restaurant.id} />
         </Suspense>
       )}
-      {showInsights && (
+      {showInsights && showSales && (
         <Suspense fallback={null}>
           <RoiSlot restaurantId={restaurant.id} />
         </Suspense>

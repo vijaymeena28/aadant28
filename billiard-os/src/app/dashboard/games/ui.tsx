@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import type { GamePricing, GameView } from "@/lib/game-calc";
+import { money, type GamePricing, type GameView } from "@/lib/game-calc";
 
 export interface BoardTable extends GamePricing {
   id: string;
@@ -10,11 +10,16 @@ export interface BoardTable extends GamePricing {
   kind: string;
   kindLabel: string;
   minCharge: number;
+  mode: string;
+  frameRate: number | null;
+  // Aaj is table pe pichhle game ke players — "Next frame" mein pehle se bhare
+  lastNames: string[] | null;
   foodTotal: number;
   game: GameView | null;
 }
 
-export const inr = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
+// Club ki currency (₹ / Rs) — Game tables page load pe setCurrency hota hai
+export const inr = (n: number) => money(n);
 
 export async function gameApi(body: object) {
   try {

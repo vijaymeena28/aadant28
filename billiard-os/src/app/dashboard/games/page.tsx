@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CircleDot } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
 import { peekCache, putCache } from "@/lib/page-cache";
-import { GAME_PAY_LABEL, type GameView } from "@/lib/game-calc";
+import { GAME_PAY_LABEL, setCurrency, type GameView } from "@/lib/game-calc";
 import { PageSkeleton } from "../page-skeleton";
 import { inr, useServerClock, type BoardTable } from "./ui";
 import { TableCard } from "./table-card";
@@ -16,18 +16,25 @@ interface Board {
   canSetup: boolean;
   canDiscount: boolean;
   isOwner: boolean;
+  // Aaj ka sale dikhe? (owner ko hamesha; staff ko owner ki setting se)
+  showSales: boolean;
+  currency: string;
   needsApproval: boolean;
   maxPlayers: number;
   tables: BoardTable[];
   // QR payments jinpe owner ka OK baaki + nahi mila paisa
   dues: Due[];
-  today: { total: number; byMethod: { method: string; amount: number; count: number }[] };
+  today: { total: number; byMethod: { method: string; amount: number; count: number }[] } | null;
   serverTime: string;
 }
 
 // Billiard — saari game tables live: timer, players, paisa; QR se aaye game/payment yahin confirm
 export default function GamesPage() {
-  const [board, setBoard] = useState<Board | null>(() => peekCache<Board>("games") ?? null);
+  const [board, setBoard] = useState<Board | null>(() => {
+    const cached = peekCache<Board>("games") ?? null;
+    if (cached) setCurrency(cached.currency);
+    return cached;
+  });
   const [tab, setTab] = useState<"live" | "history" | "setup">("live");
   const now = useServerClock(board?.serverTime);
 
@@ -35,6 +42,7 @@ export default function GamesPage() {
     try {
       const j = await (await fetch("/billiard/api/games")).json();
       if (j.success) {
+        setCurrency(j.data.currency);
         setBoard(j.data);
         putCache("games", j.data);
         // Pehli baar — koi game table nahi toh seedha setup
@@ -67,13 +75,15 @@ export default function GamesPage() {
             {waiting > 0 && <span className="text-amber-700 font-semibold"> · {waiting} need your OK</span>}
           </p>
         </div>
-        <div className="text-right">
-          <p className="text-xs text-gray-500">Collected today</p>
-          <p className="text-xl font-bold text-emerald-700">{inr(board.today.total)}</p>
-          {board.today.byMethod.length > 0 && (
-            <p className="text-xs text-gray-500">{board.today.byMethod.map((m) => `${GAME_PAY_LABEL[m.method] ?? m.method} ${inr(m.amount)}`).join(" · ")}</p>
-          )}
-        </div>
+        {board.today && (
+          <div className="text-right">
+            <p className="text-xs text-gray-500">Collected today</p>
+            <p className="text-xl font-bold text-emerald-700">{inr(board.today.total)}</p>
+            {board.today.byMethod.length > 0 && (
+              <p className="text-xs text-gray-500">{board.today.byMethod.map((m) => `${GAME_PAY_LABEL[m.method] ?? m.method} ${inr(m.amount)}`).join(" · ")}</p>
+            )}
+          </div>
+        )}
       </div>
 
       <div role="tablist" className="flex gap-1 bg-gray-100 rounded-xl p-1 mb-5 w-fit">

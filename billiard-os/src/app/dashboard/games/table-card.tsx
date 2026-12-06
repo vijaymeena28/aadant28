@@ -5,7 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Clock, Hourglass, MoreVertical, Play, Printer, QrCode, UserMinus, UserPlus, Utensils, Wallet } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
-import { ACTIVE_GAME_STATUSES, FREE_REMOVE_MINUTES, clockLabel, durationLabel, liveGame, pricingLabel, tableRate, type GameView } from "@/lib/game-calc";
+import { ACTIVE_GAME_STATUSES, FREE_REMOVE_MINUTES, clockLabel, durationLabel, liveGame, loserPays, pricingLabel, round2, tableRate, type GameView } from "@/lib/game-calc";
 import { Modal, PlayerNames, gameApi, inr, type BoardTable } from "./ui";
 import { SettleDialog } from "./settle-dialog";
 
@@ -29,6 +29,17 @@ export function TableCard({
   const [names, setNames] = useState<string[]>(["", ""]);
   const [busy, setBusy] = useState(false);
   const game = table.game ? liveGame(table.game, now) : null;
+  // Frame / minute wali table — ek timer, khatam pe haarne wala deta hai
+  const mode = game?.mode ?? table.mode;
+  const simple = loserPays(mode);
+  const frame = mode === "FRAME";
+  const word = frame ? "frame" : "game";
+  // Aaj pichhla game isi table pe tha toh wahi players pehle se (naam badal sakte hain)
+  const openStart = () => {
+    const last = table.lastNames?.length ? table.lastNames : null;
+    setNames(last ? [...last] : ["", ""]);
+    setDialog("start");
+  };
 
   const run = async (body: object, ok?: string) => {
     setBusy(true);
@@ -46,7 +57,7 @@ export function TableCard({
   };
 
   const start = async () => {
-    if (await run({ action: "start", tableId: table.id, names: names.map((n) => n.trim() || null) }, `Game started on ${table.label}`)) setDialog(null);
+    if (await run({ action: "start", tableId: table.id, names: names.map((n) => n.trim() || null) }, `${frame ? "Frame" : "Game"} started on ${table.label}`)) setDialog(null);
   };
   const add = async () => {
     if (await run({ action: "add", gameId: game!.id, names: names.map((n) => n.trim() || null) }, "Player added")) setDialog(null);
@@ -55,6 +66,7 @@ export function TableCard({
   const pending = game?.payments.filter((p) => p.status === "PENDING") ?? [];
   const playing = game?.players.filter((p) => p.running) ?? [];
   const elapsed = game?.startedAt ? now - new Date(game.startedAt).getTime() : 0;
+  const ranMinutes = Math.round(elapsed / 60_000);
 
   const tone = !game
     ? "border-gray-200"
@@ -81,14 +93,8 @@ export function TableCard({
       </div>
 
       {!game && (
-        <button
-          onClick={() => {
-            setNames(["", ""]);
-            setDialog("start");
-          }}
-          className="mt-auto h-12 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold"
-        >
-          Start game
+        <button onClick={openStart} className="mt-auto h-12 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold">
+          {frame ? (table.lastNames?.length ? "Next frame" : "Start frame") : "Start game"}
         </button>
       )}
 
@@ -118,7 +124,11 @@ export function TableCard({
                 {clockLabel(elapsed)}
               </p>
               <p className="text-xs text-gray-500 mb-2">
-                Now {inr(game.currentRate)}/hr for {playing.length} player{playing.length === 1 ? "" : "s"}
+                {frame
+                  ? `${inr(game.frameRate ?? 0)} this frame · the loser pays`
+                  : mode === "TABLE"
+                    ? `${inr(round2(game.ratePerHour / 60))}/min · the loser pays`
+                    : `Now ${inr(game.currentRate)}/hr for ${playing.length} player${playing.length === 1 ? "" : "s"}`}
               </p>
             </>
           )}
@@ -128,13 +138,14 @@ export function TableCard({
                 <span className={`min-w-0 truncate ${p.running ? "text-gray-900" : "text-gray-400"}`}>
                   <span className={`inline-block w-2 h-2 rounded-full mr-2 ${p.running ? "bg-emerald-500" : p.paymentStatus === "PAID" ? "bg-gray-300" : "bg-amber-400"}`} aria-hidden="true" />
                   {p.label}
-                  <span className="text-xs text-gray-500"> · {durationLabel(p.minutes)}</span>
+                  {!simple && <span className="text-xs text-gray-500"> · {durationLabel(p.minutes)}</span>}
                   {p.paymentStatus === "PAID" && <span className="text-xs text-emerald-700"> · paid</span>}
                   {p.paymentStatus === "PENDING" && <span className="text-xs text-amber-700"> · owner OK pending</span>}
                   {p.paymentStatus === "UNPAID" && <span className="text-xs text-red-600"> · unpaid</span>}
                   {!p.running && !p.paymentId && <span className="text-xs text-amber-700"> · pay later</span>}
                 </span>
-                <span className="font-medium tabular-nums">{inr(p.amount)}</span>
+                {/* Frame / minute table pe player ka alag hissa nahi dikhate — haarne wala pura deta hai */}
+                {(!simple || p.paymentId) && <span className="font-medium tabular-nums">{inr(p.amount)}</span>}
               </li>
             ))}
           </ul>
@@ -158,7 +169,31 @@ export function TableCard({
             </p>
           )}
 
-          {game.status === "RUNNING" && (
+          {game.status === "RUNNING" && simple && (
+            <div className="mt-auto grid grid-cols-2 gap-2">
+              <button onClick={() => setDialog("full")} disabled={game.players.every((p) => p.paymentId)} className="col-span-2 h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50">
+                End {word} — who lost?
+              </button>
+              {mode === "TABLE" ? (
+                <button
+                  onClick={() => {
+                    setNames([""]);
+                    setDialog("add");
+                  }}
+                  className="h-10 rounded-xl border text-sm font-semibold hover:bg-gray-50 flex items-center justify-center gap-1.5"
+                >
+                  <UserPlus className="w-4 h-4" aria-hidden="true" /> Add player
+                </button>
+              ) : (
+                <span />
+              )}
+              <button onClick={() => setDialog("more")} className="h-10 rounded-xl border text-sm font-semibold hover:bg-gray-50 flex items-center justify-center gap-1.5">
+                <MoreVertical className="w-4 h-4" aria-hidden="true" /> More
+              </button>
+            </div>
+          )}
+
+          {game.status === "RUNNING" && !simple && (
             <div className="mt-auto grid grid-cols-2 gap-2">
               <button onClick={() => setDialog("settle")} disabled={game.players.every((p) => p.paymentId)} className="h-11 rounded-xl border font-semibold hover:bg-gray-50 disabled:opacity-50 flex items-center justify-center gap-1.5">
                 <Wallet className="w-4 h-4" aria-hidden="true" /> Settle players
@@ -184,13 +219,23 @@ export function TableCard({
       )}
 
       {dialog === "start" && (
-        <Modal title={`Start game — ${table.label}`} onClose={() => setDialog(null)}>
+        <Modal title={`Start ${word} — ${table.label}`} onClose={() => setDialog(null)}>
+          {table.lastNames?.length ? (
+            <p className="text-xs text-gray-600 bg-gray-50 rounded-lg p-2 mb-3 flex items-center justify-between gap-2">
+              <span>Same players as the last {word}. Change the names if needed.</span>
+              <button type="button" onClick={() => setNames(["", ""])} className="text-[#1E6FD9] font-semibold shrink-0">Clear</button>
+            </p>
+          ) : null}
           <PlayerNames names={names} setNames={setNames} max={maxPlayers} />
           <p className="text-xs text-gray-500 mt-3">
-            Table rate: {inr(tableRate(names.length, table))}/hr for {names.length} player{names.length === 1 ? "" : "s"}, shared equally.
+            {frame
+              ? `${inr(table.frameRate ?? 0)} per frame. When it ends, choose who lost — they pay.`
+              : mode === "TABLE"
+                ? `${inr(round2(table.ratePerHour / 60))} per minute for the table. When it ends, choose who lost — they pay.`
+                : `Table rate: ${inr(tableRate(names.length, table))}/hr for ${names.length} player${names.length === 1 ? "" : "s"}, shared equally.`}
           </p>
           <button onClick={start} disabled={busy} className="mt-4 w-full h-12 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold disabled:opacity-50">
-            {busy ? "Starting…" : `Start timer for ${names.length} player${names.length === 1 ? "" : "s"}`}
+            {busy ? "Starting…" : simple ? `Start ${word}` : `Start timer for ${names.length} player${names.length === 1 ? "" : "s"}`}
           </button>
         </Modal>
       )}
@@ -198,9 +243,11 @@ export function TableCard({
       {dialog === "add" && game && (
         <Modal title={`Add player — ${table.label}`} onClose={() => setDialog(null)}>
           <PlayerNames names={names} setNames={setNames} max={Math.max(1, maxPlayers - playing.length)} />
-          <p className="text-xs text-gray-500 mt-3">
-            Their timer starts now. Table rate becomes {inr(tableRate(playing.length + names.length, game))}/hr.
-          </p>
+          {!simple && (
+            <p className="text-xs text-gray-500 mt-3">
+              Their timer starts now. Table rate becomes {inr(tableRate(playing.length + names.length, game))}/hr.
+            </p>
+          )}
           <button onClick={add} disabled={busy} className="mt-4 w-full h-12 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold disabled:opacity-50">
             {busy ? "Adding…" : "Add"}
           </button>
@@ -229,7 +276,7 @@ export function TableCard({
 
       {dialog === "more" && game && (
         <Modal title={`More — ${table.label}`} onClose={() => setDialog(null)}>
-          {playing.length > 0 && (
+          {playing.length > 0 && !simple && (
             <>
               <p className="text-sm font-medium text-gray-700 mb-1">Stop a timer, pay later</p>
               <p className="text-xs text-gray-500 mb-2">The player left but the group pays together at the end.</p>
@@ -303,13 +350,16 @@ export function TableCard({
             </Link>
           </div>
           {game.payments.length === 0 && (
-            <button
-              disabled={busy}
-              onClick={async () => (await confirmDialog("Cancel this game? No one is charged.")) && (await run({ action: "cancel", gameId: game.id }, "Game cancelled")) && setDialog(null)}
-              className="mt-4 w-full h-11 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-            >
-              Cancel game
-            </button>
+            <>
+              <button
+                disabled={busy || (!isOwner && ranMinutes > FREE_REMOVE_MINUTES)}
+                onClick={async () => (await confirmDialog(`Cancel this ${word}? No one is charged.`)) && (await run({ action: "cancel", gameId: game.id }, `${frame ? "Frame" : "Game"} cancelled`)) && setDialog(null)}
+                className="mt-4 w-full h-11 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
+              >
+                Cancel {word}
+              </button>
+              {!isOwner && <p className="text-xs text-gray-500 text-center">After {FREE_REMOVE_MINUTES} minutes, only the owner can cancel. The owner sees every cancel in History.</p>}
+            </>
           )}
         </Modal>
       )}

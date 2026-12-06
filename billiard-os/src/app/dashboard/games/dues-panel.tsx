@@ -13,6 +13,8 @@ export interface Due {
   status: string;
   amount: number;
   method: string;
+  // Kiske naam (haarne wala / udhaar wala) — null = group
+  payerName: string | null;
   createdAt: string;
   gameId: string;
   gameNumber: number;
@@ -57,7 +59,13 @@ export function DuesPanel({ dues, isOwner, onChange }: { dues: Due[]; isOwner: b
 
   const waiting = dues.filter((d) => d.status === "PENDING");
   const unpaid = dues.filter((d) => d.status === "UNPAID");
-  const who = (d: Due) => `${d.tableLabel} · #${d.gameNumber} · ${d.players.join(", ")}`;
+  const who = (d: Due) => `${d.tableLabel} · #${d.gameNumber} · ${d.payerName ?? d.players.join(", ")}`;
+  // Udhaar — ek naam ka kul kitna baaki (Rahul ₹300 · Amit ₹200)
+  const byName = new Map<string, number>();
+  for (const d of unpaid) {
+    const name = d.payerName ?? d.players.join(", ");
+    byName.set(name, (byName.get(name) ?? 0) + d.amount);
+  }
 
   return (
     <div className="space-y-4 mb-5">
@@ -105,15 +113,28 @@ export function DuesPanel({ dues, isOwner, onChange }: { dues: Due[]; isOwner: b
 
       {unpaid.length > 0 && (
         <section className="bg-white border-2 border-red-200 rounded-2xl p-4">
-          <h2 className="font-bold text-red-700 mb-1">Unpaid ({unpaid.length}) · {inr(unpaid.reduce((a, d) => a + d.amount, 0))}</h2>
-          <p className="text-xs text-gray-500 mb-3">Money not received. Collect it later, or write it off.</p>
+          <h2 className="font-bold text-red-700 mb-1">Unpaid / credit ({unpaid.length}) · {inr(unpaid.reduce((a, d) => a + d.amount, 0))}</h2>
+          <p className="text-xs text-gray-500 mb-2">Money not received yet. {isOwner ? "Mark it collected when they pay, or write it off." : "The owner marks it collected when they pay."}</p>
+          <div className="flex flex-wrap gap-2 mb-3">
+            {[...byName.entries()]
+              .sort((a, b) => b[1] - a[1])
+              .map(([name, amt]) => (
+                <span key={name} className="text-xs font-semibold bg-red-50 text-red-700 rounded-full px-3 py-1">
+                  {name} {inr(amt)}
+                </span>
+              ))}
+          </div>
           <ul className="space-y-2">
             {unpaid.map((d) => {
-              const m = methodFor[d.id] ?? d.method;
+              // Udhaar ka paisa kaise aaya — pehle se cash chuna
+              const m = methodFor[d.id] ?? (d.method === "CREDIT" ? "CASH" : d.method);
               return (
                 <li key={d.id} className="rounded-xl border p-3 flex flex-wrap items-center gap-3">
                   <div className="flex-1 min-w-[12rem]">
-                    <p className="font-semibold text-gray-900">{inr(d.amount)}</p>
+                    <p className="font-semibold text-gray-900">
+                      {d.payerName ? `${d.payerName} · ` : ""}{inr(d.amount)}
+                      {d.method === "CREDIT" && <span className="ml-2 text-xs font-semibold text-amber-700">credit</span>}
+                    </p>
                     <p className="text-xs text-gray-500">{who(d)} · {new Date(d.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p>
                   </div>
                   {isOwner && (

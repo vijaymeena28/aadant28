@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CircleCheck, CircleDot, Clock, Hourglass, Smartphone, UserPlus, Wallet, X } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
-import { ACTIVE_GAME_STATUSES, clockLabel, durationLabel, liveGame, minTopUp, pricingLabel, round2, tableRate, withTax, type GamePricing, type GameView } from "@/lib/game-calc";
+import { ACTIVE_GAME_STATUSES, CURRENCY_SYMBOL, clockLabel, durationLabel, liveGame, loserPays, minTopUp, money, pricingLabel, round2, setCurrency, tableRate, withTax, type GamePricing, type GameView } from "@/lib/game-calc";
 
 // Customer ka game panel (table QR page pe, menu ke upar) — game shuru, live timer, player jodo, payment.
 // Payment ka paisa staff confirm karta hai; tab tak "waiting" dikhta hai.
@@ -15,10 +15,12 @@ interface PanelData {
   needsApproval?: boolean;
   upiEnabled?: boolean;
   maxPlayers?: number;
+  currency?: string;
   game?: GameView | null;
 }
 
-const inr = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
+// Club ki currency (₹ / Rs) — load pe setCurrency
+const inr = (n: number) => money(n);
 
 async function post(body: object) {
   try {
@@ -45,6 +47,7 @@ export function GamePanel({ tableQrId }: { tableQrId: string }) {
     try {
       const j = await (await fetch(`/billiard/api/public/game?tableQrId=${encodeURIComponent(tableQrId)}`)).json();
       if (j.success) {
+        if (j.data.currency && CURRENCY_SYMBOL[j.data.currency]) setCurrency(j.data.currency);
         setData(j.data);
         if (j.data.game?.serverTime) setOffset(new Date(j.data.game.serverTime).getTime() - Date.now());
       }
@@ -125,7 +128,9 @@ export function GamePanel({ tableQrId }: { tableQrId: string }) {
         {game && <span className="text-xs bg-white/15 rounded-full px-2 py-1">Game #{game.number}</span>}
       </div>
       <p className="text-sm text-emerald-100 mb-4">
-        {pricingLabel(table)} · shared by the players, charged by the minute{table.minCharge > 0 ? ` · minimum ${inr(table.minCharge)} per game` : ""}
+        {pricingLabel(table)}
+        {loserPays(table.mode) ? " · the loser pays" : " · shared by the players, charged by the minute"}
+        {table.minCharge > 0 && table.mode !== "FRAME" ? ` · minimum ${inr(table.minCharge)} per game` : ""}
       </p>
 
       {done && (
@@ -168,7 +173,7 @@ export function GamePanel({ tableQrId }: { tableQrId: string }) {
               <p className="text-4xl font-bold tabular-nums flex items-center gap-2">
                 <Clock className="w-6 h-6" aria-hidden="true" /> {clockLabel(elapsed)}
               </p>
-              <p className="text-xs text-emerald-200 mb-3">Table now {inr(game.currentRate)}/hour</p>
+              <p className="text-xs text-emerald-200 mb-3">{game.mode === "FRAME" ? `${inr(game.frameRate ?? 0)} this frame` : `Table now ${inr(game.currentRate)}/hour`}</p>
             </>
           )}
           <ul className="bg-white/10 rounded-2xl divide-y divide-white/10 mb-3">
@@ -243,7 +248,9 @@ export function GamePanel({ tableQrId }: { tableQrId: string }) {
                   ))}
                 </div>
                 <p className="text-xs text-gray-500 mb-4">
-                  Their timer starts now. Table rate becomes {inr(tableRate(game.players.filter((p) => p.running).length + names.length, game))}/hour, shared by everyone playing.
+                  {loserPays(game.mode)
+                    ? "They join this game."
+                    : `Their timer starts now. Table rate becomes ${inr(tableRate(game.players.filter((p) => p.running).length + names.length, game))}/hour, shared by everyone playing.`}
                 </p>
                 <button onClick={add} disabled={busy} className="w-full h-12 rounded-xl bg-emerald-600 text-white font-semibold disabled:opacity-50">{busy ? "Adding…" : "Add"}</button>
               </>

@@ -100,7 +100,11 @@ export default function PrintGamePage() {
                     <span>{time(p.paidAt ?? p.createdAt)} {GAME_PAY_LABEL[p.method] ?? p.method}{p.status === "PENDING" ? " (pending)" : p.status === "UNPAID" ? " (NOT PAID)" : p.status === "WRITTEN_OFF" ? " (written off)" : ""}</span>
                     <span>{money(p.amount)}</span>
                   </div>
-                  {who.length > 0 && who.length < g.players.length && <p className="pl-3">{who.join(", ")}</p>}
+                  {p.payerName ? (
+                    <p className="pl-3">{p.status === "UNPAID" ? "On credit: " : "Paid by "}{p.payerName}</p>
+                  ) : (
+                    who.length > 0 && who.length < g.players.length && <p className="pl-3">{who.join(", ")}</p>
+                  )}
                 </div>
               );
             })}

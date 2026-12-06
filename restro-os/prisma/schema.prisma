@@ -215,6 +215,8 @@ model Outlet {
   city           String?
   phone          String?
   isActive       Boolean  @default(true)
+  // Billiard — owner ke alawa staff ko aaj ka sale / collection dikhe? (owner tay kare; default nahi)
+  staffSeeSales  Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -282,6 +284,10 @@ model Table {
   gameCapRate     Decimal? @db.Decimal(10, 2)
   // Poore game ka kam se kam bill (0 = nahi)
   gameMinCharge   Decimal  @default(0) @db.Decimal(10, 2)
+  // Paisa kaise: PLAYER = har player ka apna timer / TABLE = poori table ka ek timer (rate flat) / FRAME = har frame ka fix rate
+  gameMode        String   @default("PLAYER")
+  // FRAME mode — ek frame ka rate
+  gameFrameRate   Decimal? @db.Decimal(10, 2)
   createdAt       DateTime @default(now())
 
   outlet       Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
@@ -2184,6 +2190,9 @@ model GameSession {
   capRate     Decimal?  @db.Decimal(10, 2)
   minCharge   Decimal   @default(0) @db.Decimal(10, 2)
   taxPercent  Decimal   @default(0) @db.Decimal(5, 2)
+  // Shuru hote waqt table se copy: PLAYER / TABLE / FRAME (frameRate sirf FRAME mein)
+  mode        String    @default("PLAYER")
+  frameRate   Decimal?  @db.Decimal(10, 2)
   // QR / STAFF
   startedVia  String    @default("STAFF")
   startedAt   DateTime?
@@ -2244,6 +2253,8 @@ model GamePayment {
   // PENDING = customer ne QR se bola, staff paisa milne pe confirm kare / PAID / CANCELLED
   status        String    @default("PAID")
   requestedVia  String    @default("STAFF")
+  // Kisne diya / kiske naam udhaar (jaise haarne wala) — null = group ne milke
+  payerName     String?
   confirmedById String?
   paidAt        DateTime?
   createdAt     DateTime  @default(now())

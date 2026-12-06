@@ -29,7 +29,8 @@ export async function GET() {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const [tables, games, today, restaurant, dues] = await Promise.all([
+    const isOwner = ctx.role === "OWNER";
+    const [tables, games, today, restaurant, dues, outlet, recent] = await Promise.all([
       db.table.findMany({
         where: { outletId: ctx.outletId, isActive: true, gameKind: { not: null } },
         select: {
@@ -42,6 +43,8 @@ export async function GET() {
           gameCapFrom: true,
           gameCapRate: true,
           gameMinCharge: true,
+          gameMode: true,
+          gameFrameRate: true,
         },
         orderBy: { label: "asc" },
       }),
@@ -55,7 +58,7 @@ export async function GET() {
         _sum: { amount: true },
         _count: { _all: true },
       }),
-      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { gameNeedsApproval: true } }),
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { gameNeedsApproval: true, currency: true } }),
       // QR se aaye payment (owner ka OK baaki) + nahi mila paisa (baad mein lena) — table free hone ke baad bhi yahin dikhte
       db.gamePayment.findMany({
         where: { outletId: ctx.outletId, status: { in: ["PENDING", "UNPAID"] } },
@@ -64,6 +67,7 @@ export async function GET() {
           status: true,
           amount: true,
           method: true,
+          payerName: true,
           createdAt: true,
           session: { select: { id: true, number: true, table: { select: { label: true } } } },
           players: { select: { id: true, name: true }, orderBy: { joinedAt: "asc" } },
@@ -71,7 +75,21 @@ export async function GET() {
         orderBy: { createdAt: "asc" },
         take: 200,
       }),
+      db.outlet.findUnique({ where: { id: ctx.outletId }, select: { staffSeeSales: true } }),
+      // Aaj har table ka aakhri khatam game — "Next frame" mein wahi players pehle se bhare
+      db.gameSession.findMany({
+        where: { outletId: ctx.outletId, status: { in: ["CLOSED", "BILLING"] }, endedAt: { gte: startOfToday() } },
+        select: { tableId: true, players: { select: { name: true }, orderBy: [{ joinedAt: "asc" }, { createdAt: "asc" }] } },
+        orderBy: { endedAt: "desc" },
+        take: 300,
+      }),
     ]);
+    // Aaj ka sale — owner ko hamesha; staff ko tabhi jab owner ne branch ki setting mein haan kiya ho
+    const showSales = isOwner || !!outlet?.staffSeeSales;
+    const lastNames = new Map<string, string[]>();
+    for (const g of recent) {
+      if (!lastNames.has(g.tableId)) lastNames.set(g.tableId, g.players.map((p) => (p.name && !/^Player \d+$/.test(p.name) ? p.name : "")));
+    }
 
     // Food — table pe khula khane ka bill (DiningSession) kitna chal raha hai
     const food = await db.diningSession.findMany({
@@ -87,7 +105,9 @@ export async function GET() {
       data: {
         canSetup: canAccess(ctx.role, "tables"),
         canDiscount: ctx.role === "OWNER" || ctx.role === "MANAGER",
-        isOwner: ctx.role === "OWNER",
+        isOwner,
+        showSales,
+        currency: restaurant?.currency ?? "INR",
         needsApproval: !!restaurant?.gameNeedsApproval,
         maxPlayers: MAX_PLAYERS,
         tables: tables.map((t) => ({
@@ -101,6 +121,9 @@ export async function GET() {
           capFrom: t.gameCapFrom,
           capRate: t.gameCapRate == null ? null : Number(t.gameCapRate),
           minCharge: Number(t.gameMinCharge),
+          mode: t.gameMode,
+          frameRate: t.gameFrameRate == null ? null : Number(t.gameFrameRate),
+          lastNames: lastNames.get(t.id) ?? null,
           foodTotal: foodByTable.get(t.id) ?? 0,
           game: gameByTable.get(t.id) ?? null,
         })),
@@ -109,6 +132,7 @@ export async function GET() {
           status: d.status,
           amount: Number(d.amount),
           method: d.method,
+          payerName: d.payerName,
           createdAt: d.createdAt.toISOString(),
           gameId: d.session.id,
           gameNumber: d.session.number,
@@ -116,10 +140,12 @@ export async function GET() {
           players: d.players.map((p) => p.name ?? "Player"),
           playerIds: d.players.map((p) => p.id),
         })),
-        today: {
-          total: today.reduce((a, r) => a + Number(r._sum.amount ?? 0), 0),
-          byMethod: today.map((r) => ({ method: r.method, amount: Number(r._sum.amount ?? 0), count: r._count._all })),
-        },
+        today: showSales
+          ? {
+              total: today.reduce((a, r) => a + Number(r._sum.amount ?? 0), 0),
+              byMethod: today.map((r) => ({ method: r.method, amount: Number(r._sum.amount ?? 0), count: r._count._all })),
+            }
+          : null,
         serverTime: now.toISOString(),
       },
     });
@@ -132,6 +158,8 @@ export async function GET() {
 const id = z.string().uuid();
 const names = z.array(z.string().max(40).nullable()).min(1).max(MAX_PLAYERS);
 const method = z.enum(["CASH", "UPI", "CARD"]);
+// Kaun dega (haarne wala / doubles mein dono) — naam khaali tha toh yahin bhar do
+const payers = z.array(z.object({ playerId: id, name: z.string().trim().max(40).optional() })).max(MAX_PLAYERS).optional();
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start"), tableId: id, names }),
   z.object({ action: z.literal("approve"), gameId: id }),
@@ -144,8 +172,9 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("settle"),
     gameId: id,
     playerIds: z.union([z.literal("ALL"), z.array(id).min(1)]),
-    method,
+    method: z.enum(["CASH", "UPI", "CARD", "CREDIT"]),
     discount: z.number().min(0).max(1_000_000).optional(),
+    payers,
   }),
   z.object({ action: z.literal("confirm"), paymentId: id, method: method.optional() }),
   z.object({ action: z.literal("reject"), paymentId: id }),
@@ -196,7 +225,7 @@ export async function POST(request: Request) {
         game = await resumePlayer(body.gameId, outletId, body.playerId);
         break;
       case "cancel":
-        game = await cancelGame(body.gameId, outletId);
+        game = await cancelGame(body.gameId, outletId, isOwner);
         await audit("GAME_CANCELLED", "GameSession", game.id, { number: game.number });
         break;
       case "settle": {
@@ -209,10 +238,15 @@ export async function POST(request: Request) {
           via: "STAFF",
           discount: body.discount,
           staffId: ctx.userId,
+          payers: body.payers,
         });
         game = result.game;
         if (body.discount) {
           await audit("GAME_DISCOUNT", "GamePayment", result.paymentId, { discount: body.discount });
+        }
+        if (body.method === "CREDIT") {
+          const who = game.payments.filter((p) => p.status === "UNPAID" && p.method === "CREDIT").at(-1)?.payerName ?? null;
+          await audit("GAME_CREDIT", "GamePayment", result.paymentId, { number: game.number, amount: result.amount, payer: who });
         }
         return NextResponse.json({ success: true, data: { game: sessionView(game), paymentId: result.paymentId } });
       }

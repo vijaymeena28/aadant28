@@ -8,8 +8,8 @@ import { afterResponse } from "@/lib/after-response";
 import { outletHasAccess } from "@/lib/subscription";
 import { outletRef } from "@/lib/outlets";
 import { getPaymentSettings, upiPaymentInfo } from "@/lib/payments";
-import { activeGame, addPlayers, GameError, sessionView, settleGame, startGame } from "@/lib/game";
-import { GAME_KIND_LABEL, MAX_PLAYERS } from "@/lib/game-calc";
+import { activeGame, addPlayers, GameError, isGameTable, sessionView, settleGame, startGame } from "@/lib/game";
+import { CURRENCY_SYMBOL, GAME_KIND_LABEL, MAX_PLAYERS, money } from "@/lib/game-calc";
 
 // Customer ka QR (bina login) — table pe game shuru, player jodo, hisaab maango.
 // Paisa staff confirm karta hai (QR se aaya payment PENDING rehta hai).
@@ -28,7 +28,9 @@ async function findGameTable(tableQrId: string) {
       gameCapFrom: true,
       gameCapRate: true,
       gameMinCharge: true,
-      outlet: { select: { restaurantId: true, restaurant: { select: { gameNeedsApproval: true, gameTaxPercent: true, isActive: true } } } },
+      gameMode: true,
+      gameFrameRate: true,
+      outlet: { select: { restaurantId: true, restaurant: { select: { gameNeedsApproval: true, gameTaxPercent: true, isActive: true, currency: true } } } },
     },
   });
 }
@@ -38,7 +40,7 @@ export async function GET(request: Request) {
   try {
     const tableQrId = new URL(request.url).searchParams.get("tableQrId") || "";
     const table = tableQrId ? await findGameTable(tableQrId) : null;
-    if (!table || !table.gameKind || table.gameRatePerHour == null || !table.outlet.restaurant.isActive) {
+    if (!table || !isGameTable(table) || !table.gameKind || !table.outlet.restaurant.isActive) {
       return NextResponse.json({ success: true, data: { isGame: false } });
     }
     const [game, settings] = await Promise.all([activeGame(table.id), getPaymentSettings(table.outlet.restaurantId)]);
@@ -50,7 +52,9 @@ export async function GET(request: Request) {
           label: table.label,
           kind: table.gameKind,
           kindLabel: GAME_KIND_LABEL[table.gameKind] ?? "Game",
-          ratePerHour: Number(table.gameRatePerHour),
+          ratePerHour: Number(table.gameRatePerHour ?? 0),
+          mode: table.gameMode,
+          frameRate: table.gameFrameRate == null ? null : Number(table.gameFrameRate),
           basePlayers: table.gameBasePlayers,
           extraRate: Number(table.gameExtraRate),
           capFrom: table.gameCapFrom,
@@ -59,6 +63,7 @@ export async function GET(request: Request) {
           taxPercent: Number(table.outlet.restaurant.gameTaxPercent),
         },
         needsApproval: table.outlet.restaurant.gameNeedsApproval,
+        currency: table.outlet.restaurant.currency,
         upiEnabled: !!(settings.upiEnabled && settings.upiId),
         maxPlayers: MAX_PLAYERS,
         game: game ? sessionView(game) : null,
@@ -93,7 +98,7 @@ export async function POST(request: Request) {
     const body = parsed.data;
 
     const table = await findGameTable(body.tableQrId);
-    if (!table || !table.gameKind || table.gameRatePerHour == null || !table.outlet.restaurant.isActive) {
+    if (!table || !isGameTable(table) || !table.gameKind || !table.outlet.restaurant.isActive) {
       return jsonError("Table not found", 404);
     }
     const restaurantId = table.outlet.restaurantId;
@@ -145,7 +150,7 @@ export async function POST(request: Request) {
       via: "QR",
     });
     notify(
-      `Table ${table.label} — collect ₹${result.amount}`,
+      `Table ${table.label} — collect ${money(result.amount, CURRENCY_SYMBOL[table.outlet.restaurant.currency] ?? "₹")}`,
       `${body.method === "CASH" ? "Cash" : "UPI"} payment waiting for your OK`,
       `game-pay-${result.paymentId}`
     );
