@@ -149,10 +149,12 @@ export default function RegisterPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Phone (optional)</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
           <input
             type="tel"
             name="phone"
+            required
+            autoComplete="tel"
             value={form.phone}
             onChange={handleChange}
             placeholder="9876543210"

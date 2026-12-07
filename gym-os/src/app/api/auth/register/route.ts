@@ -13,11 +13,13 @@ const schema = z.object({
   email: z.string().trim().toLowerCase().email("Please enter a valid email").max(200),
   password: z.string().min(8, "Password must be at least 8 characters").max(100),
   // "98765 43210" / "+91-98765-43210" bhi chale — spaces/dash hata ke check
+  // Phone ab zaroori hai (email ki tarah)
   phone: z
     .string()
-    .transform((v) => v.replace(/[\s-]/g, ""))
-    .refine((v) => v === "" || /^(\+91)?[6-9]\d{9}$/.test(v), "Please enter a valid 10-digit mobile number")
-    .optional(),
+    .optional()
+    .transform((v) => (v ?? "").replace(/[\s-]/g, ""))
+    .refine((v) => v !== "", "Please enter your mobile number")
+    .refine((v) => v === "" || /^(\+91)?[6-9]\d{9}$/.test(v), "Please enter a valid 10-digit mobile number"),
   // Admin ka diya trial code (optional) — account bante hi trial lag jaata hai
   trialCode: z.string().trim().max(40).optional(),
 });
