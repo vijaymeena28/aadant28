@@ -2,17 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
-import { CONTACT_TOPICS } from "@/lib/contact";
+import { CONTACT_BUSINESSES, CONTACT_BUSINESS_LABEL, CONTACT_TOPICS } from "@/lib/contact";
 import { trackPixel } from "@/lib/meta-pixel";
 import { SocialButtons, type SocialHrefs } from "./SocialButtons";
 
 const input =
   "w-full h-11 px-3 rounded-xl border border-[#D5E7FB] bg-white text-[15px] text-[#0B2545] placeholder:text-[#8A9AB0] focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]";
-const empty = { name: "", phone: "", restaurant: "", topic: CONTACT_TOPICS[0] as string, message: "", website: "" };
+const empty = { name: "", phone: "", business: "", restaurant: "", topic: CONTACT_TOPICS[0] as string, message: "", website: "" };
+
+// Jis page se form khula, wahi business pehle se chuna ho (home page pe khud chunna hoga)
+const businessFromPage = () => {
+  const p = typeof window === "undefined" ? "" : window.location.pathname;
+  if (p.startsWith("/hotel")) return "HOTEL";
+  if (p.startsWith("/billiard")) return "BILLIARD";
+  if (p.startsWith("/gym")) return "GYM";
+  if (p.startsWith("/restaurant") || p.startsWith("/cafe") || p.startsWith("/kot")) return "RESTAURANT";
+  return "";
+};
 
 // "Contact Us" form — mobile pe neeche se sheet, desktop pe beech mein popup
 export function ContactDialog({ onClose }: { onClose: () => void }) {
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(() => ({ ...empty, business: businessFromPage() }));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -53,6 +63,7 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
     setError("");
     if (form.name.trim().length < 2) return setError("Please enter your name");
     if (!/^[6-9]\d{9}$/.test(form.phone)) return setError("Enter a valid 10-digit mobile number");
+    if (!form.business) return setError("Please choose your business");
     if (form.message.trim().length < 5) return setError("Please write a short message");
     setSending(true);
     try {
@@ -66,7 +77,7 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
       else {
         setDone(true);
         // Meta ads — enquiry aayi
-        trackPixel("Lead", { content_name: form.topic });
+        trackPixel("Lead", { content_name: form.topic, content_category: form.business });
       }
     } catch {
       setError("Network problem — please try again.");
@@ -113,7 +124,20 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
               <input value={form.phone} onChange={set("phone")} className={input} inputMode="numeric" autoComplete="tel-national" placeholder="10-digit number" required />
             </label>
             <label className="grid gap-1 text-sm font-medium">
-              Restaurant / hotel name <span className="font-normal text-[#8A9AB0]">(optional)</span>
+              Your business
+              <select value={form.business} onChange={set("business")} className={`${input} ${form.business ? "" : "text-[#8A9AB0]"}`} required>
+                <option value="" disabled>
+                  Choose your business
+                </option>
+                {CONTACT_BUSINESSES.map((b) => (
+                  <option key={b} value={b} className="text-[#0B2545]">
+                    {CONTACT_BUSINESS_LABEL[b]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Business name <span className="font-normal text-[#8A9AB0]">(optional)</span>
               <input value={form.restaurant} onChange={set("restaurant")} className={input} autoComplete="organization" maxLength={120} />
             </label>
             <label className="grid gap-1 text-sm font-medium">

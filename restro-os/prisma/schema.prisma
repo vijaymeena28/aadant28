@@ -1265,7 +1265,8 @@ model ContactRequest {
   id         String   @id @default(uuid())
   name       String
   phone      String
-  restaurant String?
+  restaurant String? // business ka naam (restaurant, hotel, club ya gym)
+  business   String? // RESTAURANT | HOTEL | BILLIARD | GYM
   topic      String
   message    String
   status     String   @default("NEW") // NEW | CONTACTED | CLOSED

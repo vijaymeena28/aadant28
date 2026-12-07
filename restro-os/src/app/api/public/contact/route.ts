@@ -5,11 +5,12 @@ import { jsonError } from "@/lib/api";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { emailLayout, sendEmail } from "@/lib/email";
 import { BUSINESS } from "@/lib/business";
-import { CONTACT_TOPICS } from "@/lib/contact";
+import { CONTACT_BUSINESSES, CONTACT_BUSINESS_LABEL, CONTACT_TOPICS } from "@/lib/contact";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Please enter your name").max(80),
   phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number"),
+  business: z.enum(CONTACT_BUSINESSES, { message: "Please choose your business" }),
   restaurant: z.string().trim().max(120).optional(),
   topic: z.enum(CONTACT_TOPICS),
   message: z.string().trim().min(5, "Please write a short message").max(1000),
@@ -30,13 +31,13 @@ export async function POST(request: Request) {
     if (d.website) return NextResponse.json({ success: true });
 
     const req = await db.contactRequest.create({
-      data: { name: d.name, phone: d.phone, restaurant: d.restaurant || null, topic: d.topic, message: d.message },
+      data: { name: d.name, phone: d.phone, business: d.business, restaurant: d.restaurant || null, topic: d.topic, message: d.message },
     });
 
-    const rows: [string, string][] = [["Name", d.name], ["Phone", d.phone], ["Restaurant", d.restaurant || "—"], ["Topic", d.topic], ["Message", d.message]];
+    const rows: [string, string][] = [["Name", d.name], ["Phone", d.phone], ["Business", CONTACT_BUSINESS_LABEL[d.business]], ["Business name", d.restaurant || "—"], ["Topic", d.topic], ["Message", d.message]];
     await sendEmail(
       BUSINESS.email,
-      `New enquiry: ${d.topic} — ${d.name}`,
+      `New enquiry (${CONTACT_BUSINESS_LABEL[d.business]}): ${d.topic} — ${d.name}`,
       emailLayout(
         "New Contact Us request",
         rows.map(([k, v]) => `<p style="margin:6px 0"><b>${k}:</b> ${esc(v).replace(/\n/g, "<br>")}</p>`).join("") +

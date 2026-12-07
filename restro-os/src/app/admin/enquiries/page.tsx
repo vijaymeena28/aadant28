@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { MessageCircle, Phone } from "lucide-react";
-import { CONTACT_STATUSES } from "@/lib/contact";
+import { CONTACT_BUSINESSES, CONTACT_BUSINESS_LABEL, CONTACT_STATUSES, type ContactBusiness } from "@/lib/contact";
 
 interface Enquiry {
   id: string;
   name: string;
   phone: string;
+  business: ContactBusiness | null;
   restaurant: string | null;
   topic: string;
   message: string;
@@ -30,6 +31,7 @@ export default function AdminEnquiries() {
   const [items, setItems] = useState<Enquiry[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"ALL" | Enquiry["status"]>("NEW");
+  const [biz, setBiz] = useState<"ALL" | ContactBusiness>("ALL");
 
   const load = useCallback(async () => {
     try {
@@ -60,7 +62,7 @@ export default function AdminEnquiries() {
     }
   };
 
-  const shown = filter === "ALL" ? items : items.filter((e) => e.status === filter);
+  const shown = items.filter((e) => (filter === "ALL" || e.status === filter) && (biz === "ALL" || e.business === biz));
   const countOf = (s: Enquiry["status"]) => items.filter((e) => e.status === s).length;
 
   return (
@@ -78,6 +80,14 @@ export default function AdminEnquiries() {
             {s === "ALL" ? `All (${items.length})` : `${statusLabel[s]} (${countOf(s)})`}
           </button>
         ))}
+        <select value={biz} onChange={(e) => setBiz(e.target.value as typeof biz)} aria-label="Business" className="h-9 px-3 rounded-full border text-sm bg-white">
+          <option value="ALL">All businesses</option>
+          {CONTACT_BUSINESSES.map((b) => (
+            <option key={b} value={b}>
+              {CONTACT_BUSINESS_LABEL[b]}
+            </option>
+          ))}
+        </select>
       </div>
 
       {loading ? (
@@ -95,6 +105,7 @@ export default function AdminEnquiries() {
                     {e.restaurant && <span className="font-normal text-gray-500"> · {e.restaurant}</span>}
                   </p>
                   <p className="text-xs text-gray-500 mt-0.5">
+                    {e.business && <span className="font-semibold text-[#1E6FD9]">{CONTACT_BUSINESS_LABEL[e.business]} · </span>}
                     {e.topic} · {fmt(e.createdAt)}
                   </p>
                 </div>
