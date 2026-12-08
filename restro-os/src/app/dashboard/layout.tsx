@@ -74,6 +74,10 @@ export default async function DashboardLayout({
     if (!me || !sessionIsCurrent(session, me)) {
       redirect("/login");
     }
+    // Sales team ka account — restaurant nahi banata, apna Sales page
+    if (await db.salesAgent.findUnique({ where: { userId: session.userId }, select: { id: true } })) {
+      redirect("/sales");
+    }
   }
 
   // Subscription — bina active plan ke sirf Subscription page khulta hai

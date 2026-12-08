@@ -26,6 +26,7 @@ const groups: { title: string | null; tabs: { href: string; label: string }[] }[
       { href: "/admin/plans", label: "Plans" },
       { href: "/admin/coupons", label: "Coupons" },
       { href: "/admin/trial-codes", label: "Trial Codes" },
+      { href: "/admin/sales", label: "Sales Team" },
       { href: "/admin/settings", label: "Settings" },
     ],
   },

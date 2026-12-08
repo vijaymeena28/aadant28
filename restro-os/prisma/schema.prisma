@@ -85,25 +85,27 @@ enum KOTStatus {
 }
 
 model User {
-  id             String   @id @default(uuid())
-  email          String   @unique
+  id             String        @id @default(uuid())
+  email          String        @unique
   password       String
   name           String
   phone          String?
-  isSaasAdmin    Boolean  @default(false)
-  isActive       Boolean  @default(true)
+  isSaasAdmin    Boolean       @default(false)
+  isActive       Boolean       @default(true)
   // Password badalne pe +1 — purane device ke login cookie apne aap invalid
-  sessionVersion Int      @default(0)
+  sessionVersion Int           @default(0)
   // Kis app se register hua (gym / hotel / restaurant / billiard) — admin "New Signups" ke liye; purane = null
   signupProduct  BusinessType?
   // Ad se aaya toh kahan se (utm_source; fbclid = "facebook") aur kaunsa campaign — admin "New Signups" mein
   signupSource   String?
   signupCampaign String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   restaurantUsers RestaurantUser[]
   auditLogs       AuditLog[]
+  // AADANT28 sales team ka member ho toh (admin banata hai)
+  salesAgent      SalesAgent?
 
   @@map("users")
 }
@@ -770,23 +772,111 @@ model Coupon {
 // ===========================================
 
 model TrialCode {
-  id        String    @id @default(uuid())
-  code      String    @unique
-  planId    String
-  days      Int       @default(7)
-  maxUses   Int? // null = unlimited
-  usedCount Int       @default(0)
-  expiresAt DateTime? // is date ke baad code nahi chalega
-  isActive  Boolean   @default(true)
-  note      String?
-  createdBy String
-  createdAt DateTime  @default(now())
+  id           String    @id @default(uuid())
+  code         String    @unique
+  planId       String
+  days         Int       @default(7)
+  maxUses      Int? // null = unlimited
+  usedCount    Int       @default(0)
+  expiresAt    DateTime? // is date ke baad code nahi chalega
+  isActive     Boolean   @default(true)
+  note         String?
+  createdBy    String
+  createdAt    DateTime  @default(now())
+  // Sales person ka code — isse register hua client usi ke naam (commission)
+  salesAgentId String?
 
   plan        Plan               @relation(fields: [planId], references: [id])
   allowed     TrialCodeAllowed[]
   redemptions TrialRedemption[]
+  salesAgent  SalesAgent?        @relation(fields: [salesAgentId], references: [id])
 
+  @@index([salesAgentId])
   @@map("trial_codes")
+}
+
+// ===========================================
+// SALES TEAM — AADANT28 ke sales person. Admin account banata hai (email + mobile se), uske naam ka trial code;
+// us code se register hua client (TrialRedemption) us sales person ka. Client ki payment pe commission.
+// ===========================================
+
+model SalesAgent {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  // Deal — pehli payment pe %, renewal pe %
+  firstPercent       Decimal  @db.Decimal(5, 2)
+  renewPercent       Decimal  @db.Decimal(5, 2)
+  // Saal se chhota plan (monthly) — client ki pehli payment se itne mahine tak commission
+  monthlyMonths      Int      @default(12)
+  // Saal ya bada plan (yearly) — kul itni payments tak commission
+  yearlyPayments     Int      @default(2)
+  city               String?
+  address            String?
+  pan                String?
+  // Commission bhejne ke liye
+  bankName           String?
+  bankAccount        String?
+  bankIfsc           String?
+  upiId              String?
+  note               String?
+  // Admin ka diya temporary password — pehli baar login pe badalna zaroori
+  mustChangePassword Boolean  @default(true)
+  isActive           Boolean  @default(true)
+  createdBy          String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user        User              @relation(fields: [userId], references: [id])
+  trialCodes  TrialCode[]
+  commissions SalesCommission[]
+  payouts     SalesPayout[]
+
+  @@map("sales_agents")
+}
+
+// Har client payment ka commission — payment ke waqt ka % yahin likha rehta hai (baad mein % badle toh purana nahi badalta).
+// subscriptionId null = admin ne haath se joda / ghataya (bonus / katauti)
+model SalesCommission {
+  id             String        @id @default(uuid())
+  agentId        String
+  subscriptionId String?       @unique
+  clientUserId   String?
+  product        BusinessType?
+  // FIRST | RENEWAL | ADJUSTMENT
+  kind           String
+  // Client ne kitna diya (adjustment mein 0)
+  baseAmount     Decimal       @default(0) @db.Decimal(10, 2)
+  percent        Decimal       @default(0) @db.Decimal(5, 2)
+  amount         Decimal       @db.Decimal(10, 2)
+  note           String?
+  // Payment kab hui
+  paidAt         DateTime
+  createdBy      String?
+  createdAt      DateTime      @default(now())
+
+  agent SalesAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, paidAt])
+  @@map("sales_commissions")
+}
+
+// Sales person ko diya gaya commission ka paisa
+model SalesPayout {
+  id        String   @id @default(uuid())
+  agentId   String
+  amount    Decimal  @db.Decimal(10, 2)
+  paidOn    DateTime
+  // UPI / BANK / CASH
+  method    String   @default("UPI")
+  reference String?
+  note      String?
+  createdBy String
+  createdAt DateTime @default(now())
+
+  agent SalesAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, paidOn])
+  @@map("sales_payouts")
 }
 
 // Purana allow-list (ab use nahi hota) — table data ke saath rakhi hai, baad mein hata sakte hain

@@ -53,9 +53,13 @@ export async function redeemTrialCode(params: {
 
   if (isFreeUser(user)) return fail("This account already has free access");
 
-  const code = await db.trialCode.findUnique({ where: { code: normalizeCode(params.code) } });
+  const code = await db.trialCode.findUnique({
+    where: { code: normalizeCode(params.code) },
+    // Sales person ka code — uska account band ho toh code bhi nahi chalta
+    include: { salesAgent: { select: { isActive: true } } },
+  });
   if (!code) return fail("This code is not valid. Please check the code or contact us.");
-  if (!code.isActive || (code.expiresAt && code.expiresAt < new Date())) {
+  if (!code.isActive || (code.expiresAt && code.expiresAt < new Date()) || (code.salesAgent && !code.salesAgent.isActive)) {
     return fail("This trial code has expired. Please contact us for a new one.");
   }
   if (code.maxUses != null && code.usedCount >= code.maxUses) return fail(LIMIT_MSG);

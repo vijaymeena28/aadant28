@@ -92,6 +92,11 @@ export async function POST(request: Request) {
 
     await session.save();
 
+    // AADANT28 sales team ka member — login page usse Sales page pe bhejta hai
+    const isSales =
+      user.restaurantUsers.length === 0 &&
+      !!(await db.salesAgent.findFirst({ where: { userId: user.id, isActive: true }, select: { id: true } }));
+
     return NextResponse.json({
       success: true,
       data: {
@@ -100,6 +105,7 @@ export async function POST(request: Request) {
         email: user.email,
         hasRestaurant: user.restaurantUsers.length > 0,
         isAdmin: user.isSaasAdmin,
+        isSales,
       },
     });
   } catch (error) {
