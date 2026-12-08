@@ -5,6 +5,7 @@ import { BilliardSection } from "@/components/landing/BilliardSection";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { publicFontVars } from "@/lib/fonts";
 import { getPublicPlans, getWebsiteOffer } from "@/lib/plans";
+import { getTutorials } from "@/lib/tutorials";
 import { OfferBanner } from "@/components/landing/OfferBanner";
 import { softwareJsonLd } from "@/lib/site";
 
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export default async function BilliardSoftwarePage() {
-  const [plans, offer] = await Promise.all([getPublicPlans("BILLIARD"), getWebsiteOffer("BILLIARD")]);
+  const [plans, offer, videos] = await Promise.all([getPublicPlans("BILLIARD"), getWebsiteOffer("BILLIARD"), getTutorials()]);
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
       {/* Google — software + plans ke daam */}
@@ -37,7 +38,7 @@ export default async function BilliardSoftwarePage() {
         Running a restaurant or café? <Link href="/" className="font-semibold text-[#1558B0] underline">See restaurant software</Link>
       </div>
       <main>
-        <BilliardSection plans={plans} />
+        <BilliardSection plans={plans} videos={videos.billiard} />
       </main>
       <SiteFooter />
     </div>

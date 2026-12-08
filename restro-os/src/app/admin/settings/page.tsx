@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Instagram } from "lucide-react";
 import { WhatsAppIcon } from "@/components/landing/SocialButtons";
 import { EmailTest } from "./email-test";
+import { TutorialSettings } from "./tutorial-settings";
 
 const input = "w-full h-11 px-3 border rounded-lg text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]";
 
@@ -89,6 +90,8 @@ export default function AdminSettings() {
           {saving ? "Saving…" : "Save"}
         </button>
       </form>
+
+      <TutorialSettings />
 
       <EmailTest />
     </div>

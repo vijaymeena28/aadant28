@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { PlanCards } from "@/components/landing/PlansGrid";
 import type { PlanCard } from "@/lib/plans";
+import type { TutorialVideo } from "@/lib/tutorial-videos";
+import { TutorialVideos } from "@/components/landing/TutorialVideos";
 
 // Landing ka Hotel tab — hotel-os (aadant28.in/hotel) ke features. Restaurant wale page jaisa hi design (same palette, cards).
 // Sirf wahi likho jo app mein abhi chal raha hai. Links <a> se — hotel alag app hai, poora page wahan khule.
@@ -458,7 +460,7 @@ function HotelFeatures() {
   );
 }
 
-export function HotelSection({ plans }: { plans: PlanCard[] }) {
+export function HotelSection({ plans, videos = [] }: { plans: PlanCard[]; videos?: TutorialVideo[] }) {
   return (
     <>
       {/* Hero */}
@@ -542,6 +544,9 @@ export function HotelSection({ plans }: { plans: PlanCard[] }) {
           ))}
         </ol>
       </section>
+
+      {/* Training videos — admin panel se */}
+      <TutorialVideos videos={videos} what="hotel" />
 
       <HotelFeatures />
 

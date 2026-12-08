@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { getSession, sessionIsCurrent } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DashboardSidebar } from "./sidebar";
+import { trainingWelcomeFor } from "@/lib/tutorials";
 import { LogoutButton } from "./logout-button";
 import { OrderAlerts } from "./order-alerts";
 import { DashTranslator } from "./dash-language";
@@ -98,9 +99,13 @@ export default async function DashboardLayout({
     }
   }
 
+  // Naya owner (register ke baad, setup ho chuka) — pehli baar Training video ka popup
+  const welcomeUserId = await trainingWelcomeFor(session.userId, role, !!session.restaurantId && hasAccess);
+
   return (
     <div className="min-h-screen bg-gray-50">
       <DashboardSidebar
+        welcomeUserId={welcomeUserId}
         userName={session.name}
         restaurantName={session.restaurantName || null}
         role={role}

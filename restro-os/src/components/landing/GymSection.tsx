@@ -4,6 +4,8 @@ import {
 } from "lucide-react";
 import { PlanCards } from "@/components/landing/PlansGrid";
 import type { PlanCard } from "@/lib/plans";
+import type { TutorialVideo } from "@/lib/tutorial-videos";
+import { TutorialVideos } from "@/components/landing/TutorialVideos";
 
 // Landing ka Gym tab / gym-software page — gym-os (aadant28.in/gym) ke features.
 // Sirf wahi likho jo app mein abhi chal raha hai. Links <a> se — gym alag app hai.
@@ -79,7 +81,7 @@ const features: { icon: LucideIcon; title: string; text: string; points: string[
   },
 ];
 
-export function GymSection({ plans }: { plans: PlanCard[] }) {
+export function GymSection({ plans, videos = [] }: { plans: PlanCard[]; videos?: TutorialVideo[] }) {
   return (
     <div className="bg-white">
       <section className="bg-[#0F2E57] text-white">
@@ -111,6 +113,9 @@ export function GymSection({ plans }: { plans: PlanCard[] }) {
           ))}
         </div>
       </section>
+
+      {/* Training videos — admin panel se */}
+      <TutorialVideos videos={videos} what="gym" />
 
       <section id="features" className="bg-[#F6FAFF] border-y border-[#DCE9F7]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-14">

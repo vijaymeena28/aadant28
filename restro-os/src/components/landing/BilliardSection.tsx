@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { PlanCards } from "@/components/landing/PlansGrid";
 import type { PlanCard } from "@/lib/plans";
+import type { TutorialVideo } from "@/lib/tutorial-videos";
+import { TutorialVideos } from "@/components/landing/TutorialVideos";
 
 // Landing ka Billiard tab — billiard-os (aadant28.in/billiard) ke features. Hotel/restaurant wale page jaisa hi design.
 // Sirf wahi likho jo app mein abhi chal raha hai. Links <a> se — billiard alag app hai, poora page wahan khule.
@@ -290,7 +292,7 @@ function BilliardFeatures() {
   );
 }
 
-export function BilliardSection({ plans }: { plans: PlanCard[] }) {
+export function BilliardSection({ plans, videos = [] }: { plans: PlanCard[]; videos?: TutorialVideo[] }) {
   return (
     <>
       {/* Hero */}
@@ -357,6 +359,9 @@ export function BilliardSection({ plans }: { plans: PlanCard[] }) {
           ))}
         </ol>
       </section>
+
+      {/* Training videos — admin panel se */}
+      <TutorialVideos videos={videos} what="billiard / snooker club" />
 
       <BilliardFeatures />
 

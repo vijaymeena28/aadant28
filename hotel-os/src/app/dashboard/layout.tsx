@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { getSession, sessionIsCurrent } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DashboardSidebar } from "./sidebar";
+import { trainingWelcomeFor } from "@/lib/tutorials";
 import { LogoutButton } from "./logout-button";
 import { PRODUCT } from "@/lib/product";
 import { canAccess } from "@/lib/permissions";
@@ -117,9 +118,13 @@ export default async function DashboardLayout({
   const canApprove =
     !!session.restaurantId && hasAccess && (await canGiveDiscount({ role, userId: session.userId, restaurantId: session.restaurantId }));
 
+  // Naya owner (register ke baad, setup ho chuka) — pehli baar Training video ka popup
+  const welcomeUserId = await trainingWelcomeFor(session.userId, role, !!session.restaurantId && hasAccess);
+
   return (
     <div className="min-h-screen bg-gray-50">
       <DashboardSidebar
+        welcomeUserId={welcomeUserId}
         canApprove={canApprove}
         userName={session.name}
         restaurantName={session.restaurantName || null}

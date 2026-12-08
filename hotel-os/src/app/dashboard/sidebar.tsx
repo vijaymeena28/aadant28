@@ -11,6 +11,7 @@ import { clearPageCache } from "@/lib/page-cache";
 import { InstallAppButton } from "@/components/install-app-button";
 import { DashLanguageSwitch } from "./dash-language";
 import { BranchSwitcher } from "./branch-switcher";
+import { TrainingVideoButton, TrainingVideoHost } from "@/components/training-video";
 import type { NavItem } from "./nav-types";
 import { HOTEL_NAV, HOTEL_ROLE_BADGE } from "./nav";
 import { BASE_PATH } from "@/lib/base-path";
@@ -45,6 +46,8 @@ const ALL_ITEMS = HOTEL_NAV.flatMap((g) => g.items);
 const COLLAPSE_KEY = "restroos-sidebar-collapsed";
 
 interface SidebarProps {
+  // Naya owner — pehli baar Training video popup
+  welcomeUserId?: string | null;
   userName: string;
   restaurantName: string | null;
   role: string;
@@ -59,7 +62,7 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 }
 
-export function DashboardSidebar({ userName, restaurantName, role, canApprove = false, locked, outlets = [], currentOutlet = null }: SidebarProps) {
+export function DashboardSidebar({ userName, restaurantName, role, canApprove = false, locked, outlets = [], currentOutlet = null, welcomeUserId = null }: SidebarProps) {
   const home = homeFor(role);
   const pathname = usePathname();
   const router = useRouter();
@@ -195,6 +198,9 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
 
   return (
     <>
+      {/* Training video popup — button dabane pe, ya naye owner ko pehli baar */}
+      <TrainingVideoHost apiUrl="/hotel/api/tutorials" welcomeUserId={locked ? null : welcomeUserId} />
+
       {/* Mobile top bar */}
       <div className="md:hidden fixed top-0 inset-x-0 z-30 h-14 bg-white border-b border-gray-200 flex items-center justify-between px-4">
         <Link href={home} aria-label="Go to home" className="flex items-center gap-2">
@@ -202,9 +208,12 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
           <img src={`${BASE_PATH}/logo-icon.png`} alt="" className="w-8 h-8 rounded-full" />
           <span className="font-extrabold tracking-tight text-[#0B2545]">AADANT<span className="text-[#1E6FD9]">28</span></span>
         </Link>
-        <button onClick={() => setOpen(true)} className="p-2 -mr-2 text-gray-700" aria-label="Open menu">
-          <MenuIcon className="w-6 h-6" />
-        </button>
+        <div className="flex items-center gap-2">
+          <TrainingVideoButton variant="topbar" />
+          <button onClick={() => setOpen(true)} className="p-2 -mr-2 text-gray-700" aria-label="Open menu">
+            <MenuIcon className="w-6 h-6" />
+          </button>
+        </div>
       </div>
 
       {open && <div className="md:hidden fixed inset-0 z-40 bg-black/40" onClick={() => setOpen(false)} />}
@@ -276,6 +285,11 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
             </Link>
           </div>
         )}
+
+        {/* Training video — sabko (staff bhi); popup mein khulta hai */}
+        <div className="px-3 mt-3">
+          <TrainingVideoButton variant="sidebar" mini={mini} onClick={() => setOpen(false)} />
+        </div>
 
         {/* Links */}
         <nav className="flex-1 overflow-y-auto px-3 mt-3 pb-3" style={{ scrollbarWidth: "thin" }}>

@@ -13,6 +13,9 @@ import { FaqSection } from "@/components/landing/FaqSection";
 import { publicFontVars } from "@/lib/fonts";
 import { organizationJsonLd, softwareJsonLd, SITE_DESCRIPTION } from "@/lib/site";
 import { getSocialLinks } from "@/lib/site-settings";
+import { getTutorials } from "@/lib/tutorials";
+import type { TutorialVideo } from "@/lib/tutorial-videos";
+import { TutorialVideos } from "@/components/landing/TutorialVideos";
 
 // Hero ke neeche "What's new" — id = FeatureShowcase card ka id
 const WHATS_NEW = [
@@ -122,7 +125,7 @@ function KitchenTicket() {
 }
 
 
-function RestaurantSection({ plans }: { plans: PlanCard[] }) {
+function RestaurantSection({ plans, videos }: { plans: PlanCard[]; videos: TutorialVideo[] }) {
   return (
     <>
       {/* Hero */}
@@ -218,6 +221,9 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
         </ol>
       </section>
 
+      {/* Training videos — admin panel se */}
+      <TutorialVideos videos={videos} what="restaurant" />
+
       {/* Features — bento grid, har feature ka chhota preview */}
       <FeatureShowcase />
 
@@ -276,13 +282,14 @@ function RestaurantSection({ plans }: { plans: PlanCard[] }) {
 }
 
 export default async function HomePage() {
-  const [plans, hotelPlans, billiardPlans, gymPlans, social, offer] = await Promise.all([
+  const [plans, hotelPlans, billiardPlans, gymPlans, social, offer, videos] = await Promise.all([
     getPublicPlans("RESTAURANT"),
     getPublicPlans("HOTEL"),
     getPublicPlans("BILLIARD"),
     getPublicPlans("GYM"),
     getSocialLinks(),
     getWebsiteOffer(),
+    getTutorials(),
   ]);
 
   return (
@@ -299,10 +306,10 @@ export default async function HomePage() {
       {offer && <OfferBanner offer={offer} />}
       <main>
         <BusinessTabs
-          restaurant={<RestaurantSection plans={plans} />}
-          hotel={<HotelSection plans={hotelPlans} />}
-          billiard={<BilliardSection plans={billiardPlans} />}
-          gym={<GymSection plans={gymPlans} />}
+          restaurant={<RestaurantSection plans={plans} videos={videos.restaurant} />}
+          hotel={<HotelSection plans={hotelPlans} videos={videos.hotel} />}
+          billiard={<BilliardSection plans={billiardPlans} videos={videos.billiard} />}
+          gym={<GymSection plans={gymPlans} videos={videos.gym} />}
         />
         <FaqSection faqs={HOME_FAQS} />
       </main>
