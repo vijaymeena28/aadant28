@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import { ForeignFields, type ForeignInfo } from "./foreign-fields";
+import { IdPhotoPicker } from "./id-photo-picker";
 import { sendWhatsApp } from "@/lib/hotel/wa-share";
 import { ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, btnPrimary, btnSoft, inr, input, nightsKey } from "@/lib/hotel/ui";
 import { MEAL_LABEL, planRate, plansOf, type MealPlan } from "@/lib/hotel/meal-plans";
@@ -62,6 +63,8 @@ export function BookingForm({
   const [source, setSource] = useState(initialBlock ? "ONLINE" : "PHONE");
   const [notes, setNotes] = useState("");
   const [guest, setGuest] = useState({ phone: "", name: "", email: "", address: "", idType: "AADHAAR", idNumber: "" });
+  // Guest ki ID ki photo (aage + peeche) — optional
+  const [idPhotos, setIdPhotos] = useState<string[]>([]);
   const [returning, setReturning] = useState<number | null>(null);
   // Videshi guest (Form C)
   const [foreign, setForeign] = useState<ForeignInfo | null>(null);
@@ -179,6 +182,7 @@ export function BookingForm({
       notes,
       walkIn,
       guest: { ...guest, idType: guest.idNumber ? guest.idType : "", foreignInfo: foreign },
+      idPhotos: idPhotos.map((data) => ({ data, guest: 0 })),
       advance: Number(advance.amount) > 0 ? advance : undefined,
       fromBlockId: initialBlock?.id,
     });
@@ -365,6 +369,10 @@ export function BookingForm({
                 ID number {walkIn && "*"}
                 <input className={`${input} mt-1`} value={guest.idNumber} onChange={(e) => setGuest({ ...guest, idNumber: e.target.value })} required={walkIn} maxLength={40} />
               </label>
+              <div className="sm:col-span-2 text-sm font-medium text-gray-700">
+                ID photo <span className="font-normal text-gray-500">(optional · front and back)</span>
+                <IdPhotoPicker photos={idPhotos} onChange={setIdPhotos} disabled={saving} />
+              </div>
               <label className="text-sm font-medium text-gray-700">
                 Email
                 <input type="email" className={`${input} mt-1`} value={guest.email} onChange={(e) => setGuest({ ...guest, email: e.target.value })} />

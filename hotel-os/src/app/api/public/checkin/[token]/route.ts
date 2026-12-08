@@ -91,8 +91,8 @@ export async function POST(request: Request, { params }: Params) {
 
     await db.$transaction([
       db.guest.update({ where: { id: b.guest.id }, data: { idType: d.idType, idNumber: d.idNumber } }),
-      // Dobara bhara — purani photos hata ke nayi
-      db.guestDocument.deleteMany({ where: { bookingId: b.id } }),
+      // Dobara bhara — purani photos hata ke nayi. Pehli baar — front desk ki li hui photo rehne do
+      ...(b.preCheckinAt ? [db.guestDocument.deleteMany({ where: { bookingId: b.id } })] : []),
       db.booking.update({
         where: { id: b.id },
         data: {

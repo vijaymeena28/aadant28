@@ -14,6 +14,8 @@ import {
 } from "@/lib/hotel";
 import { MEAL_LABEL, MEAL_PLANS, planRate } from "@/lib/hotel/meal-plans";
 import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
+import { decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
+import { STAFF_ID_PHOTOS } from "@/lib/hotel/id-photos";
 
 // Booking list — view: arrivals (aane wale) / inhouse (ruke hue) / past / cancelled
 export async function GET(request: Request) {
@@ -126,6 +128,8 @@ const createSchema = z.object({
   // true = guest abhi saamne hai — seedha check-in
   walkIn: z.boolean().default(false),
   guest: guestSchema,
+  // Front desk ne li guest ki ID photo (aage + peeche) — optional
+  idPhotos: idPhotosSchema.max(STAFF_ID_PHOTOS, `You can add up to ${STAFF_ID_PHOTOS} ID photos`).default([]),
   advance: z
     .object({ amount: z.coerce.number().min(0).max(5000000), method: z.enum(PAY_METHODS) })
     .optional(),
@@ -160,6 +164,9 @@ export async function POST(request: Request) {
     if (d.walkIn && (!d.guest.idType || !d.guest.idNumber)) {
       return jsonError("Please enter the guest's ID proof to check in", 400);
     }
+    // Sab photos main guest ki (0)
+    const decoded = decodeIdPhotos(d.idPhotos.map((p) => ({ data: p.data, guest: 0 })));
+    if ("error" in decoded) return jsonError(decoded.error!, 400);
 
     const booking = await db.$transaction(async (tx) => {
       await lockRoom(tx, d.roomId);
@@ -241,6 +248,7 @@ export async function POST(request: Request) {
           checkedInAt: d.walkIn ? new Date() : null,
           notes: (site ? [`${site} booking`, d.notes].filter(Boolean).join(" · ") : d.notes) || null,
           createdById: ctx.userId,
+          ...(decoded.docs.length ? { idDocuments: { create: decoded.docs } } : {}),
         },
       });
       // OTA booking ab is booking se judi — room ab yahi booking rokti hai

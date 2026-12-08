@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
-import { MessageCircle, ArrowLeft, BedDouble, CalendarDays, Contact, Phone, Printer, Trash2, Users, X } from "lucide-react";
+import { MessageCircle, ArrowLeft, BedDouble, CalendarDays, Camera, Contact, Phone, Printer, Trash2, Users, X } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { ForeignFields, type ForeignInfo } from "../foreign-fields";
+import { IdPhotoPicker } from "../id-photo-picker";
 import { sendWhatsApp, type ShareKind } from "@/lib/hotel/wa-share";
 import {
   BOOKING_STATUS, ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, btnPrimary, btnSoft, inr, input, nightsKey, shortDate,
@@ -59,7 +60,7 @@ interface Booking {
   mealRate: number;
   preCheckinAt: string | null;
   arrivalTime: string | null;
-  // Pre check-in ki ID photos — guest: 0 = main, 1.. = otherGuests[n-1]
+  // Booking ki ID photos (pre check-in mein guest ne bheji ya front desk ne li) — guest: 0 = main, 1.. = otherGuests[n-1]
   checkinPhotos?: { id: string; guest: number }[];
   discount: number;
   notes: string | null;
@@ -109,7 +110,7 @@ export default function BookingDetailPage() {
   const [b, setB] = useState<Booking | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState<null | "checkin" | "checkout" | "charge" | "payment" | "edit">(null);
+  const [modal, setModal] = useState<null | "checkin" | "checkout" | "charge" | "payment" | "edit" | "idphoto">(null);
   const [discounts, setDiscounts] = useState<{ canApprove: boolean; pending: PendingDiscount[] }>({ canApprove: false, pending: [] });
 
   const load = async () => {
@@ -187,27 +188,43 @@ export default function BookingDetailPage() {
   const xt = extrasTaxLines(bill);
   const closed = b.status === "CANCELLED" || b.status === "NO_SHOW";
 
-  // Ek guest (0 = main) ki bheji ID photos — pre check-in wali (nayi) ho toh wahi, warna QR booking wali
-  const pre = b.checkinPhotos ?? [];
+  // Ek guest (0 = main) ki ID photos — booking ki (pre check-in mein guest ne bheji ya front desk ne li) + QR booking wali.
+  // Pre check-in ho chuka toh QR wali nahi (guest ne dobara bheji, guests ki ginti bhi nayi)
+  const own = b.checkinPhotos ?? [];
   const idPhotoLinks = (guest: number) => {
     const qr = b.qrRequest;
-    const mine = pre.length
-      ? pre.filter((p) => p.guest === guest).map((p) => ({ id: p.id, src: `/hotel/api/bookings/${b.id}/id-photo?doc=${p.id}` }))
-      : (qr?.idPhotos ?? []).filter((p) => p.guest === guest).map((p) => ({ id: p.id, src: `/hotel/api/booking-requests/${qr!.id}/id-photo?doc=${p.id}` }));
+    const mine = [
+      ...own.filter((p) => p.guest === guest).map((p) => ({ id: p.id, src: `/hotel/api/bookings/${b.id}/id-photo?doc=${p.id}`, byGuest: false, removable: true })),
+      ...(b.preCheckinAt ? [] : (qr?.idPhotos ?? []))
+        .filter((p) => p.guest === guest)
+        .map((p) => ({ id: p.id, src: `/hotel/api/booking-requests/${qr!.id}/id-photo?doc=${p.id}`, byGuest: true, removable: false })),
+    ];
     return mine.map((p, i) => {
       const src = p.src;
       const n = mine.length > 1 ? ` ${i + 1}` : "";
       return (
         <p key={p.id} className="flex flex-wrap gap-x-4 gap-y-1">
           <a href={src} target="_blank" rel="noreferrer" className="text-[#1558B0] font-medium underline">
-            View ID photo{n}{guest === 0 ? " (sent by guest)" : ""}
+            View ID photo{n}{guest === 0 && p.byGuest ? " (sent by guest)" : ""}
           </a>
           <a href={`${src}&download=1`} className="text-[#1558B0] font-medium underline">
             Download ID{n}
           </a>
+          {p.removable && !closed && (
+            <button type="button" onClick={() => removeIdPhoto(p.id)} className="text-gray-500 hover:text-red-600 underline">
+              Remove
+            </button>
+          )}
         </p>
       );
     });
+  };
+  const removeIdPhoto = async (docId: string) => {
+    if (!(await confirmDialog("Remove this ID photo?"))) return;
+    const r = await api<{ message: string }>(`/hotel/api/bookings/${id}/id-photo?doc=${docId}`, "DELETE");
+    if (!r.ok) return toast.error(r.error);
+    toast.success(r.data.message);
+    load();
   };
 
   return (
@@ -305,8 +322,13 @@ export default function BookingDetailPage() {
             <Contact className="w-4 h-4 text-gray-400" aria-hidden="true" />
             {b.guest.idNumber ? `${ID_TYPES.find((t) => t.value === b.guest.idType)?.label ?? b.guest.idType}: ${b.guest.idNumber}` : <span className="text-amber-700">ID proof not added</span>}
           </p>
-          {/* Guest ne QR se bheji ID photos — ek ya kai */}
+          {/* ID photos — guest ne bheji ya front desk ne li, ek ya kai */}
           {idPhotoLinks(0)}
+          {!closed && (
+            <button type="button" onClick={() => setModal("idphoto")} className="inline-flex items-center gap-1.5 text-[#1558B0] font-medium hover:underline">
+              <Camera className="w-4 h-4" aria-hidden="true" /> Add ID photo
+            </button>
+          )}
           {b.guest.foreignInfo && (
             <p className="text-gray-700">
               {b.guest.foreignInfo.nationality} · Passport {b.guest.foreignInfo.passportNo} ·{" "}
@@ -416,6 +438,7 @@ export default function BookingDetailPage() {
         )}
       </div>
 
+      {modal === "idphoto" && <IdPhotoModal bookingId={b.id} onClose={() => setModal(null)} onSaved={() => { setModal(null); load(); }} />}
       {modal === "checkin" && <CheckInModal b={b} busy={busy} onClose={() => setModal(null)} onSubmit={(guest) => act({ action: "checkin", guest })} />}
       {modal === "checkout" && (
         <CheckOutModal
@@ -499,6 +522,31 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
         {children}
       </div>
     </div>
+  );
+}
+
+// Guest ki ID photo jodo — aage ki booking ka guest aaya, ya booking ke waqt photo reh gayi
+function IdPhotoModal({ bookingId, onClose, onSaved }: { bookingId: string; onClose: () => void; onSaved: () => void }) {
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!photos.length) return toast.error("Please add a photo");
+    setSaving(true);
+    const r = await api<{ message: string }>(`/hotel/api/bookings/${bookingId}/id-photo`, "POST", { idPhotos: photos.map((data) => ({ data, guest: 0 })) });
+    setSaving(false);
+    if (!r.ok) return toast.error(r.error);
+    toast.success(r.data.message);
+    onSaved();
+  };
+  return (
+    <Modal title="Add ID photo" onClose={onClose}>
+      <p className="text-sm text-gray-500 mb-2">Take a photo of the guest&apos;s ID, front and back.</p>
+      <IdPhotoPicker photos={photos} onChange={setPhotos} disabled={saving} />
+      <div className="flex gap-2 pt-4">
+        <button type="button" onClick={save} disabled={saving || !photos.length} className={`${btnPrimary} flex-1`}>{saving ? "Saving..." : "Save"}</button>
+        <button type="button" onClick={onClose} className={btnSoft}>Cancel</button>
+      </div>
+    </Modal>
   );
 }
 
