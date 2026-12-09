@@ -5,6 +5,8 @@ import { CheckCircle2, X } from "lucide-react";
 import { CONTACT_BUSINESSES, CONTACT_BUSINESS_LABEL, CONTACT_TOPICS } from "@/lib/contact";
 import { trackPixel } from "@/lib/meta-pixel";
 import { SocialButtons, type SocialHrefs } from "./SocialButtons";
+import { PhoneInput } from "@/components/phone-input";
+import { DEFAULT_COUNTRY, cleanPhone } from "@/lib/phone-countries";
 
 const input =
   "w-full h-11 px-3 rounded-xl border border-[#D5E7FB] bg-white text-[15px] text-[#0B2545] placeholder:text-[#8A9AB0] focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]";
@@ -23,6 +25,9 @@ const businessFromPage = () => {
 // "Contact Us" form — mobile pe neeche se sheet, desktop pe beech mein popup
 export function ContactDialog({ onClose }: { onClose: () => void }) {
   const [form, setForm] = useState(() => ({ ...empty, business: businessFromPage() }));
+  // Mobile kis desh ka — India pehle se; "Thank you" mein wahi number dikhe jo save hua (+977... code ke saath)
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
+  const [savedPhone, setSavedPhone] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -56,13 +61,14 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
 
   const close = () => history.back();
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [k]: k === "phone" ? e.target.value.replace(/\D/g, "").slice(0, 10) : e.target.value }));
+    setForm((f) => ({ ...f, [k]: k === "phone" ? e.target.value.replace(/[^\d+\-\s]/g, "").slice(0, 20) : e.target.value }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     if (form.name.trim().length < 2) return setError("Please enter your name");
-    if (!/^[6-9]\d{9}$/.test(form.phone)) return setError("Enter a valid 10-digit mobile number");
+    const phone = cleanPhone(country, form.phone);
+    if ("error" in phone) return setError(phone.error);
     if (!form.business) return setError("Please choose your business");
     if (form.message.trim().length < 5) return setError("Please write a short message");
     setSending(true);
@@ -70,11 +76,12 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
       const res = await fetch("/api/public/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, restaurant: form.restaurant.trim() || undefined }),
+        body: JSON.stringify({ ...form, country, restaurant: form.restaurant.trim() || undefined }),
       });
       const j = await res.json();
       if (!j.success) setError(j.error || "Could not send. Please try again.");
       else {
+        setSavedPhone(phone.phone);
         setDone(true);
         // Meta ads — enquiry aayi
         trackPixel("Lead", { content_name: form.topic, content_category: form.business });
@@ -104,7 +111,7 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
           <div className="text-center py-6">
             <CheckCircle2 className="w-14 h-14 mx-auto text-emerald-500" aria-hidden="true" />
             <p className="mt-3 text-lg font-bold">Thank you, {form.name.trim().split(" ")[0]}!</p>
-            <p className="text-[#5B6B82] mt-1">We have received your request and will contact you soon on {form.phone}.</p>
+            <p className="text-[#5B6B82] mt-1">We have received your request and will contact you soon on {savedPhone}.</p>
             <button onClick={close} className="mt-6 w-full h-12 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] text-white font-semibold">
               Done
             </button>
@@ -119,10 +126,22 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
               Your name
               <input ref={firstField} value={form.name} onChange={set("name")} className={input} autoComplete="name" maxLength={80} required />
             </label>
-            <label className="grid gap-1 text-sm font-medium">
-              Mobile number
-              <input value={form.phone} onChange={set("phone")} className={input} inputMode="numeric" autoComplete="tel-national" placeholder="10-digit number" required />
-            </label>
+            <div className="grid gap-1 text-sm font-medium">
+              <label htmlFor="contact-phone">Mobile number</label>
+              <PhoneInput
+                id="contact-phone"
+                country={country}
+                onCountryChange={(iso) => {
+                  setCountry(iso);
+                  setError("");
+                }}
+                value={form.phone}
+                onChange={set("phone")}
+                required
+                inputClassName={input}
+                codeClassName="h-11 rounded-xl border border-[#D5E7FB] bg-white text-[15px] text-[#0B2545]"
+              />
+            </div>
             <label className="grid gap-1 text-sm font-medium">
               Your business
               <select value={form.business} onChange={set("business")} className={`${input} ${form.business ? "" : "text-[#8A9AB0]"}`} required>

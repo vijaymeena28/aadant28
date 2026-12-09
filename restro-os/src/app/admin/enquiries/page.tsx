@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { MessageCircle, Phone } from "lucide-react";
 import { CONTACT_BUSINESSES, CONTACT_BUSINESS_LABEL, CONTACT_STATUSES, type ContactBusiness } from "@/lib/contact";
+// Purane / Indian number 10 ank (aage 91), videshi "+977..." — call aur WhatsApp dono ke liye poora number
+import { intlDigits } from "@/lib/phone-countries";
 
 interface Enquiry {
   id: string;
@@ -113,11 +115,11 @@ export default function AdminEnquiries() {
               </div>
               <p className="mt-3 text-sm text-gray-800 whitespace-pre-wrap break-words">{e.message}</p>
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <a href={`tel:+91${e.phone}`} className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg bg-[#1E6FD9] text-white text-sm font-semibold">
+                <a href={`tel:+${intlDigits(e.phone)}`} className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg bg-[#1E6FD9] text-white text-sm font-semibold">
                   <Phone className="w-4 h-4" aria-hidden="true" /> {e.phone}
                 </a>
                 <a
-                  href={`https://wa.me/91${e.phone}?text=${encodeURIComponent(`Hi ${e.name}, this is AADANT28. Thanks for contacting us!`)}`}
+                  href={`https://wa.me/${intlDigits(e.phone)}?text=${encodeURIComponent(`Hi ${e.name}, this is AADANT28. Thanks for contacting us!`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg bg-emerald-600 text-white text-sm font-semibold"

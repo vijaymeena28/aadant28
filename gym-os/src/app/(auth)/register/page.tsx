@@ -8,6 +8,8 @@ import { PRODUCT } from "@/lib/product";
 import { JUST_REGISTERED_KEY } from "@/lib/just-registered";
 import { BusinessChoice } from "@/components/business-choice";
 import { PasswordInput } from "@/components/password-input";
+import { PhoneInput } from "@/components/phone-input";
+import { DEFAULT_COUNTRY } from "@/lib/phone-countries";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -20,6 +22,8 @@ export default function RegisterPage() {
     password: "",
     phone: "",
   });
+  // Mobile kis desh ka — India pehle se chuna (Nepal, Bangladesh... wale badal lete hain)
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
   // Admin ka diya trial code — link (?code=...) se aaye toh pehle se bhara
   const [trialCode, setTrialCode] = useState("");
   const [showTrial, setShowTrial] = useState(false);
@@ -46,7 +50,7 @@ export default function RegisterPage() {
       const res = await fetch("/gym/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, trialCode: trialCode.trim() || undefined }),
+        body: JSON.stringify({ ...form, country, trialCode: trialCode.trim() || undefined }),
       });
 
       const data = await res.json();
@@ -131,15 +135,16 @@ export default function RegisterPage() {
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-          <input
-            type="tel"
-            name="phone"
-            required
-            autoComplete="tel"
+          <PhoneInput
+            country={country}
+            onCountryChange={(iso) => {
+              setCountry(iso);
+              setError("");
+            }}
             value={form.phone}
             onChange={handleChange}
-            placeholder="9876543210"
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
+            required
+            inputClassName="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E6FD9] focus:border-transparent text-sm"
           />
         </div>
 

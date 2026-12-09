@@ -7,19 +7,21 @@ import { redeemTrialCode } from "@/lib/trial";
 import { PRODUCT } from "@/lib/product";
 import { cookies } from "next/headers";
 import { SOURCE_COOKIE, parseAdSource } from "@/lib/meta-pixel";
+import { DEFAULT_COUNTRY, cleanPhone } from "@/lib/phone-countries";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Please enter your name").max(80),
   email: z.string().trim().toLowerCase().email("Please enter a valid email").max(200),
   password: z.string().min(8, "Password must be at least 8 characters").max(100),
-  // "98765 43210" / "+91-98765-43210" bhi chale — spaces/dash hata ke check
-  // Phone ab zaroori hai (email ki tarah)
+  // Phone zaroori hai (email ki tarah). Desh ke hisaab se check neeche cleanPhone mein —
+  // "98765 43210" / "+91-98765-43210" / Nepal "98XXXXXXXX" sab chalte hain
   phone: z
     .string()
     .optional()
-    .transform((v) => (v ?? "").replace(/[\s-]/g, ""))
-    .refine((v) => v !== "", "Please enter your mobile number")
-    .refine((v) => v === "" || /^(\+91)?[6-9]\d{9}$/.test(v), "Please enter a valid 10-digit mobile number"),
+    .transform((v) => (v ?? "").trim())
+    .refine((v) => v !== "", "Please enter your mobile number"),
+  // Mobile kis desh ka (ISO jaise "IN", "NP") — purana form bheje bina toh India
+  country: z.string().trim().max(2).optional(),
   // Admin ka diya trial code (optional) — account bante hi trial lag jaata hai
   trialCode: z.string().trim().max(40).optional(),
 });
@@ -40,7 +42,13 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const { name, email, password, phone, trialCode } = parsed.data;
+    const { name, email, password, trialCode } = parsed.data;
+    // India = 10 ank (pehle jaisa), doosra desh = "+977..." (code ke saath)
+    const checked = cleanPhone(parsed.data.country || DEFAULT_COUNTRY, parsed.data.phone);
+    if ("error" in checked) {
+      return NextResponse.json({ success: false, error: checked.error }, { status: 400 });
+    }
+    const phone = checked.phone;
 
     // Check if email already exists
     const existingUser = await db.user.findUnique({
@@ -66,7 +74,7 @@ export async function POST(request: Request) {
         name,
         email,
         password: hashedPassword,
-        phone: phone || null,
+        phone,
         // Kis app se aaya — admin "New Signups" mein dikhta hai
         signupProduct: PRODUCT,
         signupSource: ad.source,
