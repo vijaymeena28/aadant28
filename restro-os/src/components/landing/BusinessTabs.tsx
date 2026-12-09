@@ -4,14 +4,12 @@ import { useEffect, useState } from "react";
 import { BedDouble, CircleDot, UtensilsCrossed, Dumbbell } from "lucide-react";
 
 export type BusinessTab = "restaurant" | "hotel" | "billiard" | "gym";
-const TAB_KEYS: BusinessTab[] = ["restaurant", "hotel", "billiard", "gym"];
+export const TAB_KEYS: BusinessTab[] = ["restaurant", "hotel", "billiard", "gym"];
 export const BUSINESS_TAB_EVENT = "aadant28:business-tab";
 
-// Header ke neeche teen bade option — Restaurant (yahi app) / Hotel (alag app hotel-os, aadant28.in/hotel)
-// / Billiard (alag app billiard-os, aadant28.in/billiard). Har ek ka landing apna Section component.
-export function BusinessTabs({ restaurant, hotel, billiard, gym }: { restaurant: React.ReactNode; hotel: React.ReactNode; billiard: React.ReactNode; gym: React.ReactNode }) {
-  // Shuru mein koi bhi chuna hua nahi (null) — customer khud chune, warna hotel wala galti se restaurant mein login kar leta tha.
-  // Neeche ka content tab tak restaurant wala hi dikhta hai (Google ko milne wala page wahi rahe).
+// Chuna hua business — URL hash (#hotel) se khulta hai, header ko batata hai (uska Log in / Register usi app ka).
+// Shuru mein null — customer khud chune, warna hotel wala galti se restaurant mein login kar leta tha.
+export function useBusinessTab() {
   const [tab, setTab] = useState<BusinessTab | null>(null);
 
   // Menu se #hotel / #billiard / #restaurant pe aaye toh wahi tab kholo
@@ -34,30 +32,33 @@ export function BusinessTabs({ restaurant, hotel, billiard, gym }: { restaurant:
     setTab(t);
     history.replaceState(null, "", `#${t}`);
   };
+  return { tab, choose };
+}
 
-  const options: { key: BusinessTab; label: string; sub: string; Icon: typeof UtensilsCrossed }[] = [
-    { key: "restaurant", label: "Restaurant", sub: "Restaurants & cafés", Icon: UtensilsCrossed },
-    { key: "hotel", label: "Hotel", sub: "Hotels & guest houses", Icon: BedDouble },
-    { key: "billiard", label: "Billiard", sub: "Snooker & pool clubs", Icon: CircleDot },
-    { key: "gym", label: "Gym", sub: "Gyms & fitness centres", Icon: Dumbbell },
-  ];
+const OPTIONS: { key: BusinessTab; label: string; sub: string; Icon: typeof UtensilsCrossed }[] = [
+  { key: "restaurant", label: "Restaurant", sub: "Restaurants & cafés", Icon: UtensilsCrossed },
+  { key: "hotel", label: "Hotel", sub: "Hotels & guest houses", Icon: BedDouble },
+  { key: "billiard", label: "Billiard", sub: "Snooker & pool clubs", Icon: CircleDot },
+  { key: "gym", label: "Gym", sub: "Gyms & fitness centres", Icon: Dumbbell },
+];
 
+// Header ke neeche "Choose your business" — chaar bade option (har ek ka app alag: restro-os, hotel-os, billiard-os, gym-os)
+export function BusinessBand({ tab, onChoose }: { tab: BusinessTab | null; onChoose: (t: BusinessTab) => void }) {
   return (
-    <>
-      <section id="restaurant" className="bg-[#E8F3FE] border-b border-[#D5E7FB] scroll-mt-24">
-        <div id="hotel" className="scroll-mt-24">
-          <div id="billiard" className="scroll-mt-24">
+    <section id="restaurant" className="bg-[#E8F3FE] border-b border-[#D5E7FB] scroll-mt-24">
+      <div id="hotel" className="scroll-mt-24">
+        <div id="billiard" className="scroll-mt-24">
           <div id="gym" className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-10 flex flex-col items-center scroll-mt-24">
             <p className="text-sm font-medium text-[#1558B0] mb-4">Choose your business</p>
             <div role="tablist" aria-label="Business type" className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 w-full max-w-4xl">
-              {options.map(({ key, label, sub, Icon }) => {
+              {OPTIONS.map(({ key, label, sub, Icon }) => {
                 const active = tab === key;
                 return (
                   <button
                     key={key}
                     role="tab"
                     aria-selected={active}
-                    onClick={() => choose(key)}
+                    onClick={() => onChoose(key)}
                     className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-3 rounded-2xl px-2 sm:px-4 py-4 sm:py-5 border-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E6FD9] ${
                       active
                         ? "bg-[#1E6FD9] border-[#1E6FD9] text-white shadow-[0_14px_30px_-14px_rgba(30,111,217,0.9)]"
@@ -74,10 +75,18 @@ export function BusinessTabs({ restaurant, hotel, billiard, gym }: { restaurant:
               })}
             </div>
           </div>
-          </div>
         </div>
-      </section>
+      </div>
+    </section>
+  );
+}
 
+// Purana tareeka — band + chune hue business ka apna Section
+export function BusinessTabs({ restaurant, hotel, billiard, gym }: { restaurant: React.ReactNode; hotel: React.ReactNode; billiard: React.ReactNode; gym: React.ReactNode }) {
+  const { tab, choose } = useBusinessTab();
+  return (
+    <>
+      <BusinessBand tab={tab} onChoose={choose} />
       {tab === "hotel" ? hotel : tab === "gym" ? gym : tab === "billiard" ? billiard : restaurant}
     </>
   );
