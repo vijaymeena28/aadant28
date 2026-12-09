@@ -1,8 +1,6 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getMembership } from "@/lib/api";
-import { canAccess } from "@/lib/permissions";
+import { requireAuth } from "@/lib/api";
 import { dateKey, nightsBetween } from "@/lib/hotel";
 import { readBreakup } from "@/lib/hotel/tax";
 import { PrintButton } from "@/app/print/bill/[id]/print-button";
@@ -12,10 +10,13 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigi
 
 export default async function GroupBillPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await getSession();
-  if (!session.userId || !session.restaurantId) redirect("/login");
-  const m = await getMembership(session.userId, session.restaurantId);
-  if (!m?.isActive || !canAccess(m.role, "frontdesk")) return <p className="p-6 text-center text-red-600">You do not have permission to view this bill.</p>;
+  // API jaisi poori jaanch: login abhi bhi sahi (password badla toh purana band), staff active, role, plan
+  const auth = await requireAuth("frontdesk");
+  if (auth.error) {
+    if (auth.error.status === 401) redirect("/login");
+    return <p className="p-6 text-center text-red-600">You do not have permission to view this bill.</p>;
+  }
+  const session = { userId: auth.ctx.userId, restaurantId: auth.ctx.restaurantId };
 
   const g = await db.bookingGroup.findFirst({ where: { id, restaurantId: session.restaurantId } });
   if (!g) return <p className="p-6 text-center text-gray-500">Group not found.</p>;

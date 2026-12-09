@@ -1,8 +1,6 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getMembership } from "@/lib/api";
-import { canAccess } from "@/lib/permissions";
+import { requireAuth } from "@/lib/api";
 import type { ServiceLine } from "@/lib/hotel/services";
 import { PrintControls } from "./print-controls";
 
@@ -18,12 +16,13 @@ export default async function RoomKotPage({
   const { w, auto } = await searchParams;
   const width = w === "58" ? "58mm" : "80mm";
 
-  const session = await getSession();
-  if (!session.userId || !session.restaurantId) redirect("/login");
-  const membership = await getMembership(session.userId, session.restaurantId);
-  if (!membership?.isActive || !canAccess(membership.role, "housekeeping")) {
+  // API jaisi poori jaanch: login abhi bhi sahi (password badla toh purana band), staff active, role, plan
+  const auth = await requireAuth("housekeeping");
+  if (auth.error) {
+    if (auth.error.status === 401) redirect("/login");
     return <p className="p-6 text-center text-red-600">You do not have permission to print this.</p>;
   }
+  const session = { userId: auth.ctx.userId, restaurantId: auth.ctx.restaurantId };
 
   const r = await db.serviceRequest.findFirst({ where: { id, restaurantId: session.restaurantId, kind: "ORDER" } });
   if (!r) return <p className="p-6 text-center text-gray-500">Order not found.</p>;

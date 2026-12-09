@@ -192,6 +192,8 @@ export default function BillingPage() {
     return {
       subtotal: round2(a.paidSubtotal + a.unpaidSubtotal),
       discount: d,
+      // Settle pe sirf haath ka discount bhejo — reward ki chhoot server khud jodta hai (pehle dono jud ke reward do baar katta tha)
+      manualDiscount: round2(Math.max(0, d - rewardOff)),
       offer,
       serviceCharge: sc,
       delivery,
@@ -220,7 +222,7 @@ export default function BillingPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: settling.sessionId,
-          discount: bill.discount,
+          discount: bill.manualDiscount,
           // Ek hi hissa bacha toh seedha wahi tareeka; 2+ = split
           paymentMethod: splitParts?.length ? (splitParts.length === 1 ? splitParts[0].method : mainMethod(splitParts)) : paymentMethod,
           payments: splitParts && splitParts.length > 1 ? splitParts : undefined,

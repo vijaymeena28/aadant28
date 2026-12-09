@@ -368,9 +368,9 @@ export async function POST(request: Request) {
       reward = { id: r.id, title: r.title, discount: await rewardDiscount(r, round2(split.unpaidSubtotal - split.unpaidOffer)) };
     }
 
-    // Haath se diya discount (screen reward ki chhoot bhi isi mein jod ke bhejti hai — woh alag hai) — game ki tarah
-    // sirf owner/manager de sakte hain; cashier 100% discount de ke cash rakh leta
-    const manualDiscount = Math.max(0, round2(discount - (reward?.discount ?? 0)));
+    // `discount` = sirf haath se diya discount (reward ki chhoot upar alag judti hai). Game ki tarah sirf owner/manager
+    // de sakte hain; cashier 100% discount de ke cash rakh leta
+    const manualDiscount = round2(Math.max(0, discount));
     if (manualDiscount > 0.5 && ctx.role !== "OWNER" && ctx.role !== "MANAGER") {
       return jsonError("Only the owner or manager can give a discount", 403);
     }

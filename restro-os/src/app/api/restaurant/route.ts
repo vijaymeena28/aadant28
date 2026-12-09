@@ -57,6 +57,20 @@ export async function POST(request: Request) {
     }
 
     // Pehle plan, phir restaurant setup
+    // Ek owner ka plan uske har business pe chalta hai (subscription.ts) — isliye usi app ka doosra business yahan se
+    // nahi banta, warna ek plan mein kai business muft chalte. Doosri jagah = Branch (har branch ka apna plan).
+    // Jinke pehle se 2 business hain unko kuch nahi hota — bas naya nahi banta.
+    const alreadyOwns = await db.restaurantUser.findFirst({
+      where: { userId: session.userId, role: "OWNER", isActive: true, restaurant: { businessType: PRODUCT } },
+      select: { id: true },
+    });
+    if (alreadyOwns) {
+      return NextResponse.json(
+        { success: false, error: "You already have a business on this account. To open another location, add a branch from Branches — each branch has its own plan." },
+        { status: 409 }
+      );
+    }
+
     if (!(await userHasAccess(session.userId))) {
       return NextResponse.json(
         { success: false, error: "Please subscribe to a plan before setting up your restaurant." },

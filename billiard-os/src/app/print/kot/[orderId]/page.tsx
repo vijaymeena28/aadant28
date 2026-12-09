@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 import { db } from "@/lib/db";
-import { canAccess } from "@/lib/permissions";
 import { PrintControls } from "./print-controls";
 import { placeLabel } from "@/lib/place-label";
 
@@ -19,14 +18,13 @@ export default async function PrintKotPage({
   const { w, auto } = await searchParams;
   const width = w === "58" ? "58mm" : "80mm";
 
-  const session = await getSession();
-  if (!session.userId || !session.restaurantId) redirect("/login");
-  const membership = await db.restaurantUser.findUnique({
-    where: { userId_restaurantId: { userId: session.userId, restaurantId: session.restaurantId } },
-  });
-  if (!membership?.isActive || !canAccess(membership.role, "orders")) {
+  // API jaisi poori jaanch: login abhi bhi sahi (password badla toh purana band), staff active, role, plan
+  const auth = await requireAuth("orders");
+  if (auth.error) {
+    if (auth.error.status === 401) redirect("/login");
     return <p className="p-6 text-center text-red-600">You do not have permission to print KOTs.</p>;
   }
+  const session = { userId: auth.ctx.userId, restaurantId: auth.ctx.restaurantId };
 
   const order = await db.order.findFirst({
     where: { id: orderId, restaurantId: session.restaurantId },

@@ -1,8 +1,6 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getMembership } from "@/lib/api";
-import { canAccess } from "@/lib/permissions";
+import { requireAuth } from "@/lib/api";
 import { PrintButton } from "@/app/print/bill/[id]/print-button";
 
 // Form C (videshi guest) — saari details ek page pe, taaki indianfrro.gov.in pe aasani se bhar sakein / print rakh sakein
@@ -24,12 +22,14 @@ const fmt = (d: Date | null) => (d ? d.toLocaleString("en-IN", { timeZone: "Asia
 
 export default async function FormCPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await getSession();
-  if (!session.userId || !session.restaurantId) redirect("/login");
-  const m = await getMembership(session.userId, session.restaurantId);
-  if (!m?.isActive || !(canAccess(m.role, "frontdesk") || canAccess(m.role, "reports"))) {
+  // Form-C mein guest ki ID details — // API jaisi poori jaanch: login abhi bhi sahi (password badla toh purana band), staff active, role, plan
+  let auth = await requireAuth("frontdesk");
+  if (auth.error?.status === 403) auth = await requireAuth("reports");
+  if (auth.error) {
+    if (auth.error.status === 401) redirect("/login");
     return <p className="p-6 text-center text-red-600">You do not have permission to view this.</p>;
   }
+  const session = { userId: auth.ctx.userId, restaurantId: auth.ctx.restaurantId };
 
   const b = await db.booking.findFirst({
     where: { id, restaurantId: session.restaurantId },
