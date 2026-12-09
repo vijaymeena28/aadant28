@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { dueReminders } from "@/lib/gym-reminders";
 import { gymInfo } from "@/lib/gym-public";
@@ -11,7 +12,7 @@ import { todayKey } from "@/lib/time";
 // 2) owner/staff ko: "Aaj 12 members ko WhatsApp reminder bhejna hai" → Reminders page (ek-ek tap)
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!secret || !safeEqual(request.headers.get("authorization"), `Bearer ${secret}`)) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
   try {

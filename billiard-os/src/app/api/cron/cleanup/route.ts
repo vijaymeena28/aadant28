@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { todayKey } from "@/lib/time";
 
@@ -8,7 +9,7 @@ import { todayKey } from "@/lib/time";
 // Vercel CRON_SECRET env set hone pe "Authorization: Bearer <CRON_SECRET>" bhejta hai.
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!secret || !safeEqual(request.headers.get("authorization"), `Bearer ${secret}`)) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
 

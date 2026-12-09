@@ -30,6 +30,10 @@ export async function POST(request: Request) {
     const parsed = itemSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid item", 400);
     const b = parsed.data;
+    // Supplier isi business ka ho (doosre ka id daal ke uska naam list mein na aaye)
+    if (b.supplierId && !(await db.supplier.findFirst({ where: { id: b.supplierId, restaurantId: g.ctx.restaurantId }, select: { id: true } }))) {
+      return jsonError("Supplier not found", 400);
+    }
 
     const item = await db.$transaction(async (tx) => {
       const created = await tx.stockItem.create({
@@ -83,6 +87,9 @@ export async function PATCH(request: Request) {
     const parsed = patchSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
     const { id, ...data } = parsed.data;
+    if (data.supplierId && !(await db.supplier.findFirst({ where: { id: data.supplierId, restaurantId: g.ctx.restaurantId }, select: { id: true } }))) {
+      return jsonError("Supplier not found", 400);
+    }
     const res = await db.stockItem.updateMany({ where: { id, restaurantId: g.ctx.restaurantId }, data });
     if (res.count === 0) return jsonError("Item not found", 404);
     return NextResponse.json({ success: true });

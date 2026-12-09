@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getLiveSession } from "@/lib/live-session";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { PRODUCT } from "@/lib/product";
 import { checkoutPrice, findUsableCoupon } from "@/lib/plan-pricing";
@@ -15,7 +15,7 @@ const schema = z.object({ code: z.string().trim().min(2).max(40) });
 // POST — Subscribe page pe coupon daala: har plan pe kitna lagega (asli payment POST /api/subscription pe dobara check hota hai)
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
+    const session = await getLiveSession();
     if (!session.userId) return jsonError("Not logged in", 401);
 
     // Code guess karne se rokne ke liye

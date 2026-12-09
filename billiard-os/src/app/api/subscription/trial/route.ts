@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import { getLiveSession } from "@/lib/live-session";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { redeemTrialCode } from "@/lib/trial";
 
@@ -13,7 +13,7 @@ const schema = z.object({ code: z.string().trim().min(4).max(40) });
 // POST — Owner trial code daale (jo admin ne diya) — sahi aur chalu ho toh free trial shuru
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
+    const session = await getLiveSession();
     if (!session.userId) return jsonError("Not logged in", 401);
 
     // Code guess karne se rokne ke liye

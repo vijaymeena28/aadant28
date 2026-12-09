@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getLiveSession } from "@/lib/live-session";
 import { platformClient, platformReady, verifyPlatformCheckout } from "@/lib/payments";
 import { activateSubscription } from "@/lib/subscription-payments";
 import {
@@ -21,7 +21,7 @@ function jsonError(error: string, status: number) {
 }
 
 async function currentUser() {
-  const session = await getSession();
+  const session = await getLiveSession();
   if (!session.userId) return null;
   const user = await db.user.findUnique({
     where: { id: session.userId },

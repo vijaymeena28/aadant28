@@ -34,7 +34,8 @@ export async function GET(_request: Request, { params }: Params) {
       db.gymChart.findMany({ where: { memberId: id }, orderBy: { updatedAt: "desc" } }),
       db.gymPtSession.findMany({ where: { memberId: id }, orderBy: { createdAt: "desc" }, take: 50 }),
       db.staffMember.findMany({ where: { restaurantId: ctx.restaurantId, isActive: true }, select: { id: true, name: true, designation: true } }),
-      member.referredById ? db.gymMember.findUnique({ where: { id: member.referredById }, select: { id: true, name: true, memberNo: true } }) : null,
+      // Referrer sirf isi branch ka dikhe
+      member.referredById ? db.gymMember.findFirst({ where: { id: member.referredById, outletId: ctx.outletId }, select: { id: true, name: true, memberNo: true } }) : null,
       db.gymMember.findMany({ where: { referredById: id }, select: { id: true, name: true, memberNo: true } }),
       db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { name: true } }),
       gymSettings(ctx.restaurantId),
@@ -112,6 +113,10 @@ export async function PATCH(request: Request, { params }: Params) {
         ? memberData({ trainerId: fields.trainerId, notes: fields.notes })
         : memberData({ notes: fields.notes });
     if (data.phone !== undefined && data.phone.length !== 10) return jsonError("Enter a 10 digit mobile number", 400);
+    // Refer karne wala isi gym (branch) ka member ho — warna doosre gym ke member ka id daal ke uska naam/number dikh jaata
+    if (data.referredById && !(await db.gymMember.findFirst({ where: { id: data.referredById, outletId: ctx.outletId }, select: { id: true } }))) {
+      return jsonError("Referrer not found", 400);
+    }
     // Nayi photo Blob pe; purani hatao
     const photo = fullEdit ? await resolvePhoto(fields.photo, ctx.restaurantId, "members", member.photo) : { value: undefined, remove: [] as string[] };
     if (photo.value !== undefined) data.photo = photo.value;

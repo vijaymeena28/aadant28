@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { notifyHotel } from "@/lib/push";
 import { emailLayout, sendEmail } from "@/lib/email";
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   const url = new URL(request.url);
   const given = request.headers.get("authorization")?.replace(/^Bearer /, "") || url.searchParams.get("secret");
-  if (!secret || given !== secret) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  if (!secret || !safeEqual(given, secret)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
 
   try {
     const day = todayKey();

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isPushEndpoint } from "@/lib/push";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 
 const subscribeSchema = z.object({
-  endpoint: z.string().url().max(1000),
+  endpoint: z.string().url().max(1000).refine(isPushEndpoint, "Invalid subscription"),
   keys: z.object({
     p256dh: z.string().min(1).max(500),
     auth: z.string().min(1).max(200),

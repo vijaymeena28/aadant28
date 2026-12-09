@@ -111,6 +111,8 @@ export async function POST(request: Request) {
 
     // Step 1 — file padho
     if ((request.headers.get("content-type") || "").includes("multipart/form-data")) {
+      // Poora form padhne se pehle hi size dekho (8 MB file + thoda form)
+      if (Number(request.headers.get("content-length") || 0) > 9 * 1024 * 1024) return jsonError("File is too big (max 8 MB)", 413);
       const form = await request.formData();
       const file = form.get("file");
       if (!(file instanceof File)) return jsonError("Please choose a file", 400);
@@ -122,11 +124,15 @@ export async function POST(request: Request) {
         const ws = wb.worksheets.find((w) => w.rowCount > 0);
         if (!ws) return jsonError("The Excel file is empty", 400);
         table = [];
-        ws.eachRow({ includeEmpty: false }, (row) => {
+        // Hadd: pehli MAX_ROWS+1 line aur 60 column — bahut chaudi / lambi sheet se function atak na jaaye
+        const cols = Math.min(ws.columnCount, 60);
+        const lastRow = Math.min(ws.rowCount, MAX_ROWS + 1);
+        for (let r = 1; r <= lastRow; r++) {
+          const row = ws.getRow(r);
           const cells: string[] = [];
-          for (let c = 1; c <= ws.columnCount; c++) cells.push(cellText(row.getCell(c).value));
+          for (let c = 1; c <= cols; c++) cells.push(cellText(row.getCell(c).value));
           if (cells.some((x) => x)) table.push(cells);
-        });
+        }
       } else if (/\.(csv|txt)$/i.test(file.name)) {
         table = parseCsv((await file.text()).replace(/^﻿/, ""));
       } else {

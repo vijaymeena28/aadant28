@@ -41,7 +41,9 @@ export async function PATCH(request: Request, { params }: Params) {
         if (ms.frozenFrom) return jsonError("Already frozen", 400);
         if (ms.status !== "ACTIVE") return jsonError("This plan is cancelled", 400);
         const from = body.from ? dayDate(body.from) : today;
-        await db.gymMembership.update({ where: { id }, data: { frozenFrom: from } });
+        // Bahut purani tareekh se freeze karke unfreeze = muft ke din — 7 din se zyada peeche se nahi
+        if (from < addDays(today, -7)) return jsonError("Freeze can start at most 7 days back", 400);
+        await db.gymMembership.update({ where: { id }, data: { frozenFrom: from < ms.startDate ? ms.startDate : from } });
         break;
       }
       case "unfreeze": {
@@ -52,6 +54,8 @@ export async function PATCH(request: Request, { params }: Params) {
           where: { id },
           data: { frozenFrom: null, endDate: addDays(ms.endDate, days), freezeDaysUsed: ms.freezeDaysUsed + days },
         });
+        // Kisne kitne din jode — record
+        await db.auditLog.create({ data: { userId: ctx.userId, restaurantId: ctx.restaurantId, action: "GYM_PLAN_UNFREEZE", entity: "GymMembership", entityId: id, details: { days } } });
         return NextResponse.json({ success: true, data: { days } });
       }
       case "cancel": {
@@ -61,6 +65,8 @@ export async function PATCH(request: Request, { params }: Params) {
       }
       case "extend": {
         await db.gymMembership.update({ where: { id }, data: { endDate: addDays(ms.endDate, body.days) } });
+        // Kisne kitne din jode / ghataaye — record
+        await db.auditLog.create({ data: { userId: ctx.userId, restaurantId: ctx.restaurantId, action: "GYM_PLAN_EXTEND", entity: "GymMembership", entityId: id, details: { days: body.days } } });
         break;
       }
       case "dates": {

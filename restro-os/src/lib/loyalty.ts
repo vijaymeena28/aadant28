@@ -133,6 +133,8 @@ export async function addStamp(
   if (size === 0) return { added: false, reason: "Add at least one reward first" };
 
   let card = await findOrCreateCard(tx, params.restaurantId, params.customerId);
+  // Ek saath do settle (do counter) — card ki line pe taala, phir taaza card padho; warna "aaj ka stamp" do baar lag jaata
+  card = await lockCard(tx, card.id);
   card = await applyExpiry(tx, card, program.expiryDays);
 
   const today = await tx.loyaltyStamp.count({
@@ -167,6 +169,8 @@ export async function redeemReward(
 
   let card = await tx.loyaltyCard.findUnique({ where: { customerId: params.customerId } });
   if (!card) throw new LoyaltyError("This customer has no stamps yet");
+  // Ek saath do settle — card pe taala, taaki ek hi reward do baar na lage (check aur likhna beech mein koi aur na ghuse)
+  card = await lockCard(tx, card.id);
   card = await applyExpiry(tx, card, program.expiryDays);
 
   if (card.stamps < reward.stampsRequired) throw new LoyaltyError("Not enough stamps for this reward");
@@ -196,3 +200,9 @@ export async function redeemReward(
 }
 
 export class LoyaltyError extends Error {}
+
+// Transaction khatam hone tak is card ki line pe taala — doosra settle intezaar karega, phir taaza card dekhega
+async function lockCard(tx: Tx, cardId: string) {
+  await tx.$queryRaw`SELECT id FROM loyalty_cards WHERE id = ${cardId} FOR UPDATE`;
+  return (await tx.loyaltyCard.findUnique({ where: { id: cardId } }))!;
+}

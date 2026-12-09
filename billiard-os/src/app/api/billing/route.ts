@@ -113,9 +113,10 @@ const sessionInclude = {
 } satisfies Prisma.DiningSessionInclude;
 
 // Session ke orders se bill items banao (cancelled chhod ke)
-async function loadSession(sessionId: string, restaurantId: string) {
+// outletId diya ho (branch se bandha staff) toh sirf usi branch ka bill
+async function loadSession(sessionId: string, restaurantId: string, outletId?: string) {
   return db.diningSession.findFirst({
-    where: { id: sessionId, restaurantId },
+    where: { id: sessionId, restaurantId, ...(outletId ? { outletId } : {}) },
     include: sessionInclude,
   });
 }
@@ -212,7 +213,7 @@ export async function GET(request: Request) {
     if (sessionId) {
       const [restaurant, s] = await Promise.all([
         db.restaurant.findUnique({ where: { id: ctx.restaurantId } }),
-        loadSession(sessionId, ctx.restaurantId),
+        loadSession(sessionId, ctx.restaurantId, ctx.outletLocked ? ctx.outletId : undefined),
       ]);
       if (!restaurant) return jsonError("Restaurant not found", 404);
       if (!s) return jsonError("Bill not found", 404);
@@ -338,7 +339,7 @@ export async function POST(request: Request) {
     const restaurant = await db.restaurant.findUnique({ where: { id: ctx.restaurantId } });
     if (!restaurant) return jsonError("Restaurant not found", 404);
 
-    const s = await loadSession(sessionId, ctx.restaurantId);
+    const s = await loadSession(sessionId, ctx.restaurantId, ctx.outletLocked ? ctx.outletId : undefined);
     if (!s) return jsonError("Table session not found", 404);
     if (s.status !== "ACTIVE" || s.invoice) return jsonError("The bill for this table has already been settled", 409);
 

@@ -240,3 +240,16 @@ function liveFrame(game: GameView, nowMs: number, running: boolean): GameView {
   const settled = players.filter((p) => p.paymentId).reduce((a, p) => a + p.amount, 0);
   return { ...game, players, playTotal: rate, dueNow: Math.max(0, rate - settled), topUpNow: 0, currentRate: 0 };
 }
+
+// Staff ko sale nahi dikhana — game ki detail (kaun, kab, kitni der) rehti hai, paisa hata do
+export function hideMoney<T extends GameView>(g: T): T {
+  return {
+    ...g,
+    players: g.players.map((p) => ({ ...p, amount: 0 })),
+    payments: g.payments.map((p) => ({ ...p, playAmount: 0, minTopUp: 0, discount: 0, tax: 0, amount: 0 })),
+    playTotal: 0,
+    dueNow: 0,
+    topUpNow: 0,
+    paidTotal: 0,
+  };
+}

@@ -129,12 +129,15 @@ export async function PATCH(request: Request, { params }: Params) {
         if (r.advanceStatus === "PAID") throw new HotelError("Advance is already marked as received");
         if (r.advanceStatus === "NONE") throw new HotelError("No advance was asked for this booking");
         const method = body.method ?? (r.advanceMethod === "UPI" ? "UPI" : "CASH");
+        // Pehle "PAID" pakka karo (sirf agar abhi tak PAID nahi) — usi pal guest ka Razorpay payment bhi aa jaaye toh
+        // advance do baar nahi judta (dono mein se ek hi jeetega)
+        const { count } = await tx.bookingRequest.updateMany({
+          where: { id: r.id, advanceStatus: { not: "PAID" } },
+          data: { advanceStatus: "PAID", advanceMethod: method, advancePaidAt: new Date() },
+        });
+        if (!count) throw new HotelError("Advance is already marked as received");
         await tx.bookingPayment.create({
           data: { bookingId: r.bookingId, amount: r.advanceAmount, method, note: `Advance (${method === "UPI" ? "UPI" : "cash"})`, createdById: ctx.userId },
-        });
-        await tx.bookingRequest.update({
-          where: { id: r.id },
-          data: { advanceStatus: "PAID", advanceMethod: method, advancePaidAt: new Date() },
         });
         return { message: "Advance received" };
       }

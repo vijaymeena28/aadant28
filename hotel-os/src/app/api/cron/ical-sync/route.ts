@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { syncImport } from "@/lib/hotel/ical";
 
@@ -13,7 +14,7 @@ const TIME_BUDGET_MS = 45_000;
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   const given = request.headers.get("authorization")?.replace(/^Bearer /, "") || new URL(request.url).searchParams.get("secret");
-  if (!secret || given !== secret) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  if (!secret || !safeEqual(given, secret)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   try {
     const started = Date.now();
     const list = await db.roomCalendarImport.findMany({ orderBy: { lastSyncAt: { sort: "asc", nulls: "first" } }, take: 300, select: { id: true } });

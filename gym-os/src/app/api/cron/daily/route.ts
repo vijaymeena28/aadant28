@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { gymOverview } from "@/lib/gym-overview";
 import { inr } from "@/lib/gym-shared";
@@ -9,7 +10,7 @@ import { todayKey } from "@/lib/time";
 // "Aaj ₹12,500 · 3 naye · kal 8 renewal · 5 risk mein"
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!secret || !safeEqual(request.headers.get("authorization"), `Bearer ${secret}`)) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
   try {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { addDays, today } from "@/lib/hotel";
 import { restaurantHasAccess } from "@/lib/subscription";
@@ -18,7 +19,7 @@ const TIME_BUDGET_MS = 45_000;
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   const given = request.headers.get("authorization")?.replace(/^Bearer /, "") || new URL(request.url).searchParams.get("secret");
-  if (!secret || given !== secret) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  if (!secret || !safeEqual(given, secret)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   if (!whatsappConfigured()) return NextResponse.json({ success: true, data: { skipped: "WhatsApp not set up" } });
 
   try {

@@ -1,10 +1,10 @@
-import { getSession } from "@/lib/auth";
+import { getLiveSession } from "@/lib/live-session";
 import { db } from "@/lib/db";
 
 // Sidebar ke liye restaurant ka logo — image ki tarah. Browser cache karta hai;
 // har baar sirf chhota sa check (ETag), logo badla ho tabhi poori photo dobara aati hai.
 export async function GET(request: Request) {
-  const session = await getSession();
+  const session = await getLiveSession();
   if (!session.userId || !session.restaurantId) return new Response(null, { status: 401 });
 
   const meta = await db.restaurant.findUnique({

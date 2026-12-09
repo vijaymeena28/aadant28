@@ -31,6 +31,8 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   } catch (error) {
     console.error("Menu photo upload error:", error);
-    return jsonError(error instanceof Error ? error.message : "Upload failed", 400);
+    // Andar ka asli error (Blob / token) sirf log mein — user ko aam sandesh
+    const known = error instanceof Error && error.message === "Invalid upload path";
+    return jsonError(known ? "Invalid upload path" : "Upload failed. Please try again.", 400);
   }
 }

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { todayKey } from "@/lib/time";
 import { sessionView, gameInclude } from "@/lib/game";
-import type { GameView } from "@/lib/game-calc";
+import { hideMoney } from "@/lib/game-calc";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -93,17 +93,4 @@ export async function GET(request: Request) {
     console.error("Game history error:", error);
     return jsonError("Something went wrong", 500);
   }
-}
-
-// Staff ko sale nahi dikhana — game ki detail (kaun, kab, kitni der) rehti hai, paisa hata do
-function hideMoney<T extends GameView>(g: T): T {
-  return {
-    ...g,
-    players: g.players.map((p) => ({ ...p, amount: 0 })),
-    payments: g.payments.map((p) => ({ ...p, playAmount: 0, minTopUp: 0, discount: 0, tax: 0, amount: 0 })),
-    playTotal: 0,
-    dueNow: 0,
-    topUpNow: 0,
-    paidTotal: 0,
-  };
 }

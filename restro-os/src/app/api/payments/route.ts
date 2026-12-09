@@ -73,7 +73,8 @@ export async function POST(request: Request) {
     const { orderId, received } = parsed.data;
 
     const payment = await db.onlinePayment.findFirst({
-      where: { orderId, restaurantId: ctx.restaurantId, mode: "UPI_DIRECT" },
+      // Branch se bandha staff sirf apni branch ka payment pakka kare
+      where: { orderId, restaurantId: ctx.restaurantId, mode: "UPI_DIRECT", ...(ctx.outletLocked ? { order: { outletId: ctx.outletId } } : {}) },
     });
     if (!payment) return jsonError("Payment not found", 404);
     if (payment.status === "PAID") return jsonError("This payment has already been confirmed", 409);

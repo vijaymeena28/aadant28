@@ -4,13 +4,13 @@ import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { gymInfo } from "@/lib/gym-public";
-import { notifyMember } from "@/lib/push";
+import { isPushEndpoint, notifyMember } from "@/lib/push";
 
 // Member page pe "Reminder on" — is phone pe renewal reminder ka notification (bina login, member link hi pehchaan)
 
 const subSchema = z.object({
   t: z.string().min(8),
-  endpoint: z.string().url().max(1000),
+  endpoint: z.string().url().max(1000).refine(isPushEndpoint, "Invalid subscription"),
   keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
 });
 

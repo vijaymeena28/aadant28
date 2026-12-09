@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { lookup } from "dns/promises";
+import { isIP } from "net";
 import { addDays, dateKey, parseDateKey, today } from "@/lib/hotel";
 import { notifyHotel } from "@/lib/push";
 
@@ -44,6 +46,40 @@ export function parseIcs(text: string) {
   return out;
 }
 
+// Calendar link sirf bahar ki (public) site ka — andar ke address (localhost, 10.x, 192.168.x, cloud metadata) pe server
+// se request na jaaye. Redirect bhi har kadam pe dobara jaancho.
+function privateIp(ip: string) {
+  const v4 = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+  if (isIP(v4) === 4) {
+    const [a, b] = v4.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
+  }
+  const x = ip.toLowerCase();
+  return x === "::" || x === "::1" || x.startsWith("fc") || x.startsWith("fd") || x.startsWith("fe8") || x.startsWith("fe9") || x.startsWith("fea") || x.startsWith("feb");
+}
+
+async function assertPublicUrl(raw: string) {
+  const u = new URL(raw);
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Link must start with https://");
+  // IPv6 link mein [::1] jaisa aata hai — brackets hatao
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
+  if (!addrs.length) throw new Error("This calendar link could not be found");
+  if (addrs.some((a) => privateIp(a.address))) throw new Error("This calendar link is not allowed");
+}
+
+async function fetchCalendar(url: string) {
+  let current = url;
+  for (let i = 0; i < 4; i++) {
+    await assertPublicUrl(current);
+    const res = await fetch(current, { headers: { "User-Agent": "AADANT28-Hotel/1.0" }, signal: AbortSignal.timeout(15000), cache: "no-store", redirect: "manual" });
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!next) return res;
+    current = new URL(next, current).toString();
+  }
+  throw new Error("The link redirected too many times");
+}
+
 // Lagatar itni baar fail ho toh owner ko alert
 const ALERT_AFTER_FAILS = 3;
 
@@ -52,7 +88,7 @@ export async function syncImport(importId: string) {
   const imp = await db.roomCalendarImport.findUnique({ where: { id: importId } });
   if (!imp) return { ok: false, error: "Not found" };
   try {
-    const res = await fetch(imp.url, { headers: { "User-Agent": "AADANT28-Hotel/1.0" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
+    const res = await fetchCalendar(imp.url);
     if (!res.ok) throw new Error(`The link answered ${res.status}`);
     const text = (await res.text()).slice(0, 2_000_000);
     if (!text.includes("BEGIN:VCALENDAR")) throw new Error("This is not a calendar (.ics) link");

@@ -119,6 +119,10 @@ export async function POST(request: Request) {
     const { membership, inquiryId, ...fields } = parsed.data;
     const data = memberData(fields);
     if (data.phone?.length !== 10) return jsonError("Enter a 10 digit mobile number", 400);
+    // Refer karne wala isi gym (branch) ka member ho — warna doosre gym ke member ka id daal ke uska naam/number dikh jaata
+    if (data.referredById && !(await db.gymMember.findFirst({ where: { id: data.referredById, outletId: ctx.outletId }, select: { id: true } }))) {
+      return jsonError("Referrer not found", 400);
+    }
     // Photo Blob pe, DB mein link
     const photo = await resolvePhoto(fields.photo, ctx.restaurantId, "members");
     if (photo.value !== undefined) data.photo = photo.value;

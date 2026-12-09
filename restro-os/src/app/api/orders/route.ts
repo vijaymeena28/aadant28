@@ -154,7 +154,8 @@ export async function PATCH(request: Request) {
 
     // Verify order belongs to restaurant
     const order = await db.order.findFirst({
-      where: { id: orderId, restaurantId: ctx.restaurantId },
+      // Ek branch se bandha staff doosri branch ka order nahi chhed sakta (id pata ho tab bhi)
+      where: { id: orderId, restaurantId: ctx.restaurantId, ...(ctx.outletLocked ? { outletId: ctx.outletId } : {}) },
       include: { session: { select: { status: true } } },
     });
 

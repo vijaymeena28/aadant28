@@ -166,6 +166,15 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: true });
     }
 
+    // Chuna hua plan isi gym (branch) aur isi member ka ho — warna doosre gym ke plan ka id daal ke use "paid" dikha dete
+    if (parsed.data.membershipId) {
+      const ok = await db.gymMembership.findFirst({
+        where: { id: parsed.data.membershipId, outletId: ctx.outletId, ...(p.memberId ? { memberId: p.memberId } : {}) },
+        select: { id: true },
+      });
+      if (!ok) return jsonError("Plan not found for this member", 400);
+    }
+
     await db.$transaction(async (tx) => {
       let membershipId = parsed.data.membershipId ?? p.membershipId;
       // Member ne QR se plan chun ke pay kiya — ab plan banao

@@ -55,6 +55,7 @@ export async function notifyRestaurant(restaurantId: string, payload: PushPayloa
   await Promise.allSettled(
     subs.map(async (sub) => {
       try {
+        if (!isPushEndpoint(sub.endpoint)) return;
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           body,
@@ -81,6 +82,7 @@ export async function notifyMember(memberId: string, payload: PushPayload) {
   const res = await Promise.allSettled(
     subs.map(async (sub) => {
       try {
+        if (!isPushEndpoint(sub.endpoint)) return;
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, { TTL: 24 * 3600, urgency: "normal", timeout: 5000 });
         return true;
       } catch (err) {
@@ -96,4 +98,16 @@ export async function notifyMember(memberId: string, payload: PushPayload) {
 
 export function pushReady() {
   return setup();
+}
+
+// Sirf asli push services ke link (Chrome/Android, Firefox, Safari/iPhone, Windows) — warna koi bhi apna "endpoint"
+// daal ke server se kisi bhi andar ke address pe request bhijwa sakta tha
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /(^|\.)push\.apple\.com$/, /\.notify\.windows\.com$/];
+export function isPushEndpoint(endpoint: string) {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && PUSH_HOSTS.some((re) => re.test(u.hostname));
+  } catch {
+    return false;
+  }
 }

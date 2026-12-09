@@ -49,7 +49,7 @@ export async function referralLeaders(outletId: string, limit = 10) {
     take: limit,
   });
   const ids = g.map((x) => x.referredById!).filter(Boolean);
-  const members = await db.gymMember.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, memberNo: true } });
+  const members = await db.gymMember.findMany({ where: { id: { in: ids }, outletId }, select: { id: true, name: true, memberNo: true } });
   const byId = new Map(members.map((m) => [m.id, m]));
   return g.map((x) => ({ memberId: x.referredById!, name: byId.get(x.referredById!)?.name ?? "-", memberNo: byId.get(x.referredById!)?.memberNo ?? 0, value: x._count }));
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { PRODUCT } from "@/lib/product";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getLiveSession } from "@/lib/live-session";
 import { requireAuth } from "@/lib/api";
 import { PREP_HOURS, REPORT_HOURS } from "@/lib/prep-hours";
 import { userHasAccess } from "@/lib/subscription";
@@ -9,7 +9,7 @@ import { userHasAccess } from "@/lib/subscription";
 // GET — Apne restaurant ki info lo
 export async function GET() {
   try {
-    const session = await getSession();
+    const session = await getLiveSession();
     if (!session.userId) {
       return NextResponse.json(
         { success: false, error: "Not logged in" },
@@ -47,7 +47,7 @@ export async function GET() {
 // POST — Naya restaurant banao
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
+    const session = await getLiveSession();
     if (!session.userId) {
       return NextResponse.json(
         { success: false, error: "Not logged in" },
@@ -180,7 +180,7 @@ export async function PATCH(request: Request) {
     const auth = await requireAuth("settings");
     if (auth.error) return auth.error;
     const { ctx } = auth;
-    const session = await getSession();
+    const session = await getLiveSession();
 
     const body = await request.json();
 

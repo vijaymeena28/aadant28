@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession, sessionIsCurrent } from "@/lib/auth";
+import { sessionIsCurrent } from "@/lib/auth";
+import { getLiveSession } from "@/lib/live-session";
 import { getMembership, jsonError } from "@/lib/api";
 import { listOutlets } from "@/lib/outlets";
 
 // POST { outletId } — owner/manager branch badle. Plan check nahi (bina plan wali branch se bhi wapas aa sakein).
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
+    const session = await getLiveSession();
     if (!session.userId || !session.restaurantId) return jsonError("Not logged in", 401);
     const m = await getMembership(session.userId, session.restaurantId);
     if (!m || !m.isActive || !m.user.isActive || !sessionIsCurrent(session, m.user)) return jsonError("Please log in again", 401);

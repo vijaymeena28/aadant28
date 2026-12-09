@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       take: 200,
     });
     const supplierIds = Array.from(new Set(moves.map((m) => m.supplierId).filter(Boolean))) as string[];
-    const suppliers = supplierIds.length ? await db.supplier.findMany({ where: { id: { in: supplierIds } }, select: { id: true, name: true } }) : [];
+    const suppliers = supplierIds.length ? await db.supplier.findMany({ where: { id: { in: supplierIds }, restaurantId: ctx.restaurantId }, select: { id: true, name: true } }) : [];
 
     return NextResponse.json({
       success: true,
@@ -79,6 +79,10 @@ export async function POST(request: Request) {
     // Kitchen staff sirf kharab maal likh sakta hai
     if (b.action !== "wastage" && !INVENTORY_MANAGERS.includes(ctx.role)) {
       return jsonError("Only the owner or manager can do this", 403);
+    }
+
+    if (b.action === "purchase" && b.supplierId && !(await db.supplier.findFirst({ where: { id: b.supplierId, restaurantId: ctx.restaurantId }, select: { id: true } }))) {
+      return jsonError("Supplier not found", 400);
     }
 
     const item = await db.$transaction(async (tx) => {
