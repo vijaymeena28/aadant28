@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { rateLimit, clientIp, loginLocked, noteLoginFail } from "@/lib/rate-limit";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().min(1).max(200),
@@ -22,11 +22,10 @@ export async function POST(request: Request) {
     }
     const { email, password } = parsed.data;
 
-    // Password guess karne wale bots rokne ke liye — per IP aur per email
-    if (
-      !(await rateLimit(`login:ip:${clientIp(request)}`, 20, 15 * 60_000)) ||
-      !(await rateLimit(`login:${email}`, 8, 15 * 60_000))
-    ) {
+    // Bots: ek IP se 15 min mein 20 koshish. Galat password: isi email pe isi IP se 8 / sab IP se 50 —
+    // sahi password ginti mein nahi aata, isliye koi aur galat password daal ke asli owner ko bahar nahi rakh sakta
+    const ip = clientIp(request);
+    if (!(await rateLimit(`login:ip:${ip}`, 20, 15 * 60_000)) || (await loginLocked(email, ip))) {
       return NextResponse.json(
         { success: false, error: "Too many login attempts. Please wait 15 minutes and try again." },
         { status: 429 }
@@ -46,6 +45,7 @@ export async function POST(request: Request) {
     });
 
     if (!user) {
+      await noteLoginFail(email, ip);
       return NextResponse.json(
         { success: false, error: "Invalid email or password" },
         { status: 401 }
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
     const isValidPassword = await bcrypt.compare(password, user.password);
 
     if (!isValidPassword) {
+      await noteLoginFail(email, ip);
       return NextResponse.json(
         { success: false, error: "Invalid email or password" },
         { status: 401 }

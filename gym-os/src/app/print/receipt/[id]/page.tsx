@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 import { db } from "@/lib/db";
 import { dateKey, num } from "@/lib/gym";
 import { fmtDate, fmtTime, inr } from "@/lib/gym-shared";
@@ -7,14 +7,16 @@ import { PrintButton } from "./print-button";
 
 // Payment ki receipt — chhapo ya PDF save karo. ?latest=1 → id member ka hai, uski aakhri receipt
 export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ latest?: string }> }) {
-  const session = await getSession();
-  if (!session.userId || !session.restaurantId) redirect("/login");
+  // Receipt pe member ka naam, phone, paisa — API jaisi poori jaanch: membership, role (billing), branch, password badla
+  const auth = await requireAuth("billing");
+  if (auth.error) return auth.error.status === 401 ? redirect("/login") : notFound();
+  const { ctx } = auth;
   const { id } = await params;
   const { latest } = await searchParams;
 
   const p = latest
-    ? await db.gymPayment.findFirst({ where: { memberId: id, restaurantId: session.restaurantId, status: "PAID" }, orderBy: { createdAt: "desc" } })
-    : await db.gymPayment.findFirst({ where: { id, restaurantId: session.restaurantId } });
+    ? await db.gymPayment.findFirst({ where: { memberId: id, restaurantId: ctx.restaurantId, outletId: ctx.outletId, status: "PAID" }, orderBy: { createdAt: "desc" } })
+    : await db.gymPayment.findFirst({ where: { id, restaurantId: ctx.restaurantId, outletId: ctx.outletId } });
   if (!p) notFound();
 
   const [gym, member, ms, product] = await Promise.all([

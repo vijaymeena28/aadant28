@@ -169,6 +169,15 @@ export async function PATCH(request: Request) {
       return jsonError("Password must be at least 8 characters", 400);
     }
 
+    // Ek hi login chaaron apps (restaurant / hotel / billiard / gym) mein chalta hai. Ye staff kisi aur business mein bhi hai
+    // (apna business ya doosri naukri) toh password yahan se nahi badalte — warna yahan ka owner uske doosre business mein ghus sakta hai.
+    if (password) {
+      const elsewhere = await db.restaurantUser.count({ where: { userId: member.userId, restaurantId: { not: ctx.restaurantId } } });
+      if (elsewhere > 0) {
+        return jsonError("This person also uses AADANT28 with another business, so their password can't be changed here. Ask them to use \"Forgot password\" on the login page.", 403);
+      }
+    }
+
     await db.$transaction(async (tx) => {
       await tx.restaurantUser.update({
         where: { id: member.id },

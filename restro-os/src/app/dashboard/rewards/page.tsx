@@ -518,7 +518,8 @@ export default function RewardsPage() {
         )}
       </section>
 
-      <TierEditor />
+      {/* Levels badalna sirf owner / manager — cashier ko dikhta hi nahi */}
+      {canConfigure && <TierEditor />}
 
       {/* Members */}
       <section className="bg-white rounded-xl border overflow-x-auto">

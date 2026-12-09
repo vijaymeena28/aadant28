@@ -46,6 +46,8 @@ export async function PUT(request: Request) {
     const auth = await requireAuth("rewards");
     if (auth.error) return auth.error;
     const { restaurantId } = auth.ctx;
+    // Level = har repeat customer ka discount — sirf owner / manager badle (cashier nahi, warna 1 visit = 50% off)
+    if (!["OWNER", "MANAGER"].includes(auth.ctx.role)) return jsonError("Only the owner or manager can change the levels", 403);
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid levels", 400);
     const tiers = parsed.data.tiers.slice().sort((a, b) => a.minVisits - b.minVisits);

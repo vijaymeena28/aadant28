@@ -26,11 +26,30 @@ export async function POST(request: Request, { params }: Params) {
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid details", 400);
     const d = parsed.data;
 
-    const b = await db.booking.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true, status: true } });
+    const b = await db.booking.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true, status: true, total: true } });
     if (!b) return jsonError("Booking not found", 404);
     // Check-out ke baad bhi baaki paisa liya ja sakta hai; cancel/no-show pe sirf refund
     if ((b.status === "CANCELLED" || b.status === "NO_SHOW") && !d.refund) {
       return jsonError("This booking is cancelled. You can only record a refund.", 400);
+    }
+
+    // Refund = galle se paisa bahar. Owner/manager: jitna aaya utna tak. Front desk: sirf check-out ke baad guest ka
+    // zyada diya hua (bill se upar) wapas — warna front desk kal ka cash "refund" likh ke rakh leta, shift ka hisaab bhi ghat jaata.
+    if (d.refund) {
+      const paid = await db.bookingPayment.aggregate({ where: { bookingId: b.id }, _sum: { amount: true } });
+      const net = Number(paid._sum.amount ?? 0);
+      const boss = ctx.role === "OWNER" || ctx.role === "MANAGER";
+      const extra = b.status === "CHECKED_OUT" && b.total != null ? Math.round((net - Number(b.total)) * 100) / 100 : 0;
+      const limit = boss ? net : extra;
+      if (!boss && limit <= 0) return jsonError("Only the owner or manager can record this refund", 403);
+      if (d.amount > limit) {
+        return jsonError(
+          boss
+            ? `Refund can't be more than ₹${net.toLocaleString("en-IN")} received for this booking`
+            : `You can give back only the extra ₹${limit.toLocaleString("en-IN")}. Ask the owner or manager for a bigger refund.`,
+          400
+        );
+      }
     }
 
     const p = await db.bookingPayment.create({
@@ -42,6 +61,11 @@ export async function POST(request: Request, { params }: Params) {
         createdById: ctx.userId,
       },
     });
+    if (d.refund) {
+      await db.auditLog.create({
+        data: { userId: ctx.userId, restaurantId: ctx.restaurantId, action: "BOOKING_REFUND", entity: "Booking", entityId: b.id },
+      });
+    }
     return NextResponse.json({ success: true, data: { id: p.id } });
   } catch (error) {
     console.error("Add booking payment error:", error);

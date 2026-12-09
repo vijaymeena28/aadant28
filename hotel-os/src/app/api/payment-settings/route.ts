@@ -60,7 +60,14 @@ export async function PATCH(request: Request) {
     if (d.razorpayKeyId && !/^rzp_(live|test)_[A-Za-z0-9]+$/.test(d.razorpayKeyId)) return jsonError("Razorpay Key ID should start with rzp_live_ or rzp_test_", 400);
 
     const current = await db.paymentSettings.findUnique({ where: { restaurantId: ctx.restaurantId } });
-    const upiId = d.upiId !== undefined ? d.upiId || null : current?.upiId ?? null;
+    // UPI ID = guest ka paisa kis account mein jaaye — Razorpay ki tarah sirf owner badle (manager apni UPI na daal sake).
+    // Form har baar purani UPI bhi bhejta hai, isliye sirf badla hua dekho.
+    const upiChanged =
+      (d.upiId !== undefined && (d.upiId || null) !== (current?.upiId ?? null)) ||
+      (d.upiPayeeName !== undefined && (d.upiPayeeName || null) !== (current?.upiPayeeName ?? null)) ||
+      (d.upiEnabled !== undefined && d.upiEnabled !== !!current?.upiEnabled);
+    if (upiChanged && ctx.role !== "OWNER") return jsonError("Only the owner can change the UPI details", 403);
+    const upiId =d.upiId !== undefined ? d.upiId || null : current?.upiId ?? null;
     const keyId = d.razorpayKeyId !== undefined ? d.razorpayKeyId || null : current?.razorpayKeyId ?? null;
     const secretEnc = d.razorpayKeySecret ? encrypt(d.razorpayKeySecret) : current?.razorpayKeySecretEnc ?? null;
     if (d.upiEnabled && !upiId) return jsonError("Enter your UPI ID to turn on UPI", 400);

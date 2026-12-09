@@ -49,3 +49,29 @@ export function clientIp(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for");
   return forwarded?.split(",")[0].trim() || request.headers.get("x-real-ip") || "unknown";
 }
+
+// Sirf ginti dekho (badhao nahi) — jaise "is email pe abhi tak kitne galat password aaye"
+export async function rateCount(key: string, windowMs: number) {
+  const bucket = `rl:${key}:${Math.floor(Date.now() / windowMs)}`;
+  try {
+    const rows = await db.$queryRaw<{ value: number }[]>`SELECT value FROM counters WHERE key = ${bucket}`;
+    return Number(rows[0]?.value ?? 0);
+  } catch (error) {
+    console.error("Rate count DB error:", error);
+    return 0;
+  }
+}
+
+// Login: sirf GALAT password gine jaate hain — taaki koi doosra galat password daal daal ke asli owner ko bahar na rakh sake.
+// Isi email + isi IP se 8 galat = 15 min ruko; sab IP mila ke 50 galat = 15 min ruko (bots ka jhund).
+const LOGIN_WINDOW = 15 * 60_000;
+export async function loginLocked(email: string, ip: string) {
+  const [here, all] = await Promise.all([
+    rateCount(`login:fail:${email}:${ip}`, LOGIN_WINDOW),
+    rateCount(`login:fail:${email}`, LOGIN_WINDOW),
+  ]);
+  return here >= 8 || all >= 50;
+}
+export async function noteLoginFail(email: string, ip: string) {
+  await Promise.all([rateLimit(`login:fail:${email}:${ip}`, 8, LOGIN_WINDOW), rateLimit(`login:fail:${email}`, 50, LOGIN_WINDOW)]);
+}

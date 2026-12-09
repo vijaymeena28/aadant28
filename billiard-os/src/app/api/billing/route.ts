@@ -368,6 +368,13 @@ export async function POST(request: Request) {
       reward = { id: r.id, title: r.title, discount: await rewardDiscount(r, round2(split.unpaidSubtotal - split.unpaidOffer)) };
     }
 
+    // Haath se diya discount (screen reward ki chhoot bhi isi mein jod ke bhejti hai — woh alag hai) — game ki tarah
+    // sirf owner/manager de sakte hain; cashier 100% discount de ke cash rakh leta
+    const manualDiscount = Math.max(0, round2(discount - (reward?.discount ?? 0)));
+    if (manualDiscount > 0.5 && ctx.role !== "OWNER" && ctx.role !== "MANAGER") {
+      return jsonError("Only the owner or manager can give a discount", 403);
+    }
+
     const bill = computeInvoice(
       s.orders,
       discount + (reward?.discount ?? 0),
@@ -500,6 +507,12 @@ export async function POST(request: Request) {
     });
 
     if (!result) return jsonError("The bill for this table has already been settled", 409);
+    // Discount ka record — game discount ki tarah, kisne kitna diya
+    if (manualDiscount > 0.5) {
+      await db.auditLog.create({
+        data: { userId: ctx.userId, restaurantId: ctx.restaurantId, action: "BILL_DISCOUNT", entity: "Invoice", entityId: result.invoice?.id ?? sessionId, details: { discount: manualDiscount } },
+      });
+    }
 
     return NextResponse.json({ success: true, data: result });
   } catch (error) {

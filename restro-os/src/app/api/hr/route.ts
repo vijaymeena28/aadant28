@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
-import { currentMonth, HR_MANAGERS, myStaffProfile, salaryFor, syncLoginStaff } from "@/lib/hr";
+import { canManagePay, currentMonth, HR_MANAGERS, myStaffProfile, PAY_BLOCKED, salaryFor, syncLoginStaff } from "@/lib/hr";
 import { todayKey } from "@/lib/time";
 import { UPI_RE } from "@/lib/tips";
 
@@ -131,6 +131,9 @@ export async function PATCH(request: Request) {
     const parsed = staffSchema.partial().extend({ id: z.string().min(1), isActive: z.boolean().optional() }).safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
     const { id, joiningDate, upiId, ...rest } = parsed.data;
+    // Owner ke alawa koi apni ya doosre manager ki salary / profile nahi badalta
+    const target = await db.staffMember.findFirst({ where: { id, restaurantId: ctx.restaurantId }, select: { userId: true } });
+    if (target && !(await canManagePay(ctx, target.userId))) return jsonError(PAY_BLOCKED, 403);
     const res = await db.staffMember.updateMany({
       where: { id, restaurantId: ctx.restaurantId },
       data: { ...rest, ...(upiId !== undefined ? { upiId: upiId || null } : {}), ...(joiningDate ? { joiningDate: new Date(joiningDate) } : {}) },

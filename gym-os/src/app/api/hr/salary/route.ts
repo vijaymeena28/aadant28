@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
-import { HR_MANAGERS, isValidMonth, salaryFor } from "@/lib/hr";
+import { canManagePay, HR_MANAGERS, isValidMonth, PAY_BLOCKED, salaryFor } from "@/lib/hr";
 
 // Mahine ki shuruaat/ant (IST) — performance count ke liye
 function monthRange(month: string) {
@@ -115,6 +115,7 @@ export async function POST(request: Request) {
     if (b.action === "removeAdjustment") {
       const adj = await db.salaryAdjustment.findFirst({ where: { id: b.adjustmentId, staff: { restaurantId: ctx.restaurantId } } });
       if (!adj) return jsonError("Entry not found", 404);
+      if (!(await canManagePay(ctx, (await db.staffMember.findUnique({ where: { id: adj.staffId }, select: { userId: true } }))?.userId ?? null))) return jsonError(PAY_BLOCKED, 403);
       const paid = await db.salaryPayment.count({ where: { staffId: adj.staffId, month: adj.month } });
       if (paid) return jsonError("Salary for this month is already paid", 400);
       await db.salaryAdjustment.delete({ where: { id: adj.id } });
@@ -123,6 +124,8 @@ export async function POST(request: Request) {
 
     const staff = await db.staffMember.findFirst({ where: { id: b.staffId, restaurantId: ctx.restaurantId } });
     if (!staff) return jsonError("Staff member not found", 404);
+    // Owner ke alawa koi apni ya doosre manager ki salary mein bonus / advance / payment nahi daalta
+    if (!(await canManagePay(ctx, staff.userId))) return jsonError(PAY_BLOCKED, 403);
     const paid = await db.salaryPayment.findUnique({ where: { staffId_month: { staffId: staff.id, month: b.month } } });
     if (paid) return jsonError("Salary for this month is already paid", 409);
 

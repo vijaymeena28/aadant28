@@ -99,3 +99,16 @@ export async function myStaffProfile(restaurantId: string, userId: string) {
   await syncLoginStaff(restaurantId);
   return db.staffMember.findUnique({ where: { restaurantId_userId: { restaurantId, userId } } });
 }
+
+// Salary / HR profile kaun badal sakta hai: owner sabka. Manager baaki staff ka — par apna khud ka nahi,
+// na hi doosre manager ka (warna manager apni salary badha ke bonus jod ke khud ko "paid" kar deta).
+export const PAY_BLOCKED = "Only the owner can change your own salary or another manager's salary";
+export async function canManagePay(ctx: { role: string; restaurantId: string; userId: string }, staffUserId: string | null) {
+  if (ctx.role === "OWNER" || !staffUserId) return true;
+  if (staffUserId === ctx.userId) return false;
+  const m = await db.restaurantUser.findUnique({
+    where: { userId_restaurantId: { userId: staffUserId, restaurantId: ctx.restaurantId } },
+    select: { role: true },
+  });
+  return !m || (m.role !== "OWNER" && m.role !== "MANAGER");
+}

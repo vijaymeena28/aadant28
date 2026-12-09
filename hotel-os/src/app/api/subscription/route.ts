@@ -14,7 +14,7 @@ import {
 import { getMembership } from "@/lib/api";
 import { resolveOutlet } from "@/lib/outlets";
 import { PRODUCT } from "@/lib/product";
-import { checkoutPrice, findUsableCoupon, getWebsiteOffer, planPrice } from "@/lib/plan-pricing";
+import { checkoutPrice, COUPON_HOLD_MS, findUsableCoupon, getWebsiteOffer, normalizeCoupon, planPrice } from "@/lib/plan-pricing";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -108,6 +108,39 @@ export async function POST(request: Request) {
       ? await db.plan.findFirst({ where: { id: String(body.planId), isActive: true, product: PRODUCT } })
       : null;
     if (!plan) return jsonError("Please select a plan", 400);
+
+    // Isi coupon se pehle khola hua checkout (COUPON_HOLD_MS ke andar, abhi pay nahi hua): usi plan ka ho toh wahi
+    // Razorpay order dobara kholo (naya nahi), doosre plan ka ho toh purana band karo. Warna ek "sirf ek baar" wala
+    // coupon kai checkout khol ke sab pay karke kai baar lag jaata.
+    if (typeof body.couponCode === "string" && body.couponCode.trim()) {
+      const open = await db.subscription.findFirst({
+        where: {
+          userId: user.id,
+          product: PRODUCT,
+          status: "PENDING",
+          createdAt: { gte: new Date(Date.now() - COUPON_HOLD_MS) },
+          coupon: { code: normalizeCoupon(body.couponCode) },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (open?.razorpayOrderId && open.planId === plan.id) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            subscriptionId: open.id,
+            keyId: process.env.RAZORPAY_KEY_ID,
+            orderId: open.razorpayOrderId,
+            amount: Math.round(Number(open.amount) * 100),
+            currency: "INR",
+            planName: plan.displayName,
+            prefill: { name: user.name, email: user.email, contact: user.phone || undefined },
+          },
+        });
+      }
+      // FAILED = adhoora/chhoda hua (PENDING jaisa hi gina jaata hai, asli plan nahi). Baad mein pay ho gaya toh bhi
+      // activateSubscription use chalu kar deta hai — kisi ka paisa nahi atakta.
+      if (open) await db.subscription.updateMany({ where: { id: open.id, status: "PENDING" }, data: { status: "FAILED" } });
+    }
 
     // Coupon dala ho toh dobara poori jaanch — price server pe hi banta hai
     let coupon = null;

@@ -66,17 +66,19 @@ export default function PaymentsPage() {
       </div>
 
       <div className="bg-white rounded-xl border p-5 space-y-3">
-        {toggle("upiEnabled", "UPI to your UPI ID", "The guest sees a UPI QR with the amount filled in. They tap “I have paid”; you check your bank app and mark it received.")}
+        {/* UPI ID = guest ka paisa kis account mein jaaye — Razorpay ki tarah sirf owner badle */}
+        {toggle("upiEnabled", "UPI to your UPI ID", "The guest sees a UPI QR with the amount filled in. They tap “I have paid”; you check your bank app and mark it received.", !s.canEditRazorpay)}
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="text-sm font-medium text-gray-700">
             UPI ID
-            <input className={`${input} mt-1`} value={s.upiId} onChange={(e) => setS({ ...s, upiId: e.target.value })} placeholder="hotelname@okaxis" />
+            <input className={`${input} mt-1`} value={s.upiId} onChange={(e) => setS({ ...s, upiId: e.target.value })} placeholder="hotelname@okaxis" disabled={!s.canEditRazorpay} />
           </label>
           <label className="text-sm font-medium text-gray-700">
             Name shown in UPI app
-            <input className={`${input} mt-1`} value={s.upiPayeeName} onChange={(e) => setS({ ...s, upiPayeeName: e.target.value })} placeholder="Hotel Sunrise" />
+            <input className={`${input} mt-1`} value={s.upiPayeeName} onChange={(e) => setS({ ...s, upiPayeeName: e.target.value })} placeholder="Hotel Sunrise" disabled={!s.canEditRazorpay} />
           </label>
         </div>
+        {!s.canEditRazorpay && <p className="text-xs text-gray-500">Only the owner can change the UPI details.</p>}
       </div>
 
       <div className="bg-white rounded-xl border p-5 space-y-3">

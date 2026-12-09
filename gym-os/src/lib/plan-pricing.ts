@@ -37,7 +37,20 @@ export function couponUses(couponId: string, userId?: string) {
   return db.subscription.count({ where: { couponId, status: "ACTIVE", ...(userId ? { userId } : {}) } });
 }
 
-export type CouponCheck = { ok: true; coupon: Coupon } | { ok: false; error: string };
+// Coupon wala checkout kitni der tak coupon "rok ke" rakhta hai
+export const COUPON_HOLD_MS = 2 * 60 * 60_000;
+
+// Paid + abhi khule (doosre users ke) checkout — coupon ki maxUses limit ke liye
+function couponHeld(couponId: string, me: string) {
+  return db.subscription.count({
+    where: {
+      couponId,
+      OR: [{ status: "ACTIVE" }, { status: "PENDING", userId: { not: me }, createdAt: { gte: new Date(Date.now() - COUPON_HOLD_MS) } }],
+    },
+  });
+}
+
+export type CouponCheck ={ ok: true; coupon: Coupon } | { ok: false; error: string };
 
 // Code sahi, chalu, is app ka, limit ke andar aur is user ne pehle use nahi kiya — tab hi chalega
 export async function findUsableCoupon(code: string, product: Plan["product"], userId: string): Promise<CouponCheck> {
@@ -48,7 +61,10 @@ export async function findUsableCoupon(code: string, product: Plan["product"], u
   }
   if (coupon.startsAt && coupon.startsAt > now) return { ok: false, error: "This coupon is not active yet" };
   if (coupon.endsAt && coupon.endsAt < now) return { ok: false, error: "This coupon has expired" };
-  if (coupon.maxUses != null && (await couponUses(coupon.id)) >= coupon.maxUses) {
+  // Limit mein paid (ACTIVE) ke saath abhi khule checkout (PENDING, COUPON_HOLD_MS ke andar) bhi gino — warna kai log ek
+  // saath checkout khol ke "pehle 50" wala coupon 50 se zyada pe laga lete. Apna khud ka khula checkout nahi ginte
+  // (wahi dobara khulta hai — subscription POST dekho).
+  if (coupon.maxUses != null && (await couponHeld(coupon.id, userId)) >= coupon.maxUses) {
     return { ok: false, error: "This coupon has reached its limit" };
   }
   if (coupon.oncePerUser && (await couponUses(coupon.id, userId)) > 0) {

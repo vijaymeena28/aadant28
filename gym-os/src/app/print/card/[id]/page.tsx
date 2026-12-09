@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import QRCode from "qrcode";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/api";
 import { db } from "@/lib/db";
 import { dateKey, MEMBERSHIP_LITE, memberState } from "@/lib/gym";
 import { fmtDate } from "@/lib/gym-shared";
@@ -9,15 +9,18 @@ import { PrintButton } from "../../receipt/[id]/print-button";
 
 // Member ID card — photo, number, plan, QR (scan = member ka page)
 export default async function CardPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session.userId || !session.restaurantId) redirect("/login");
+  // Card pe phone, blood group, photo aur portal QR — API jaisi poori jaanch: membership, role (members), branch,
+  // password badla toh purana login band. Sirf session dekhna kaafi nahi tha (Helper / hataya hua staff bhi khol leta).
+  const auth = await requireAuth("members");
+  if (auth.error) return auth.error.status === 401 ? redirect("/login") : notFound();
+  const { ctx } = auth;
   const { id } = await params;
   const m = await db.gymMember.findFirst({
-    where: { id, restaurantId: session.restaurantId },
+    where: { id, restaurantId: ctx.restaurantId, outletId: ctx.outletId },
     select: { name: true, memberNo: true, phone: true, photo: true, bloodGroup: true, portalToken: true, joinedAt: true, leftAt: true, memberships: { where: { status: "ACTIVE" }, select: MEMBERSHIP_LITE } },
   });
   if (!m) notFound();
-  const gym = await db.restaurant.findUnique({ where: { id: session.restaurantId }, select: { name: true, phone: true } });
+  const gym = await db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { name: true, phone: true } });
   const h = await headers();
   const host = h.get("x-forwarded-host") || h.get("host") || "www.aadant28.in";
   const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
