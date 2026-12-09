@@ -84,9 +84,18 @@ export function JoinRequest({ gym, plans, source }: { gym: PublicGym; plans: Joi
         planId: plan?.id,
         payMethod: link ? pay : "DESK",
         utr: pay === "UPI" ? utr.trim() : "",
+        // Isi phone se pehle bheji request ko badalne ke liye (server sirf isi token se badalne deta hai)
+        r: (() => {
+          try {
+            return localStorage.getItem("gym-join-token") || undefined;
+          } catch {
+            return undefined;
+          }
+        })(),
       });
       try {
         localStorage.setItem("gym-phone", f.phone);
+        localStorage.setItem("gym-join-token", r.token);
       } catch {}
       window.location.href = `/gym/join/status/${r.token}`;
     } catch (e) {

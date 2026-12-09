@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api";
-import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { rateLimit, rateCount, clientIp } from "@/lib/rate-limit";
 import { restaurantHasAccess } from "@/lib/subscription";
 import { computeBill, dateKey, today } from "@/lib/hotel";
 import { extrasTaxLines, readTax } from "@/lib/hotel/tax";
@@ -165,7 +165,14 @@ export async function POST(request: Request, { params }: Params) {
       if (!(await rateLimit(`room-verify:${clientIp(request)}:${room.id}`, 6, 15 * 60_000))) {
         return jsonError("Too many tries. Please wait 15 minutes or ask the reception.", 429);
       }
-      if (stay.guest.phone.slice(-4) !== body.last4) return jsonError("Those digits do not match the booking. Please try again.", 400);
+      // Is stay pe kul (sab IP mila ke) 20 galat — phir reception se. Sirf IP pe hadd thi, toh kai IP se 10,000 ank aazma lete
+      if ((await rateCount(`room-verify-fail:${stay.id}`, 24 * 60 * 60_000)) >= 20) {
+        return jsonError("Too many wrong tries for this room. Please ask the reception.", 429);
+      }
+      if (stay.guest.phone.slice(-4) !== body.last4) {
+        await rateLimit(`room-verify-fail:${stay.id}`, 20, 24 * 60 * 60_000);
+        return jsonError("Those digits do not match the booking. Please try again.", 400);
+      }
       return NextResponse.json({ success: true, data: { pass: makePass(stay.id, room.id) } });
     }
 

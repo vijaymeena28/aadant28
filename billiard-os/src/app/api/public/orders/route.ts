@@ -5,6 +5,7 @@ import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { outletHasAccess } from "@/lib/subscription";
 import { outletRef } from "@/lib/outlets";
 import { OrderError, insertOrder, orderItemsSchema, priceItems } from "@/lib/create-order";
+import { rememberPhone } from "@/lib/customer-proof";
 import {
   availableModes,
   createRazorpayOrder,
@@ -154,6 +155,8 @@ export async function POST(request: Request) {
       specialInstruction,
     });
 
+    // Is device ne is number se order kiya — ab "Welcome back" isi device pe dikhega (number daal ke kisi ka naam pata na ho)
+    if (customerPhone) await rememberPhone(customerPhone);
     const baseData = {
       orderId: result.id,
       orderNumber: result.orderNumber,

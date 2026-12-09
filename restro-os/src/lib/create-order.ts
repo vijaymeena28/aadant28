@@ -164,11 +164,17 @@ export async function insertOrder(params: {
     // 1. Customer handle karo (agar phone diya hai)
     let customerId: string | null = null;
     if (customerPhone) {
+      // Naam sirf tab bharo jab pehle se khaali ho — QR pe koi bhi kisi regular ka number daal ke uska naam na badal de
+      // (staff naam Customers page se theek kar sakta hai)
+      const existing = await tx.customer.findUnique({
+        where: { restaurantId_phone: { restaurantId, phone: customerPhone } },
+        select: { name: true },
+      });
       const customer = await tx.customer.upsert({
         where: { restaurantId_phone: { restaurantId, phone: customerPhone } },
         // totalOrders/totalSpend order kitchen mein jaane pe badhte hain (activateOrderSideEffects)
         update: {
-          name: customerName || undefined,
+          name: !existing?.name && customerName ? customerName : undefined,
           lastVisit: new Date(),
           ...(consentGiven ? { consentGiven: true } : {}),
         },

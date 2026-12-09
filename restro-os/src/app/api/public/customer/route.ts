@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { provedPhone } from "@/lib/customer-proof";
 
 // GET ?tableQrId=&phone= — "Welcome back Rahul · Your usual" ke liye.
 // Sirf pehla naam aur pasand ki dishes (jo abhi available hain) — koi aur personal data nahi.
@@ -23,6 +24,8 @@ export async function GET(request: Request) {
       select: { id: true, name: true },
     });
     if (!customer) return NextResponse.json({ success: true, data: null });
+    // Naam aur pasand sirf usi device ko jisne is number se pehle order kiya — warna koi bhi table QR se number daal ke dekh leta
+    if (!(await provedPhone(phone))) return NextResponse.json({ success: true, data: null });
 
     // Pichhle 20 orders — sabse zyada mangwayi dishes (har dish ka sabse aam variant)
     const orders = await db.order.findMany({

@@ -45,6 +45,8 @@ export async function GET(request: Request) {
 const opt = (n: number) => z.string().trim().max(n).optional().or(z.literal(""));
 const schema = z.object({
   t: z.string().optional(),
+  // Pehle bheji request ka token (isi phone/device ka) — pending request sirf isi se badalti hai
+  r: z.string().max(64).optional(),
   slug: z.string().optional(),
   ref: z.string().max(20).optional(),
   name: z.string().trim().min(2, "Please enter your name").max(80),
@@ -89,6 +91,11 @@ export async function POST(request: Request) {
 
     // Isi mobile ki request pehle se pending — wahi badlo (do baar bheja / galti sudhaari)
     const open = await db.gymJoinRequest.findFirst({ where: { restaurantId: gym.id, phone, status: "PENDING" }, select: { id: true, token: true, photo: true } });
+    // Sirf wahi device badle jisne bheji thi (uske paas token hai). Warna koi bhi kisi ka mobile daal ke uski request
+    // badal leta aur token le leta — Accept hone ke baad usi se member ka PIN aur portal link dikh jaata.
+    if (open && b.r !== open.token) {
+      return jsonError("A join request with this mobile number is already waiting at the gym. Please contact the gym if something needs to change.", 409);
+    }
     // Photo Blob pe; nayi bheji toh purani hatao, na bheji toh purani rehne do
     const photo = b.photo ? await resolvePhoto(b.photo, gym.id, "join", open?.photo) : { value: open?.photo ?? null, remove: [] as string[] };
 

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp, rateCount, rateLimit } from "@/lib/rate-limit";
 import { cleanPhone, dateKey, dayDate } from "@/lib/gym";
 import { checkIn } from "@/lib/gym-checkin";
 import { gymByCounterToken, gymBySlug, publicGym } from "@/lib/gym-public";
@@ -70,6 +70,8 @@ export async function POST(request: Request) {
     if (b.action === "login" || b.action === "checkin") {
       const phone = cleanPhone(b.phone);
       if (!(await rateLimit(`gym-login:${gym.id}:${phone}`, 8, 10 * 60_000))) return jsonError("Too many wrong tries. Please wait 10 minutes or ask the desk.", 429);
+      // 4 ank ka PIN = 10,000 hi — din mein 20 galat ke baad us number pe aage koshish nahi (warna kuch din mein PIN toot jaata)
+      if ((await rateCount(`gym-pinfail:${gym.id}:${phone}`, 24 * 60 * 60_000)) >= 20) return jsonError("Too many wrong tries today. Please ask the desk for your PIN.", 429);
       // Ek phone pe do member (ghar ke log) ho sakte hain — jiska PIN / DOB mile
       const members = await db.gymMember.findMany({
         where: { restaurantId: gym.id, phone, leftAt: null },
@@ -77,7 +79,9 @@ export async function POST(request: Request) {
       });
       const m = members.find((x) => secretMatches(b.secret, x));
       if (!m) {
-        return jsonError(members.length ? "PIN / birth date does not match. Ask the desk for your PIN." : "This mobile number is not registered here. Ask the desk or join below.", 404);
+        await rateLimit(`gym-pinfail:${gym.id}:${phone}`, 20, 24 * 60 * 60_000);
+        // Ek hi sandesh — warna isse pata chal jaata ki ye number is gym ka member hai ya nahi
+        return jsonError("Mobile number or PIN / birth date does not match. Ask the desk, or join below.", 404);
       }
       if (b.action === "checkin") {
         if (!gym.qrCheckIn) return jsonError("QR check-in is off. Please check in at the desk.", 400);

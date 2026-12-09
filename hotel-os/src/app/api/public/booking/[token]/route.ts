@@ -154,6 +154,12 @@ export async function POST(request: Request, { params }: Params) {
     if ("error" in decoded) return jsonError(decoded.error!, 400);
     const docs = decoded.docs;
 
+    // Har request ke saath ID photos (MB mein) database mein jaati hain — ek hotel pe din mein 100 se zyada QR request nahi.
+    // Warna koi IP aur number badal badal ke nakli request bhej ke saare apps ka database bhar deta.
+    if (!(await rateLimit(`hotel-req:outlet:${outlet.id}`, 100, 24 * 60 * 60_000))) {
+      return jsonError("We are getting too many requests right now. Please call the reception to book.", 429);
+    }
+
     const type = await db.roomType.findFirst({ where: { id: d.roomTypeId, outletId: outlet.id, isActive: true } });
     if (!type) return jsonError("This room type is not available", 400);
     // Room ki limit se zyada log — request jaane do, hotel accept karte waqt extra bed / bada room tay karega
