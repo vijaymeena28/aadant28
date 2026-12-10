@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { forgetMembership, jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { PRODUCT_LABEL, agentReport, newAgentCode, syncCommissions, tempPassword } from "@/lib/sales";
 import { agentDetailsSchema, agentRulesSchema, nameSchema, phoneSchema } from "../schemas";
 
@@ -89,6 +90,8 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Please check the details", 400);
     const body = parsed.data;
     const ok = (message: string, extra: Record<string, unknown> = {}) => NextResponse.json({ success: true, data: { message, ...extra } });
+    // Admin ne kya kiya — password / PAN / bank ki value kabhi record mein nahi
+    const log = (action: string, details?: Record<string, unknown>) => logAdmin(request, auth.admin.id, action, "SalesAgent", id, details);
 
     switch (body.action) {
       case "update": {
@@ -117,6 +120,11 @@ export async function PATCH(request: Request, { params }: Params) {
             },
           }),
         ]);
+        await log("SALES_EDIT", {
+          name: body.name, email: body.email, phone: body.phone, firstPercent: body.firstPercent, renewPercent: body.renewPercent ?? null,
+          monthlyMonths: body.monthlyMonths, yearlyPayments: body.yearlyPayments, city: body.city || null,
+          bankOrPanChanged: (body.pan || null) !== agent.pan || (body.bankAccount || null) !== agent.bankAccount || (body.bankIfsc || null) !== agent.bankIfsc || (body.upiId || null) !== agent.upiId,
+        });
         return ok("Saved");
       }
 
@@ -130,6 +138,7 @@ export async function PATCH(request: Request, { params }: Params) {
           }),
         ]);
         forgetMembership(agent.userId);
+        await log(body.isActive ? "SALES_ON" : "SALES_OFF");
         return ok(body.isActive ? "Account turned on" : "Account turned off — login and codes stopped");
       }
 
@@ -140,6 +149,7 @@ export async function PATCH(request: Request, { params }: Params) {
           db.salesAgent.update({ where: { id }, data: { mustChangePassword: true } }),
         ]);
         forgetMembership(agent.userId);
+        await log("SALES_PASSWORD_RESET");
         return ok("New password made", { password });
       }
 
@@ -158,12 +168,14 @@ export async function PATCH(request: Request, { params }: Params) {
             createdBy: auth.admin.email,
           },
         });
+        await log("SALES_CODE_CREATE", { code, planId: body.planId, days: body.days, maxUses: body.maxUses ?? null });
         return ok(`Code ${code} made`, { code });
       }
 
       case "setCodeActive": {
         const { count } = await db.trialCode.updateMany({ where: { id: body.codeId, salesAgentId: id }, data: { isActive: body.isActive } });
         if (!count) return jsonError("Code not found", 404);
+        await log(body.isActive ? "SALES_CODE_ON" : "SALES_CODE_OFF", { codeId: body.codeId });
         return ok(body.isActive ? "Code turned on" : "Code turned off");
       }
 
@@ -179,12 +191,14 @@ export async function PATCH(request: Request, { params }: Params) {
             createdBy: auth.admin.email,
           },
         });
+        await log("SALES_PAYOUT_ADD", { amount: body.amount, paidOn: body.paidOn, method: body.method, reference: body.reference || null });
         return ok("Payment saved");
       }
 
       case "deletePayout": {
         const { count } = await db.salesPayout.deleteMany({ where: { id: body.payoutId, agentId: id } });
         if (!count) return jsonError("Payment not found", 404);
+        await log("SALES_PAYOUT_DELETE", { payoutId: body.payoutId });
         return ok("Payment removed");
       }
 
@@ -192,6 +206,7 @@ export async function PATCH(request: Request, { params }: Params) {
         await db.salesCommission.create({
           data: { agentId: id, kind: "ADJUSTMENT", amount: body.amount, note: body.note, paidAt: body.date, createdBy: auth.admin.email },
         });
+        await log("SALES_ADJUSTMENT_ADD", { amount: body.amount, note: body.note, date: body.date });
         return ok(body.amount > 0 ? "Bonus added" : "Deduction added");
       }
 
@@ -199,6 +214,7 @@ export async function PATCH(request: Request, { params }: Params) {
         // Sirf haath se jodi entry — client payment wala commission nahi hatta
         const { count } = await db.salesCommission.deleteMany({ where: { id: body.commissionId, agentId: id, subscriptionId: null } });
         if (!count) return jsonError("Entry not found", 404);
+        await log("SALES_ADJUSTMENT_DELETE", { commissionId: body.commissionId });
         return ok("Entry removed");
       }
     }

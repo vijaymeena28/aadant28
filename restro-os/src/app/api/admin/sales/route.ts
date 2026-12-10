@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { PRODUCT_LABEL, newAgentCode, syncCommissions, tempPassword } from "@/lib/sales";
 import { agentDetailsSchema, agentRulesSchema, nameSchema, phoneSchema } from "./schemas";
 
@@ -121,6 +122,11 @@ export async function POST(request: Request) {
       return created;
     });
 
+    // Password, PAN, bank — record mein nahi
+    await logAdmin(request, auth.admin.id, "SALES_CREATE", "SalesAgent", agent.id, {
+      name: d.name, email: d.email, phone: d.phone, firstPercent: d.firstPercent, renewPercent: agent.renewPercent,
+      monthlyMonths: d.monthlyMonths, yearlyPayments: d.yearlyPayments, code, planId: d.planId, days: d.days,
+    });
     return NextResponse.json({ success: true, data: { id: agent.id, name: d.name, email: d.email, phone: d.phone, code, password } });
   } catch (error) {
     console.error("Sales person create failed:", error);

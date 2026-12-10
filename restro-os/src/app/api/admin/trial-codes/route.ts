@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { generateTrialCode } from "@/lib/trial";
 
 const PRODUCT_NAME: Record<string, string> = { RESTAURANT: "Restaurant", HOTEL: "Hotel", BILLIARD: "Billiard", GYM: "Gym" };
@@ -108,6 +109,7 @@ export async function POST(request: Request) {
               createdBy: auth.admin.email,
             },
           });
+          await logAdmin(request, auth.admin.id, "TRIAL_CODE_CREATE", "TrialCode", created.id, { code: created.code, plan: plan.displayName, days: body.days, maxUses: body.maxUses ?? null, expiresAt, note: body.note || null });
           return NextResponse.json({ success: true, data: { id: created.id, code: created.code } });
         } catch (err) {
           if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") continue;
@@ -119,6 +121,7 @@ export async function POST(request: Request) {
 
     const updated = await db.trialCode.updateMany({ where: { id: body.codeId }, data: { isActive: body.isActive } });
     if (updated.count === 0) return jsonError("Code not found", 404);
+    await logAdmin(request, auth.admin.id, body.isActive ? "TRIAL_CODE_ON" : "TRIAL_CODE_OFF", "TrialCode", body.codeId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Admin trial code action error:", error);

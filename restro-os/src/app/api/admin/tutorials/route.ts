@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { getTutorials, saveTutorials } from "@/lib/tutorials";
 import { MAX_TUTORIALS, TUTORIAL_BUSINESSES, youTubeId, youTubeLink, type TutorialMap } from "@/lib/tutorial-videos";
 
@@ -47,6 +48,7 @@ export async function PUT(request: Request) {
       }
     }
     await saveTutorials(map);
+    await logAdmin(request, auth.admin.id, "TRAINING_VIDEOS", "SiteSetting", "tutorials", map);
     const data = Object.fromEntries(TUTORIAL_BUSINESSES.map(({ key }) => [key, map[key].map((v) => ({ title: v.title, url: youTubeLink(v.id) }))]));
     return NextResponse.json({ success: true, data });
   } catch (error) {

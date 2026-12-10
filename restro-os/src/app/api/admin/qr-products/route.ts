@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 
 // Printed QR ke items aur rate — admin set karta hai
 
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
     const p = await db.qrProduct.create({
       data: { name: parsed.data.name, description: parsed.data.description || null, price: parsed.data.price, sortOrder: count + 1 },
     });
+    await logAdmin(request, auth.admin.id, "QR_PRODUCT_CREATE", "QrProduct", p.id, parsed.data);
     return NextResponse.json({ success: true, data: { id: p.id } });
   } catch (error) {
     console.error("Create QR product error:", error);
@@ -45,6 +47,7 @@ export async function PATCH(request: Request) {
     if (!parsed.success) return NextResponse.json({ success: false, error: parsed.error.issues[0]?.message }, { status: 400 });
     const { id, ...data } = parsed.data;
     await db.qrProduct.update({ where: { id }, data });
+    await logAdmin(request, auth.admin.id, "QR_PRODUCT_EDIT", "QrProduct", id, data);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Update QR product error:", error);

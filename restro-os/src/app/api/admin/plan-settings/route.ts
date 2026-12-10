@@ -4,6 +4,7 @@ import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { revalidatePublicPages } from "@/lib/public-pages";
 
 function jsonError(error: string, status: number) {
@@ -99,6 +100,7 @@ export async function POST(request: Request) {
       // name unique chahiye — andar ka naam, kahin dikhta nahi
       const slug = p.displayName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "plan";
       const created = await db.plan.create({ data: { ...data, name: `${p.product.toLowerCase()}-${slug}-${randomBytes(3).toString("hex")}` } });
+      await logAdmin(request, auth.admin.id, "PLAN_SETTING_CREATE", "Plan", created.id, data);
       revalidatePublicPages();
       return NextResponse.json({ success: true, data: { id: created.id } });
     }
@@ -110,6 +112,19 @@ export async function POST(request: Request) {
       return jsonError("This plan already has subscriptions — create a new plan for the other app instead", 400);
     }
     await db.plan.update({ where: { id: existing.id }, data });
+    // Pehle kya tha, ab kya hai — sirf badle hue khaane
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    // Keemat database mein Decimal ("999") aati hai, form se number (999) — number ko number se milao
+    const same = (a: unknown, b: unknown) => (typeof b === "number" ? a != null && Number(a) === b : JSON.stringify(a ?? null) === JSON.stringify(b ?? null));
+    for (const [k, v] of Object.entries(data)) {
+      const old = (existing as Record<string, unknown>)[k];
+      if (!same(old, v)) {
+        before[k] = old;
+        after[k] = v;
+      }
+    }
+    await logAdmin(request, auth.admin.id, "PLAN_SETTING_EDIT", "Plan", existing.id, { plan: existing.displayName, before, after });
     revalidatePublicPages();
     return NextResponse.json({ success: true });
   } catch (error) {

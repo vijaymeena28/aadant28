@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { CONTACT_STATUSES } from "@/lib/contact";
 
 // GET — website ke Contact Us requests (naye pehle)
@@ -34,6 +35,7 @@ export async function PATCH(request: Request) {
     if (!parsed.success) return jsonError("Invalid request", 400);
     const updated = await db.contactRequest.updateMany({ where: { id: parsed.data.id }, data: { status: parsed.data.status } });
     if (!updated.count) return jsonError("Enquiry not found", 404);
+    await logAdmin(request, auth.admin.id, "ENQUIRY_STATUS", "ContactRequest", parsed.data.id, { status: parsed.data.status });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Enquiry update failed:", error);

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 
 const actionSchema = z.discriminatedUnion("action", [
   // Free plan do — din admin chunta hai. Pehle se active ho toh uske baad jud jaata hai
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
         where: { id: sub.id },
         data: { status: "CANCELLED", endDate: new Date(), note: `${sub.note ? sub.note + " · " : ""}Ended by admin ${auth.admin.email}` },
       });
+      await logAdmin(request, auth.admin.id, "PLAN_END", "Subscription", sub.id, { product: sub.product, planId: sub.planId, wasEnding: sub.endDate, userId: sub.userId }, sub.restaurantId);
       return NextResponse.json({ success: true });
     }
 
@@ -81,6 +83,7 @@ export async function POST(request: Request) {
           endDate,
         },
       });
+      await logAdmin(request, auth.admin.id, "PLAN_GRANT", "Subscription", sub.id, { product, plan: plan.displayName ?? plan.name, days: body.days, toAccount: user.id, endDate, note: body.note ?? null }, owned?.restaurantId ?? null);
       return NextResponse.json({ success: true, data: { endDate: sub.endDate } });
     }
 
@@ -125,6 +128,7 @@ export async function POST(request: Request) {
         endDate,
       },
     });
+    await logAdmin(request, auth.admin.id, "PLAN_GRANT", "Subscription", sub.id, { product, plan: plan.displayName ?? plan.name, days: body.days, toAccount: owner.userId, endDate, note: body.note ?? null }, restaurant.id);
 
     return NextResponse.json({ success: true, data: { endDate: sub.endDate } });
   } catch (error) {

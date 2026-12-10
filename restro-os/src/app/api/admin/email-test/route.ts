@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { BUSINESS } from "@/lib/business";
 import { emailConfigured, emailFrom, emailLayout, sendEmail } from "@/lib/email";
 
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
       "Email sending works. Password reset and Contact Us emails will now be delivered."
     );
     if (!result.sent) return jsonError(result.error || "Could not send", 502);
+    await logAdmin(request, auth.admin.id, "EMAIL_TEST", "Email", null, { to: parsed.data.to });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Email test error:", error);

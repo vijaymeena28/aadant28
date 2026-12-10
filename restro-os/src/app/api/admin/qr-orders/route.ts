@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { QR_ORDER_STATUSES, qrOrderJson, type QrTableSnapshot } from "@/lib/qr-orders";
 
 // GET — Saare printed QR orders (?status=) ya ek order ke QR images (?id=&cards=1)
@@ -91,6 +92,7 @@ export async function PATCH(request: Request) {
         adminNote: adminNote ?? undefined,
       },
     });
+    await logAdmin(request, auth.admin.id, "QR_ORDER_UPDATE", "QrOrder", id, { from: order.status, status: status ?? null, trackingInfo: trackingInfo ?? null, adminNote: adminNote ?? null }, order.restaurantId ?? null);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Admin QR order update error:", error);

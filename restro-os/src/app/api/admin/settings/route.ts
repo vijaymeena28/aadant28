@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { getSocialLinks, saveSocialLinks } from "@/lib/site-settings";
 
 // GET — abhi ka WhatsApp number / Instagram username
@@ -38,6 +39,7 @@ export async function PUT(request: Request) {
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid details", 400);
     await saveSocialLinks(parsed.data.whatsapp, parsed.data.instagram);
+    await logAdmin(request, auth.admin.id, "SITE_SETTINGS", "SiteSetting", "social", parsed.data);
     return NextResponse.json({ success: true, data: parsed.data });
   } catch (error) {
     console.error("Settings save failed:", error);

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { logAdmin } from "@/lib/admin-log";
 import { normalizeCoupon } from "@/lib/plan-pricing";
 import { revalidatePublicPages } from "@/lib/public-pages";
 
@@ -119,6 +120,7 @@ export async function POST(request: Request) {
     if (body.action === "setActive") {
       const updated = await db.coupon.updateMany({ where: { id: body.couponId }, data: { isActive: body.isActive } });
       if (updated.count === 0) return jsonError("Coupon not found", 404);
+      await logAdmin(request, auth.admin.id, body.isActive ? "COUPON_ON" : "COUPON_OFF", "Coupon", body.couponId);
       revalidatePublicPages();
       return NextResponse.json({ success: true });
     }
@@ -149,11 +151,13 @@ export async function POST(request: Request) {
     try {
       if (body.action === "create") {
         const created = await db.coupon.create({ data: { ...data, createdBy: auth.admin.email } });
+        await logAdmin(request, auth.admin.id, "COUPON_CREATE", "Coupon", created.id, data);
         revalidatePublicPages();
         return NextResponse.json({ success: true, data: { id: created.id, code: created.code } });
       }
       const updated = await db.coupon.updateMany({ where: { id: body.couponId }, data });
       if (updated.count === 0) return jsonError("Coupon not found", 404);
+      await logAdmin(request, auth.admin.id, "COUPON_EDIT", "Coupon", body.couponId, data);
       revalidatePublicPages();
       return NextResponse.json({ success: true });
     } catch (err) {
