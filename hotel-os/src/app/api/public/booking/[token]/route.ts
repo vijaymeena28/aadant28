@@ -109,7 +109,7 @@ const schema = z.object({
   phone: z.string().max(20),
   email: z.string().trim().email("Please enter a valid email").max(200).optional().or(z.literal("")),
   address: z.string().trim().max(300).optional(),
-  idType: z.enum(ID_TYPES, { errorMap: () => ({ message: "Please choose your ID type" }) }),
+  idType: z.enum(ID_TYPES, { message: "Please choose your ID type" }),
   idNumber: z.string().trim().min(4, "Please enter your ID number").max(40),
   notes: z.string().trim().max(300).optional(),
   mealPlan: z.enum(MEAL_PLANS).default("EP"),

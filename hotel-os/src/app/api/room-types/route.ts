@@ -5,20 +5,27 @@ import { jsonError, requireAuth } from "@/lib/api";
 
 // Room types (Deluxe / AC / Suite) — rate aur capacity. List /api/rooms deta hai.
 
-const schema = z.object({
+// Edit (PATCH) mein sirf bheje gaye khaane badlein — isliye base mein default nahi (zod 4 .partial() ke andar bhi default bhar deta hai); default sirf naya banate waqt
+const base = z.object({
   name: z.string().trim().min(1, "Please enter a room type name").max(60),
   baseRate: z.coerce.number().min(0, "Rate cannot be negative").max(500000),
-  maxAdults: z.coerce.number().int().min(1).max(20).default(2),
-  maxChildren: z.coerce.number().int().min(0).max(20).default(1),
-  extraBedRate: z.coerce.number().min(0).max(100000).default(0),
+  maxAdults: z.coerce.number().int().min(1).max(20),
+  maxChildren: z.coerce.number().int().min(0).max(20),
+  extraBedRate: z.coerce.number().min(0).max(100000),
   // Khaali = weekend pe bhi normal rate
   weekendRate: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(500000)]).optional(),
   // Meal plan — har guest har raat ka extra; khaali = woh plan nahi
   cpRate: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(100000)]).optional(),
   mapRate: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(100000)]).optional(),
   apRate: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(100000)]).optional(),
-  amenities: z.array(z.string().trim().min(1).max(30)).max(20).default([]),
+  amenities: z.array(z.string().trim().min(1).max(30)).max(20),
   description: z.string().trim().max(300).optional().nullable(),
+});
+const schema = base.extend({
+  maxAdults: base.shape.maxAdults.default(2),
+  maxChildren: base.shape.maxChildren.default(1),
+  extraBedRate: base.shape.extraBedRate.default(0),
+  amenities: base.shape.amenities.default([]),
 });
 
 export async function POST(request: Request) {
@@ -64,7 +71,7 @@ export async function PATCH(request: Request) {
     const { ctx } = auth;
 
     const body = await request.json().catch(() => null);
-    const parsed = schema.partial().safeParse(body);
+    const parsed = base.partial().safeParse(body);
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid details", 400);
     const d = parsed.data;
 

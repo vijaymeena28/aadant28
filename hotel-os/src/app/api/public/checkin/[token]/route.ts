@@ -66,7 +66,7 @@ export async function GET(_request: Request, { params }: Params) {
 }
 
 const schema = z.object({
-  idType: z.enum(ID_TYPES, { errorMap: () => ({ message: "Please choose your ID type" }) }),
+  idType: z.enum(ID_TYPES, { message: "Please choose your ID type" }),
   idNumber: z.string().trim().min(4, "Please enter your ID number").max(40),
   otherGuests: z.array(otherGuestSchema).max(39).default([]),
   idPhotos: idPhotosSchema.min(1, "Please upload a photo of your ID"),

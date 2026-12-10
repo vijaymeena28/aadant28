@@ -5,15 +5,23 @@ import { requireAuth, jsonError } from "@/lib/api";
 
 // Membership plans — Monthly / Quarterly / Yearly / custom. Purane member ka hisaab snapshot mein hai, isliye plan badalna safe.
 
-const planSchema = z.object({
+// Edit (PATCH) mein sirf bheje gaye khaane badlein — isliye base mein default nahi (zod 4 .partial() ke andar bhi default bhar deta hai); default sirf naya banate waqt
+const planBase = z.object({
   name: z.string().trim().min(1).max(80),
-  category: z.string().trim().min(1).max(40).default("Gym"),
+  category: z.string().trim().min(1).max(40),
   durationDays: z.number().int().min(1).max(3660),
   price: z.number().min(0).max(10_000_000),
-  admissionFee: z.number().min(0).max(1_000_000).default(0),
-  ptSessions: z.number().int().min(0).max(1000).default(0),
-  maxFreezeDays: z.number().int().min(0).max(365).default(0),
-  isActive: z.boolean().default(true),
+  admissionFee: z.number().min(0).max(1_000_000),
+  ptSessions: z.number().int().min(0).max(1000),
+  maxFreezeDays: z.number().int().min(0).max(365),
+  isActive: z.boolean(),
+});
+const planSchema = planBase.extend({
+  category: planBase.shape.category.default("Gym"),
+  admissionFee: planBase.shape.admissionFee.default(0),
+  ptSessions: planBase.shape.ptSessions.default(0),
+  maxFreezeDays: planBase.shape.maxFreezeDays.default(0),
+  isActive: planBase.shape.isActive.default(true),
 });
 
 // Members bhi plan ki list dekhte hain (renew), isliye "members" access se padh sakte hain
@@ -54,7 +62,7 @@ export async function PATCH(request: Request) {
     const auth = await requireAuth("settings");
     if (auth.error) return auth.error;
     const body = await request.json();
-    const parsed = planSchema.partial().safeParse(body);
+    const parsed = planBase.partial().safeParse(body);
     if (!parsed.success || typeof body.id !== "string") return jsonError("Invalid plan", 400);
     const res = await db.gymPlan.updateMany({ where: { id: body.id, outletId: auth.ctx.outletId }, data: parsed.data });
     if (!res.count) return jsonError("Plan not found", 404);

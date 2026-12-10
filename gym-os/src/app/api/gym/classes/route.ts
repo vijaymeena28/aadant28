@@ -5,14 +5,20 @@ import { requireAuth, jsonError } from "@/lib/api";
 import { addDays, dayDate, todayDate } from "@/lib/gym";
 
 // Batches — Zumba / Yoga / CrossFit. Member portal se slot book hota hai; yahan staff dekhe kaun aa raha hai
-const fields = z.object({
+// Edit (PATCH) mein sirf bheje gaye khaane badlein — isliye base mein default nahi (zod 4 .partial() ke andar bhi default bhar deta hai); default sirf naya banate waqt
+const base = z.object({
   name: z.string().trim().min(1).max(60),
   weekdays: z.array(z.number().int().min(0).max(6)).min(1),
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
-  durationMin: z.number().int().min(10).max(600).default(60),
-  capacity: z.number().int().min(1).max(500).default(20),
+  durationMin: z.number().int().min(10).max(600),
+  capacity: z.number().int().min(1).max(500),
   trainerName: z.string().max(60).nullable().optional(),
-  isActive: z.boolean().default(true),
+  isActive: z.boolean(),
+});
+const fields = base.extend({
+  durationMin: base.shape.durationMin.default(60),
+  capacity: base.shape.capacity.default(20),
+  isActive: base.shape.isActive.default(true),
 });
 
 export async function GET(request: Request) {
@@ -55,7 +61,7 @@ export async function PATCH(request: Request) {
   try {
     const auth = await requireAuth("settings");
     if (auth.error) return auth.error;
-    const parsed = fields.partial().extend({ id: z.string() }).safeParse(await request.json());
+    const parsed = base.partial().extend({ id: z.string() }).safeParse(await request.json());
     if (!parsed.success) return jsonError("Invalid request", 400);
     const { id, ...rest } = parsed.data;
     await db.gymClass.updateMany({ where: { id, outletId: auth.ctx.outletId }, data: rest });
