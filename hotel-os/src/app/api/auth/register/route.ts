@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const { name, email, password, phone, trialCode } = checked.data;
 
     // Email pe bheja code — sahi ho tabhi account (email asli hai, kisi aur ka nahi)
-    if (signupCodeOn()) {
+    if (await signupCodeOn()) {
       if (!checked.data.code || !checked.data.verifyToken) {
         return NextResponse.json(
           { success: false, error: "Please refresh this page and sign up again. We now send a code to your email." },

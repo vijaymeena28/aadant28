@@ -1,5 +1,7 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { BUSINESS } from "@/lib/business";
+import { db } from "@/lib/db";
+import { PRODUCT } from "@/lib/product";
 import { emailConfigured, emailLayout, sendEmail } from "@/lib/email";
 import { rateCount, rateLimit } from "@/lib/rate-limit";
 
@@ -11,10 +13,43 @@ const TTL_MS = 10 * 60_000; // code 10 minute chalta hai
 const MAX_WRONG = 5; // ek code pe 5 galat koshish
 const WRONG_WINDOW = 60 * 60_000;
 
-// Email bhejne ki setting (Resend) na ho toh sign-up pehle jaisa bina code ke chalta hai — koi atke nahi.
-// Laptop (next dev) pe code email ki jagah terminal mein chhapta hai, taaki test ho sake.
-export function signupCodeOn() {
-  return emailConfigured() || process.env.NODE_ENV === "development";
+// Email bhejne ki setting (Resend) na ho, ya Resend bole ki setting hi galat hai (key / sender domain / quota khatam),
+// toh sign-up pehle jaisa bina code ke chalta hai — koi atke nahi.
+// Laptop (next dev, setting nahi) pe code email ki jagah terminal mein chhapta hai, taaki test ho sake.
+export async function signupCodeOn() {
+  if (!emailConfigured()) return process.env.NODE_ENV === "development";
+  return !(await mailSettingBroken());
+}
+
+// "Setting galat" ka nishaan — har app ka alag (counters table ek hai, 4 apps ki); 15 minute tak, phir code dobara try hota hai
+const BROKEN_KEY = `signup-mail-broken:${PRODUCT}`;
+const BROKEN_FOR_SECONDS = 15 * 60;
+const SETTING_ERRORS = ["missing_api_key", "invalid_api_key", "restricted_api_key", "invalid_from_address", "daily_quota_exceeded", "monthly_quota_exceeded"];
+
+// Resend ke jawab se: setting ki galti (key galat / domain verify nahi / quota khatam) — thodi der ki dikkat (429, 500) nahi
+export function isMailSettingError(r: { status?: number; code?: string }) {
+  return r.status === 401 || r.status === 403 || SETTING_ERRORS.includes(r.code || "");
+}
+
+export async function noteMailSettingBroken() {
+  const until = Math.floor(Date.now() / 1000) + BROKEN_FOR_SECONDS;
+  try {
+    await db.$executeRaw`
+      INSERT INTO counters (key, value) VALUES (${BROKEN_KEY}, ${until})
+      ON CONFLICT (key) DO UPDATE SET value = ${until}
+    `;
+  } catch (error) {
+    console.error("Sign-up mail flag error:", error);
+  }
+}
+
+async function mailSettingBroken() {
+  try {
+    const rows = await db.$queryRaw<{ value: number }[]>`SELECT value FROM counters WHERE key = ${BROKEN_KEY}`;
+    return Number(rows[0]?.value ?? 0) > Date.now() / 1000;
+  } catch {
+    return false;
+  }
 }
 
 function sign(email: string, code: string, exp: number, nonce: string) {

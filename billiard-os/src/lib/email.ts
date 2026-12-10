@@ -14,7 +14,13 @@ export function emailConfigured() {
 }
 
 // Jawab (Reply) seedha business email pe aaye — no-reply pe nahi
-export async function sendEmail(to: string, subject: string, html: string, text: string): Promise<{ sent: boolean; error?: string }> {
+// status / code = Resend ka jawab (jaise 403 / "invalid_api_key") — setting ki galti aur thodi der ki dikkat alag pehchaanne ke liye
+export async function sendEmail(
+  to: string,
+  subject: string,
+  html: string,
+  text: string
+): Promise<{ sent: boolean; error?: string; status?: number; code?: string }> {
   if (!emailConfigured()) {
     console.log(`\n[EMAIL NOT CONFIGURED] To: ${to}\nSubject: ${subject}\n${text}\n`);
     return { sent: false, error: "Email is not set up: RESEND_API_KEY or EMAIL_FROM is missing on the server." };
@@ -29,10 +35,13 @@ export async function sendEmail(to: string, subject: string, html: string, text:
       const body = await res.text().catch(() => "");
       console.error("Email send failed:", res.status, body);
       let msg = body;
+      let code: string | undefined;
       try {
-        msg = JSON.parse(body).message || body;
+        const j = JSON.parse(body);
+        msg = j.message || body;
+        code = typeof j.name === "string" ? j.name : undefined;
       } catch {}
-      return { sent: false, error: `Resend error ${res.status}: ${msg || "unknown"}` };
+      return { sent: false, error: `Resend error ${res.status}: ${msg || "unknown"}`, status: res.status, code };
     }
     return { sent: true };
   } catch (err) {
