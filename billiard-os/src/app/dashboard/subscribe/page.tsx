@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
 import { trackPixel } from "@/lib/meta-pixel";
-import Link from "next/link";
 import { PageSkeleton } from "../page-skeleton";
 import { IncludedFeatures, PlanCards } from "@/components/landing/PlansGrid";
 import { CircleCheck, PartyPopper } from "lucide-react";
@@ -413,8 +412,8 @@ export default function SubscribePage() {
 
       <p className="text-xs text-[#5B6B82] mt-8">
         Payments are processed securely by Razorpay. Plans do not renew automatically. See our{" "}
-        <Link href="/refund-policy" className="text-[#1E6FD9] underline">Refund &amp; Cancellation Policy</Link> and{" "}
-        <Link href="/terms" className="text-[#1E6FD9] underline">Terms</Link>.
+        <a href="/refund-policy" className="text-[#1E6FD9] underline">Refund &amp; Cancellation Policy</a> and{" "}
+        <a href="/terms" className="text-[#1E6FD9] underline">Terms</a>.
       </p>
     </div>
   );
