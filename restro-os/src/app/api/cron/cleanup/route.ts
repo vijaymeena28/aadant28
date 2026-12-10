@@ -20,7 +20,10 @@ export async function GET(request: Request) {
     // Daily order/KOT/game counters (key ke end mein YYYY-MM-DD) — 2 din se purane kaam ke nahi
     const counterCutoff = todayKey(new Date(Date.now() - 2 * 86400000));
 
-    const [auditLogs, statusHistory, stockMoves, resetTokens, rateKeys, dayCounters] = await Promise.all([
+    // Alert ka ghante wala gap (value = epoch seconds) — ghanta beet gaya toh kaam ka nahi
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    const [auditLogs, statusHistory, stockMoves, resetTokens, rateKeys, dayCounters, alertKeys] = await Promise.all([
       db.auditLog.deleteMany({ where: { createdAt: { lt: cutoff } } }),
       db.orderStatusHistory.deleteMany({ where: { changedAt: { lt: cutoff } } }),
       // Stock ki current quantity StockItem.currentQty mein hai — ye sirf history hai
@@ -30,6 +33,8 @@ export async function GET(request: Request) {
       // Rate limit windows — sab minutes/ghanton wale, raat ko sab hata do
       db.$executeRaw`DELETE FROM counters WHERE key LIKE 'rl:%'`,
       db.$executeRaw`DELETE FROM counters WHERE key ~ '^(order|kot|game):.*:[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND right(key, 10) < ${counterCutoff}`,
+      // Galti alert / email ginti (lib/alert.ts, chaaron apps): din wale 2 din baad, ghante wale gap beetne ke baad
+      db.$executeRaw`DELETE FROM counters WHERE (key ~ '^(alert-n|alert-day|mail-day):.*[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND right(key, 10) < ${counterCutoff}) OR (key LIKE 'alert:%' AND value < ${nowSec - 3600})`,
     ]);
 
     return NextResponse.json({
@@ -43,6 +48,7 @@ export async function GET(request: Request) {
           passwordResetTokens: resetTokens.count,
           rateLimitKeys: rateKeys,
           dailyCounters: dayCounters,
+          alertCounters: alertKeys,
         },
       },
     });

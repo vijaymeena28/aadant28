@@ -101,7 +101,11 @@ export async function POST(request: Request) {
   try {
     const user = await currentUser();
     if (!user) return jsonError("Not logged in", 401);
-    if (!platformReady()) return jsonError("Payments are not configured yet. Please try again later.", 503);
+    if (!platformReady()) {
+      // console.error = admin ko alert email (lib/alert.ts) — koi plan khareedna chahta tha par Razorpay keys nahi hain
+      console.error("Plan payment could not start: Razorpay keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not set");
+      return jsonError("Payments are not configured yet. Please try again later.", 503);
+    }
 
     const body = await request.json().catch(() => ({}));
     const plan = body.planId
@@ -221,6 +225,7 @@ export async function PATCH(request: Request) {
 
     const valid = verifyPlatformCheckout(razorpayOrderId, razorpayPaymentId, razorpaySignature);
     if (!valid) {
+      console.error("Plan payment check failed: Razorpay signature did not match");
       if (subscription.status === "PENDING") {
         await db.subscription.update({ where: { id: subscriptionId }, data: { status: "FAILED" } });
       }

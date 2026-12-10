@@ -43,6 +43,11 @@ export async function sendEmail(
       } catch {}
       return { sent: false, error: `Resend error ${res.status}: ${msg || "unknown"}`, status: res.status, code };
     }
+    // Din / mahine ki Resend limit ke paas aane pe admin ko chetavani (lib/alert.ts)
+    try {
+      const { noteEmailSent } = await import("@/lib/alert");
+      await noteEmailSent();
+    } catch {}
     return { sent: true };
   } catch (err) {
     console.error("Email send error:", err);

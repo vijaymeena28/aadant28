@@ -11,11 +11,17 @@ import { markQrOrderPaid } from "@/lib/qr-orders";
 //         product.route.under_review, account.suspended
 export async function POST(request: Request) {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  if (!secret) return NextResponse.json({ ok: false }, { status: 500 });
+  if (!secret) {
+    // console.error = admin ko alert email (lib/alert.ts)
+    console.error("Platform webhook: RAZORPAY_WEBHOOK_SECRET is not set, so paid plans and QR orders are not switched on from the webhook");
+    return NextResponse.json({ ok: false }, { status: 500 });
+  }
 
   const raw = await request.text();
   const signature = request.headers.get("x-razorpay-signature") || "";
   if (!verifyWebhookSignature(raw, signature, secret)) {
+    // Galat secret (Razorpay aur Vercel mein alag) ya koi nakli request — dono mein admin ko pata chale
+    console.error("Platform webhook: signature did not match (check RAZORPAY_WEBHOOK_SECRET in Razorpay and Vercel)");
     return NextResponse.json({ ok: false, error: "Invalid signature" }, { status: 400 });
   }
 
