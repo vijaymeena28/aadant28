@@ -9,6 +9,7 @@ import { JUST_REGISTERED_KEY } from "@/lib/just-registered";
 import { BusinessChoice } from "@/components/business-choice";
 import { PasswordInput } from "@/components/password-input";
 import { PhoneInput } from "@/components/phone-input";
+import { SignupCodeBox } from "@/components/signup-code-box";
 import { DEFAULT_COUNTRY } from "@/lib/phone-countries";
 
 export default function RegisterPage() {
@@ -28,6 +29,16 @@ export default function RegisterPage() {
   const [trialCode, setTrialCode] = useState("");
   const [showTrial, setShowTrial] = useState(false);
 
+  // Doosra kadam — email pe bheja 6 ank ka code (null = abhi form wala kadam)
+  const [codeStep, setCodeStep] = useState<{ token: string; email: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get("code");
     if (code) {
@@ -41,8 +52,41 @@ export default function RegisterPage() {
     setError("");
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    sendCode();
+  };
+
+  // Pehla kadam: details ki jaanch + email pe 6 ank ka code
+  const sendCode = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch("/gym/api/auth/register/send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, country, trialCode: trialCode.trim() || undefined }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setError(data.error || "Could not send the code");
+        setLoading(false);
+        return;
+      }
+      // Server pe email ki setting nahi — pehle jaisa seedha account
+      if (data.data?.skip) return register();
+      setCodeStep({ token: data.data.token, email: data.data.email });
+      setCode("");
+      setResendIn(60);
+      setLoading(false);
+    } catch {
+      setError("Something went wrong. Please try again.");
+      setLoading(false);
+    }
+  };
+
+  // Doosra kadam: code ke saath account banao
+  const register = async (verify?: { code: string; token: string }) => {
     setLoading(true);
     setError("");
 
@@ -50,7 +94,13 @@ export default function RegisterPage() {
       const res = await fetch("/gym/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, country, trialCode: trialCode.trim() || undefined }),
+        body: JSON.stringify({
+          ...form,
+          country,
+          trialCode: trialCode.trim() || undefined,
+          code: verify?.code,
+          verifyToken: verify?.token,
+        }),
       });
 
       const data = await res.json();
@@ -101,6 +151,25 @@ export default function RegisterPage() {
         </div>
       )}
 
+      {codeStep ? (
+        <SignupCodeBox
+          email={codeStep.email}
+          code={code}
+          onCode={(c) => {
+            setCode(c);
+            setError("");
+          }}
+          onVerify={() => register({ code, token: codeStep.token })}
+          onResend={sendCode}
+          onChangeEmail={() => {
+            setCodeStep(null);
+            setCode("");
+            setError("");
+          }}
+          loading={loading}
+          resendIn={resendIn}
+        />
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
@@ -174,9 +243,10 @@ export default function RegisterPage() {
           disabled={loading}
           className="w-full py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-lg transition text-sm"
         >
-          {loading ? "Creating account..." : "Create Account"}
+          {loading ? "Please wait..." : "Create Account"}
         </button>
       </form>
+      )}
 
       <p className="mt-6 text-center text-sm text-gray-500">
         Already have an account?{" "}

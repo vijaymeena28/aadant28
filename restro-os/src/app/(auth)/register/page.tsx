@@ -9,6 +9,7 @@ import { JUST_REGISTERED_KEY } from "@/lib/just-registered";
 import { BusinessChoice, BusinessPopup, businessPath, type Business } from "@/components/business-choice";
 import { PasswordInput } from "@/components/password-input";
 import { PhoneInput } from "@/components/phone-input";
+import { SignupCodeBox } from "@/components/signup-code-box";
 import { DEFAULT_COUNTRY } from "@/lib/phone-countries";
 
 const BUSINESSES: Business[] = ["restaurant", "hotel", "billiard", "gym"];
@@ -42,6 +43,16 @@ export default function RegisterPage() {
   const [trialCode, setTrialCode] = useState("");
   const [showTrial, setShowTrial] = useState(false);
 
+  // Doosra kadam — email pe bheja 6 ank ka code (null = abhi form wala kadam)
+  const [codeStep, setCodeStep] = useState<{ b: Business; token: string; email: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get("code");
     if (code) {
@@ -58,11 +69,39 @@ export default function RegisterPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!business) return setAsk(true);
-    register(business);
+    sendCode(business);
+  };
+
+  // Pehla kadam: details ki jaanch + email pe 6 ank ka code (chune hue business ke app se)
+  const sendCode = async (b: Business) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(businessPath(b, "/api/auth/register/send-code"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, country, trialCode: trialCode.trim() || undefined }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setError(data.error || "Could not send the code");
+        setLoading(false);
+        return;
+      }
+      // Server pe email ki setting nahi — pehle jaisa seedha account
+      if (data.data?.skip) return register(b);
+      setCodeStep({ b, token: data.data.token, email: data.data.email });
+      setCode("");
+      setResendIn(60);
+      setLoading(false);
+    } catch {
+      setError("Something went wrong. Please try again.");
+      setLoading(false);
+    }
   };
 
   // Chune hue business ke app mein account (hotel / billiard / gym alag app hain — /hotel/api/..., /billiard/api/..., /gym/api/...)
-  const register = async (b: Business) => {
+  const register = async (b: Business, verify?: { code: string; token: string }) => {
     setLoading(true);
     setError("");
 
@@ -70,7 +109,13 @@ export default function RegisterPage() {
       const res = await fetch(businessPath(b, "/api/auth/register"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, country, trialCode: trialCode.trim() || undefined }),
+        body: JSON.stringify({
+          ...form,
+          country,
+          trialCode: trialCode.trim() || undefined,
+          code: verify?.code,
+          verifyToken: verify?.token,
+        }),
       });
 
       const data = await res.json();
@@ -112,7 +157,7 @@ export default function RegisterPage() {
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Create your account</h1>
       <p className="text-gray-500 text-sm mb-6">{business ? `Start managing your ${business === "billiard" ? "billiard club" : business} today` : "Start managing your business today"}</p>
 
-      <BusinessChoice current={business} page="register" onChoose={setBusiness} />
+      {!codeStep && <BusinessChoice current={business} page="register" onChoose={setBusiness} />}
 
       {error && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
@@ -120,6 +165,25 @@ export default function RegisterPage() {
         </div>
       )}
 
+      {codeStep ? (
+        <SignupCodeBox
+          email={codeStep.email}
+          code={code}
+          onCode={(c) => {
+            setCode(c);
+            setError("");
+          }}
+          onVerify={() => register(codeStep.b, { code, token: codeStep.token })}
+          onResend={() => sendCode(codeStep.b)}
+          onChangeEmail={() => {
+            setCodeStep(null);
+            setCode("");
+            setError("");
+          }}
+          loading={loading}
+          resendIn={resendIn}
+        />
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
@@ -193,9 +257,10 @@ export default function RegisterPage() {
           disabled={loading}
           className="w-full py-2.5 bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold rounded-lg transition text-sm"
         >
-          {loading ? "Creating account..." : "Create Account"}
+          {loading ? "Please wait..." : "Create Account"}
         </button>
       </form>
+      )}
 
       <p className="mt-6 text-center text-sm text-gray-500">
         Already have an account?{" "}
@@ -211,7 +276,7 @@ export default function RegisterPage() {
           onChoose={(b) => {
             setBusiness(b);
             setAsk(false);
-            register(b);
+            sendCode(b);
           }}
         />
       )}

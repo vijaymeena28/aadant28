@@ -1,0 +1,74 @@
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
+import { BUSINESS } from "@/lib/business";
+import { emailConfigured, emailLayout, sendEmail } from "@/lib/email";
+import { rateCount, rateLimit } from "@/lib/rate-limit";
+
+// Sign-up pe email ka 6 ank ka code — account tabhi banta hai jab email asli ho (code wahan pahunche).
+// Database mein kuch nahi rakhte: code ka "signed token" browser ke paas rehta hai (SESSION_SECRET se),
+// asli code sirf email mein. Galat code ki ginti counters table mein (rate-limit wala).
+
+const TTL_MS = 10 * 60_000; // code 10 minute chalta hai
+const MAX_WRONG = 5; // ek code pe 5 galat koshish
+const WRONG_WINDOW = 60 * 60_000;
+
+// Email bhejne ki setting (Resend) na ho toh sign-up pehle jaisa bina code ke chalta hai — koi atke nahi.
+// Laptop (next dev) pe code email ki jagah terminal mein chhapta hai, taaki test ho sake.
+export function signupCodeOn() {
+  return emailConfigured() || process.env.NODE_ENV === "development";
+}
+
+function sign(email: string, code: string, exp: number, nonce: string) {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is missing");
+  return createHmac("sha256", secret).update(`signup-code:${email}:${code}:${exp}:${nonce}`).digest("base64url");
+}
+
+export function newSignupCode(email: string) {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const exp = Date.now() + TTL_MS;
+  const nonce = randomBytes(9).toString("base64url");
+  return { code, token: `${exp}.${nonce}.${sign(email, code, exp, nonce)}` };
+}
+
+// null = code sahi; warna user ko dikhane wala message
+export async function checkSignupCode(email: string, code: string | undefined, token: string | undefined): Promise<string | null> {
+  const [expText, nonce, sig] = String(token || "").split(".");
+  const exp = Number(expText);
+  if (!nonce || !sig || !Number.isFinite(exp)) return "Please tap \"Resend code\" and try again.";
+  if (Date.now() > exp) return "This code has expired. Please tap \"Resend code\" for a new one.";
+
+  const wrongKey = `signup-code-wrong:${nonce}`;
+  if ((await rateCount(wrongKey, WRONG_WINDOW)) >= MAX_WRONG) {
+    return "Too many wrong tries. Please tap \"Resend code\" for a new code.";
+  }
+
+  const given = String(code || "").replace(/\D/g, "");
+  const want = sign(email, given.length === 6 ? given : "-", exp, nonce);
+  const ok = given.length === 6 && want.length === sig.length && timingSafeEqual(Buffer.from(want), Buffer.from(sig));
+  if (!ok) {
+    await rateLimit(wrongKey, MAX_WRONG, WRONG_WINDOW);
+    return "The code is not correct. Please check the email and try again.";
+  }
+  return null;
+}
+
+export async function emailSignupCode(email: string, name: string, code: string) {
+  const minutes = TTL_MS / 60_000;
+  return sendEmail(
+    email,
+    `${code} is your ${BUSINESS.brand} sign-up code`,
+    emailLayout(
+      "Your sign-up code",
+      `<p>Hi ${escapeHtml(name)},</p>
+       <p>Enter this code on the sign-up page to create your ${BUSINESS.brand} account:</p>
+       <p style="font-size:32px;font-weight:bold;letter-spacing:8px;margin:16px 0">${code}</p>
+       <p>The code works for ${minutes} minutes.</p>
+       <p style="color:#5B6B82;font-size:13px">If you did not try to sign up, you can ignore this email. No account will be made.</p>`
+    ),
+    `Hi ${name},\n\nYour ${BUSINESS.brand} sign-up code is ${code}\nIt works for ${minutes} minutes.\n\nIf you did not try to sign up, ignore this email.`
+  );
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+}
