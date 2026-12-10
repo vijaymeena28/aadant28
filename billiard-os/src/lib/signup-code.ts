@@ -27,8 +27,14 @@ const BROKEN_FOR_SECONDS = 15 * 60;
 const SETTING_ERRORS = ["missing_api_key", "invalid_api_key", "restricted_api_key", "invalid_from_address", "daily_quota_exceeded", "monthly_quota_exceeded"];
 
 // Resend ke jawab se: setting ki galti (key galat / domain verify nahi / quota khatam) — thodi der ki dikkat (429, 500) nahi
-export function isMailSettingError(r: { status?: number; code?: string }) {
-  return r.status === 401 || r.status === 403 || SETTING_ERRORS.includes(r.code || "");
+// (Galat key pe Resend kabhi 401, kabhi 400 "validation_error: API key is invalid" deta hai — isliye message bhi dekhte hain)
+export function isMailSettingError(r: { status?: number; code?: string; error?: string }) {
+  return (
+    r.status === 401 ||
+    r.status === 403 ||
+    SETTING_ERRORS.includes(r.code || "") ||
+    /api key|domain is not verified|verify a domain|from address|quota/i.test(r.error || "")
+  );
 }
 
 export async function noteMailSettingBroken() {
