@@ -10,7 +10,8 @@
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 @keyframes rise { from { opacity: 0; transform: perspective(900px) rotateX(24deg) translateY(60px); } to { opacity: 1; transform: none; } }
 @keyframes slide { 0% { transform: translateY(-102%); } 35%, 85% { transform: translateY(0); } 100% { transform: translateY(0); opacity: 0; } }
-@keyframes scan { 0%, 100% { top: 12%; } 50% { top: 80%; } }
+/* Wrapper apni oonchai (68%) jitna neeche — line 12% se 80% tak, bina layout dobara bane */
+@keyframes scan { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(100%); } }
 @keyframes pop { 0% { opacity: 0; transform: translateY(10px) scale(0.96); } 10%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes grow { from { transform: scaleY(0.18); } to { transform: scaleY(1); } }
 @keyframes tflip { 0%, 42% { transform: rotateY(0); background: #dbeafe; } 50% { transform: rotateY(90deg); } 58%, 92% { transform: rotateY(0); background: #dcfce7; } 100% { background: #dbeafe; } }
@@ -27,7 +28,11 @@
 .orbit { animation: orbit 26s linear infinite; }
 .live { animation: blink 1.6s ease-in-out infinite; }
 .slide { animation: slide 4.5s ease-in-out infinite; }
-.scanl { animation: scan 2.6s ease-in-out infinite; }
+.scanl { animation: scan 2.6s ease-in-out infinite; will-change: transform; }
+
+/* Jo section screen se door hai uski chalti animation ruki rahe (phone ka processor / battery bache); paas aate hi wahi se chalti hai.
+   Scroll wali .reveal nahi rukti (woh scroll se hi chalti hai) */
+:global(section[data-anim-off]) *:not(.reveal) { animation-play-state: paused !important; }
 .pop { animation: pop 6s ease-out infinite both; }
 .grow { transform-origin: bottom; animation: grow 2.4s ease-in-out infinite alternate; }
 .tflip { animation: tflip 5s ease-in-out infinite; }

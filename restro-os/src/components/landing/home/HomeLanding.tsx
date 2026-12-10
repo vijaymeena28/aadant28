@@ -61,6 +61,23 @@ export function HomeLanding({ videos }: { videos: TutorialMap }) {
     apply();
   };
 
+  // Screen se door wale section ki animation roko (data-anim-off, CSS home3d.module.css mein) — paas aate hi chalu
+  useEffect(() => {
+    const parent = heroRef.current?.parentElement;
+    if (!parent || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) e.target.removeAttribute("data-anim-off");
+          else e.target.setAttribute("data-anim-off", "");
+        }
+      },
+      { rootMargin: "200px 0px" }
+    );
+    parent.querySelectorAll(":scope > section").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
   // Popup — Esc se band, peeche ka page na hile
   useEffect(() => {
     if (!popup) return;

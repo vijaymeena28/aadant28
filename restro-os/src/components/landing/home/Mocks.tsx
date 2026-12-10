@@ -43,7 +43,10 @@ export function MockView({ mock }: { mock: Mock }) {
               <span className="text-xs font-bold text-[#0B2545]">{mock.title}</span>
               <QrArt />
               <span className="text-[11px] text-[#5B6B82]">{mock.tag}</span>
-              <span className={`${s.scanl} absolute left-[10%] right-[10%] h-[3px] rounded bg-[#1E6FD9] shadow-[0_0_14px_3px_rgba(30,111,217,0.55)]`} />
+              {/* Scan line: wrapper (12% se 80% tak ki oonchai) transform se chalta hai — `top` badalne se phone ka processor har frame page naapta tha */}
+              <span className={`${s.scanl} absolute left-[10%] right-[10%] top-[12%] h-[68%] pointer-events-none`}>
+                <span className="absolute inset-x-0 top-0 h-[3px] rounded bg-[#1E6FD9] shadow-[0_0_14px_3px_rgba(30,111,217,0.55)]" />
+              </span>
             </div>
           </div>
           <div className={`${s.pop} bg-white rounded-2xl px-3.5 py-3 text-[13px] font-bold text-[#0E7A4F] shadow-[0_18px_30px_-16px_rgba(0,0,0,0.6)]`} style={{ animationDelay: "1s" }}>
