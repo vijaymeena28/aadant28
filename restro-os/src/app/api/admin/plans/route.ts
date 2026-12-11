@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { logAdmin } from "@/lib/admin-log";
+import { businessPlanWhere, firstBusinessIds } from "@/lib/subscription";
 
 const actionSchema = z.discriminatedUnion("action", [
   // Free plan do — din admin chunta hai. Pehle se active ho toh uske baad jud jaata hai
@@ -54,14 +55,15 @@ export async function POST(request: Request) {
       if (!user) return NextResponse.json({ success: false, error: "Account not found" }, { status: 404 });
       if (!plan) return NextResponse.json({ success: false, error: "Plan not found" }, { status: 404 });
       const product = plan.product;
-      // Is beech usi app ka business bana liya ho toh usi se jodo
-      const owned = await db.restaurantUser.findFirst({
-        where: { userId: user.id, role: "OWNER", restaurant: { businessType: product } },
-        select: { restaurantId: true },
-      });
+      // Is beech usi app ka business bana liya ho toh uske PEHLE business se jodo (ek plan = ek business)
+      const ownedId = (await firstBusinessIds([user.id], product)).get(user.id) ?? null;
       const now = new Date();
+      // Usi business ke (ya abhi bina business ke) chalte plan ke baad se — doosre business / branch ka plan nahi gina jaata
+      const covers = ownedId
+        ? await businessPlanWhere(ownedId, [user.id], product)
+        : { userId: user.id, product, outletId: null, restaurantId: null };
       const current = await db.subscription.findFirst({
-        where: { userId: user.id, product, status: "ACTIVE", outletId: null, endDate: { gt: now } },
+        where: { ...covers, status: "ACTIVE", endDate: { gt: now } },
         orderBy: { endDate: "desc" },
       });
       const startDate = current?.endDate && current.endDate > now ? current.endDate : now;
@@ -71,7 +73,7 @@ export async function POST(request: Request) {
       const sub = await db.subscription.create({
         data: {
           userId: user.id,
-          restaurantId: owned?.restaurantId ?? null,
+          restaurantId: ownedId,
           planId: plan.id,
           product,
           status: "ACTIVE",
@@ -83,7 +85,7 @@ export async function POST(request: Request) {
           endDate,
         },
       });
-      await logAdmin(request, auth.admin.id, "PLAN_GRANT", "Subscription", sub.id, { product, plan: plan.displayName ?? plan.name, days: body.days, toAccount: user.id, endDate, note: body.note ?? null }, owned?.restaurantId ?? null);
+      await logAdmin(request, auth.admin.id, "PLAN_GRANT", "Subscription", sub.id, { product, plan: plan.displayName ?? plan.name, days: body.days, toAccount: user.id, endDate, note: body.note ?? null }, ownedId);
       return NextResponse.json({ success: true, data: { endDate: sub.endDate } });
     }
 
@@ -100,13 +102,9 @@ export async function POST(request: Request) {
     const product = restaurant.businessType;
     if (plan.product !== product) return NextResponse.json({ success: false, error: "This plan is for the other app" }, { status: 400 });
     const now = new Date();
+    // Sirf isi business ke chalte plan ke baad se (owner ke doosre business / branch ka plan nahi) — ek plan = ek business
     const current = await db.subscription.findFirst({
-      where: {
-        status: "ACTIVE",
-        product,
-        endDate: { gt: now },
-        OR: [{ restaurantId: restaurant.id }, { userId: owner.userId }],
-      },
+      where: { ...(await businessPlanWhere(restaurant.id, [owner.userId], product)), status: "ACTIVE", endDate: { gt: now } },
       orderBy: { endDate: "desc" },
     });
     const startDate = current?.endDate && current.endDate > now ? current.endDate : now;

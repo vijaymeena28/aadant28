@@ -1,3 +1,4 @@
+import type { BusinessType, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { PRODUCT } from "@/lib/product";
 
@@ -56,18 +57,44 @@ function restaurantOwners(restaurantId: string): Promise<Owner[]> {
   });
 }
 
-// Restaurant (main branch) ka plan — restaurant se linked ho ya kisi OWNER ne liya ho.
-// outletId wale plan doosri branches ke hain — yahan nahi gine jaate.
+// EK PLAN = EK BUSINESS. Owner ke kai restaurant ek jagah dikhane hon toh Branches (har branch ka apna plan).
+// Business banne se pehle liya plan (abhi kisi business se nahi juda) sirf owner ke PEHLE business (us app ka) ko chalata hai.
+// 10 Dec 2026 se pehle kuch owners ne alag alag business bana liye the — ab har ek ko apna plan chahiye.
+export async function firstBusinessIds(userIds: string[], product: BusinessType, client: Prisma.TransactionClient = db) {
+  const first = new Map<string, string>();
+  if (!userIds.length) return first;
+  const rows = await client.restaurantUser.findMany({
+    where: { userId: { in: userIds }, role: "OWNER", restaurant: { businessType: product } },
+    select: { userId: true, restaurantId: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  for (const r of rows) if (!first.has(r.userId)) first.set(r.userId, r.restaurantId);
+  return first;
+}
+
+// Is business (main branch) ko kaunse plan chalate hain: is business ke naam wale, aur — agar ye owner ka pehla business
+// hai — owner ke bina-business wale. Branch (outletId) ke plan yahan nahi gine jaate.
+export async function businessPlanWhere(
+  restaurantId: string,
+  ownerIds: string[],
+  product: BusinessType,
+  client: Prisma.TransactionClient = db
+): Promise<Prisma.SubscriptionWhereInput> {
+  const first = await firstBusinessIds(ownerIds, product, client);
+  const unlinked = ownerIds.filter((u) => first.get(u) === restaurantId);
+  return {
+    product,
+    outletId: null,
+    OR: [{ restaurantId }, ...(unlinked.length ? [{ restaurantId: null, userId: { in: unlinked } }] : [])],
+  };
+}
+
+// Restaurant (main branch) ka plan — upar wale niyam se
 export async function activeSubscriptionForRestaurant(restaurantId: string, owners?: Owner[]) {
   const list = owners ?? (await restaurantOwners(restaurantId));
+  const covers = await businessPlanWhere(restaurantId, list.map((o) => o.userId), PRODUCT);
   return db.subscription.findFirst({
-    where: {
-      status: "ACTIVE",
-      endDate: { gte: new Date() },
-      outletId: null,
-      product: PRODUCT,
-      OR: [{ restaurantId }, { userId: { in: list.map((o) => o.userId) } }],
-    },
+    where: { ...covers, status: "ACTIVE", endDate: { gte: new Date() } },
     include: { plan: true },
     orderBy: { endDate: "desc" },
   });

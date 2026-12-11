@@ -1,7 +1,7 @@
 // SHARED (restaurant + hotel) — admin panel: har business ka plan status. Restaurants aur Hotels dono list yahi use karti hain.
 import type { BusinessType } from "@prisma/client";
 import { db } from "@/lib/db";
-import { isFreeUser } from "@/lib/subscription";
+import { firstBusinessIds, isFreeUser } from "@/lib/subscription";
 
 type Owner = { id: string; name: string; email: string; phone: string | null; isSaasAdmin: boolean };
 
@@ -19,7 +19,9 @@ export async function planStatuses(product: BusinessType, businesses: { id: stri
       status: "ACTIVE",
       product,
       endDate: { not: null },
-      OR: [{ restaurantId: { in: businesses.map((b) => b.id) } }, { userId: { in: ownerIds } }],
+      // Branch ke plan nahi; owner ke bina-business wale plan sirf uske pehle business ke (ek plan = ek business)
+      outletId: null,
+      OR: [{ restaurantId: { in: businesses.map((b) => b.id) } }, { restaurantId: null, userId: { in: ownerIds } }],
     },
     select: { id: true, restaurantId: true, userId: true, endDate: true, source: true, note: true, plan: { select: { displayName: true } } },
     orderBy: { endDate: "desc" },
@@ -28,7 +30,7 @@ export async function planStatuses(product: BusinessType, businesses: { id: stri
   // restaurantId / userId → subscriptions (endDate desc) — har business ke liye poori list scan nahi
   const byKey = new Map<string, typeof subs>();
   for (const s of subs) {
-    for (const key of [s.restaurantId && `r:${s.restaurantId}`, s.userId && `u:${s.userId}`]) {
+    for (const key of [s.restaurantId ? `r:${s.restaurantId}` : s.userId && `u:${s.userId}`]) {
       if (!key) continue;
       const list = byKey.get(key) || [];
       list.push(s);
@@ -36,10 +38,11 @@ export async function planStatuses(product: BusinessType, businesses: { id: stri
     }
   }
 
+  const first = await firstBusinessIds(ownerIds, product);
   const now = new Date();
   const out = new Map<string, PlanInfo>();
   for (const b of businesses) {
-    const mine = [`r:${b.id}`, ...b.owners.map((o) => `u:${o.id}`)]
+    const mine = [`r:${b.id}`, ...b.owners.filter((o) => first.get(o.id) === b.id).map((o) => `u:${o.id}`)]
       .flatMap((key) => byKey.get(key) || [])
       .sort((x, y) => y.endDate!.getTime() - x.endDate!.getTime());
     const active = mine.find((s) => s.endDate! >= now);

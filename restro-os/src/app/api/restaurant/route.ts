@@ -57,9 +57,8 @@ export async function POST(request: Request) {
     }
 
     // Pehle plan, phir restaurant setup
-    // Ek owner ka plan uske har business pe chalta hai (subscription.ts) — isliye usi app ka doosra business yahan se
-    // nahi banta, warna ek plan mein kai business muft chalte. Doosri jagah = Branch (har branch ka apna plan).
-    // Jinke pehle se 2 business hain unko kuch nahi hota — bas naya nahi banta.
+    // Ek plan = ek business (subscription.ts). Usi app ka doosra business yahan se nahi banta — doosri jagah = Branch
+    // (ek login mein sab, har branch ka apna plan). Jinke pehle se 2 business hain, unke har business ko apna plan chahiye.
     const alreadyOwns = await db.restaurantUser.findFirst({
       where: { userId: session.userId, role: "OWNER", isActive: true, restaurant: { businessType: PRODUCT } },
       select: { id: true },
