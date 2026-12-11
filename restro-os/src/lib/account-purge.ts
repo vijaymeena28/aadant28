@@ -50,7 +50,9 @@ export async function purgeClosedAccounts(limit = 20) {
       const elsewhere = await db.restaurantUser.findFirst({ where: { userId: uid, isActive: true, restaurantId: { notIn: ids } }, select: { id: true } });
       const u = await db.user.findUnique({ where: { id: uid }, select: { isSaasAdmin: true } });
       const sales = await db.salesAgent.findUnique({ where: { userId: uid }, select: { id: true } });
-      if (!elsewhere && !u?.isSaasAdmin && !sales) people.push(uid);
+      // Staff ne isi login se apna plan liya hai (business abhi banaya nahi) — uska login nahi mitate
+      const ownPlan = await db.subscription.findFirst({ where: { userId: uid, status: "ACTIVE", endDate: { gte: new Date() } }, select: { id: true } });
+      if (!elsewhere && !u?.isSaasAdmin && !sales && !ownPlan) people.push(uid);
     }
     const photos = ids.length
       ? (await db.gymMember.findMany({ where: { ...where, NOT: { photo: null } }, select: { photo: true } })).map((m) => m.photo!)
