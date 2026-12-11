@@ -24,7 +24,8 @@ export async function GET(request: Request) {
     const nowSec = Math.floor(Date.now() / 1000);
 
     const [auditLogs, statusHistory, stockMoves, resetTokens, rateKeys, dayCounters, alertKeys] = await Promise.all([
-      db.auditLog.deleteMany({ where: { createdAt: { lt: cutoff } } }),
+      // Sign-up par di gayi marzi (DPDP) ka saboot nahi hatate
+      db.auditLog.deleteMany({ where: { createdAt: { lt: cutoff }, action: { not: "SIGNUP_CONSENT" } } }),
       db.orderStatusHistory.deleteMany({ where: { changedAt: { lt: cutoff } } }),
       // Stock ki current quantity StockItem.currentQty mein hai — ye sirf history hai
       db.stockMove.deleteMany({ where: { createdAt: { lt: cutoff } } }),

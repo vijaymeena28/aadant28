@@ -9,5 +9,5 @@ export const BUSINESS = {
   phoneHref: "tel:+919057703502",
   grievanceOfficer: "Vijay Meena",
   jurisdiction: "Jaipur, Rajasthan",
-  policiesUpdated: "2 November 2026",
+  policiesUpdated: "11 December 2026",
 };

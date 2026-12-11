@@ -18,14 +18,15 @@ export default function TermsPage() {
 
       <h2>1. The Service</h2>
       <p>
-        {b} is software for restaurants and cafés to manage QR table ordering, kitchen tickets, billing, staff, customer
-        records and online payments. We provide the technology only. We do not prepare, sell or deliver food, and we are
-        not a party to any sale between a restaurant and its guests.
+        {b} is software for restaurants, cafés, hotels, billiard clubs and gyms to manage orders, kitchen tickets,
+        billing, bookings, check-ins, memberships, staff, customer records and online payments. We provide the
+        technology only. We do not sell food, rooms or memberships, and we are not a party to any sale between a
+        business and its customers.
       </p>
 
       <h2>2. Accounts</h2>
       <ul>
-        <li>You must be at least 18 years old and authorised to act for the restaurant you register.</li>
+        <li>You must be at least 18 years old and authorised to act for the business you register.</li>
         <li>You must give accurate information and keep your password safe. You are responsible for all activity under your account and your staff accounts.</li>
         <li>Tell us immediately at <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a> if you suspect unauthorised use.</li>
       </ul>
@@ -39,12 +40,12 @@ export default function TermsPage() {
         <li>Refunds are governed by our <Link href="/refund-policy">Refund &amp; Cancellation Policy</Link>.</li>
       </ul>
 
-      <h2>4. Restaurant responsibilities</h2>
+      <h2>4. Business responsibilities</h2>
       <ul>
         <li>You are responsible for your menu, prices, taxes (including GST), food quality, food safety licences (such as FSSAI) and service to your guests.</li>
         <li>You are responsible for the tax invoices you issue and for the accuracy of the GST number and tax rates you enter.</li>
         <li>You are responsible for handling guest complaints and refunds for food orders.</li>
-        <li>You must use guest data (names and phone numbers) only to serve those guests and in line with applicable law.</li>
+        <li>You must use your customers&apos; data only to serve them and in line with applicable law, including the Digital Personal Data Protection Act, 2023 (see section 7).</li>
       </ul>
 
       <h2>5. Online payments from guests</h2>
@@ -66,11 +67,22 @@ export default function TermsPage() {
         <li>using the Service for any unlawful business or content.</li>
       </ul>
 
-      <h2>7. Your data</h2>
+      <h2>7. Your data and your customers&apos; data</h2>
       <p>
-        Your menu, orders, bills and customer records belong to you. We process them only to provide the Service, as
+        Your business data and your customer records belong to you. We process them only to provide the Service, as
         described in our <Link href="/privacy">Privacy Policy</Link>.
       </p>
+      <p>
+        For the personal data of your customers (for example guests, hotel guests and gym members), you are the
+        &ldquo;Data Fiduciary&rdquo; under the Digital Personal Data Protection Act, 2023, and we act as your
+        &ldquo;Data Processor&rdquo;. This means:
+      </p>
+      <ul>
+        <li>You decide what customer data you collect and why. You must tell your customers how you use their data, get their consent where the law needs it (including a parent&apos;s consent for children), and answer their requests to see, correct or delete their data.</li>
+        <li>We use your customers&apos; data only to run the Service for you and on your instructions, keep it secure, and do not use it for our own purposes.</li>
+        <li>We will help you answer your customers&apos; requests, and will tell you without undue delay if a personal data breach affects your customers.</li>
+        <li>When your account is closed, we delete your data within 30 days, except records the law requires us to keep (such as tax invoices) and backups, which are deleted automatically within 35 days. Ask us at <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a> before closing if you want a copy of your data.</li>
+      </ul>
 
       <h2>8. Availability</h2>
       <p>

@@ -268,6 +268,14 @@ export default function PreCheckinPage() {
           <p className="text-xs text-gray-500 mt-1">Check-in from {h.checkInTime}.</p>
         </section>
 
+        {/* DPDP — data lete waqt jaankari: kise, kyun, ID photo kab hatti hai. Privacy Policy root domain pe (saada <a>) */}
+        <p className="text-xs text-gray-500 text-center">
+          Your details and ID photo go to {h.name} for your stay and its guest register. The ID photo is deleted 30 days after check-out.{" "}
+          <a href="/privacy" target="_blank" rel="noopener" className="underline">
+            Privacy Policy
+          </a>
+        </p>
+
         <button disabled={sending || busy !== null} className="w-full h-12 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold">
           {sending ? "Sending…" : "Complete check-in"}
         </button>

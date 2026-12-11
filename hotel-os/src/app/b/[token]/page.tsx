@@ -503,6 +503,14 @@ export default function GuestBookingPage() {
           </section>
         )}
 
+        {/* DPDP — data lete waqt jaankari: kise, kyun, ID photo kab hatti hai. Privacy Policy root domain pe (saada <a>) */}
+        <p className="text-xs text-gray-500 text-center">
+          Your details and ID photo go to {h.name} for your stay and its guest register. The ID photo is deleted 30 days after check-out.{" "}
+          <a href="/privacy" target="_blank" rel="noopener" className="underline">
+            Privacy Policy
+          </a>
+        </p>
+
         {h.phone && (
           <p className="text-center text-sm text-gray-500">
             Need help? <a href={`tel:${h.phone}`} className="text-[#1558B0] font-medium inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" aria-hidden="true" /> Call the reception</a>

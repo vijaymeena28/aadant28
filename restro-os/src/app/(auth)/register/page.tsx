@@ -19,6 +19,8 @@ const PRODUCT_OF: Record<Business, string> = { restaurant: PRODUCT, hotel: "HOTE
 export default function RegisterPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  // DPDP — Terms / Privacy Policy pe marzi (tick ke bina account nahi banta; server bhi jaanchta hai)
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
 
   // /register bina chune bhi khulta hai (footer, trial code ka link). Form hamesha khula rehta hai;
@@ -80,7 +82,7 @@ export default function RegisterPage() {
       const res = await fetch(businessPath(b, "/api/auth/register/send-code"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, country, trialCode: trialCode.trim() || undefined }),
+        body: JSON.stringify({ ...form, consent: agreed, country, trialCode: trialCode.trim() || undefined }),
       });
       const data = await res.json();
       if (!data.success) {
@@ -111,6 +113,7 @@ export default function RegisterPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          consent: agreed,
           country,
           trialCode: trialCode.trim() || undefined,
           code: verify?.code,
@@ -251,6 +254,31 @@ export default function RegisterPage() {
             Have a trial code?
           </button>
         )}
+
+        <label className="flex items-start gap-2 text-sm text-gray-600">
+          <input
+            type="checkbox"
+            checked={agreed}
+            onChange={(e) => {
+              setAgreed(e.target.checked);
+              setError("");
+            }}
+            required
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-[#1E6FD9] focus:ring-[#1E6FD9]"
+          />
+          {/* DPDP — marzi: Terms + Privacy Policy (root domain pe; isliye saada <a>, basePath nahi) */}
+          <span>
+            I agree to the{" "}
+            <a href="/terms" target="_blank" rel="noopener" className="text-[#1E6FD9] underline">
+              Terms
+            </a>{" "}
+            and the{" "}
+            <a href="/privacy" target="_blank" rel="noopener" className="text-[#1E6FD9] underline">
+              Privacy Policy
+            </a>
+            , and I allow AADANT28 to use my details to run my account.
+          </span>
+        </label>
 
         <button
           type="submit"

@@ -24,6 +24,18 @@ export const planLength = (days: number) => (days === 365 ? "1 year" : days % 30
 
 const GOALS = ["Weight loss", "Muscle gain", "General fitness", "Personal training", "Zumba / Yoga"];
 
+// DPDP — data lete waqt jaankari: kise, kyun. Privacy Policy root domain pe (saada <a>, basePath nahi)
+function DataNote({ gym, what }: { gym: PublicGym; what: string }) {
+  return (
+    <p className="text-xs text-gray-500 text-center">
+      Your details go to {gym.name} for your {what}.{" "}
+      <a href="/privacy" target="_blank" rel="noopener" className="underline">
+        Privacy Policy
+      </a>
+    </p>
+  );
+}
+
 export function JoinRequest({ gym, plans, source }: { gym: PublicGym; plans: JoinPlan[]; source: { t?: string; slug?: string; ref?: string } }) {
   const [mode, setMode] = useState<"member" | "trial">("member");
   const [f, setF] = useState({ name: "", phone: "", gender: "", dob: "", email: "", address: "", emergencyPhone: "", medicalNotes: "", interest: "" });
@@ -65,6 +77,7 @@ export function JoinRequest({ gym, plans, source }: { gym: PublicGym; plans: Joi
     return (
       <div className="space-y-3">
         <JoinForm send={(b) => papi("counter", { action: "join", ...source, ...b })} />
+        <DataNote gym={gym} what="free trial and reminders" />
         <button className="w-full text-sm text-[#1E6FD9] font-semibold" onClick={() => setMode("member")}>← Become a member instead</button>
       </div>
     );
@@ -200,6 +213,7 @@ export function JoinRequest({ gym, plans, source }: { gym: PublicGym; plans: Joi
       )}
 
       {msg && <p className="text-sm text-red-600">{msg}</p>}
+      <DataNote gym={gym} what="membership and reminders" />
       <button disabled={busy || photoBusy} className={btnCls} onClick={send}>
         {busy ? "Sending…" : pay === "UPI" && link ? "I have paid — send request" : "Send joining request"}
       </button>

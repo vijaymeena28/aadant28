@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { SOURCE_COOKIE, parseAdSource } from "@/lib/meta-pixel";
 import { checkSignupDetails } from "@/lib/signup-checks";
 import { checkSignupCode, signupCodeOn } from "@/lib/signup-code";
+import { BUSINESS } from "@/lib/business";
 
 export async function POST(request: Request) {
   try {
@@ -56,6 +57,20 @@ export async function POST(request: Request) {
         signupCampaign: ad.campaign,
       },
     });
+
+    // DPDP — marzi ka saboot: kab, kis policy version pe, kis network se (raat ki safai ye record nahi hatati)
+    await db.auditLog
+      .create({
+        data: {
+          userId: user.id,
+          action: "SIGNUP_CONSENT",
+          entity: "User",
+          entityId: user.id,
+          ipAddress: clientIp(request).slice(0, 64),
+          details: { policiesUpdated: BUSINESS.policiesUpdated, app: PRODUCT },
+        },
+      })
+      .catch((err) => console.error("Signup consent record error:", err));
 
     // Auto-login nahi — register ke baad login page pe "account ban gaya, ab login karo" dikhta hai
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { loadMetaPixel, rememberAdSource, trackPixel } from "@/lib/meta-pixel";
+import { META_PIXEL_ID, loadMetaPixel, pixelConsent, rememberAdSource, setPixelConsent, trackPixel, type PixelConsent } from "@/lib/meta-pixel";
+import { CookieBanner } from "@/components/cookie-banner";
 
 // Kin pages pe pixel chale — public website + register + plan kharidna. Dashboard / customer QR menu (/r) pe kabhi nahi
 const PAGES = [
@@ -36,14 +37,18 @@ const CONTACT_LINK = 'a[href*="wa.me"], a[href*="api.whatsapp.com"], a[href^="te
 export function MetaPixel() {
   const pathname = usePathname();
   const on = PAGES.includes(pathname);
+  // DPDP — visitor ki pasand (pehle render pe "?" — localStorage sirf browser mein padhte hain)
+  const [consent, setConsent] = useState<PixelConsent | null | "?">("?");
+  useEffect(() => setConsent(pixelConsent()), []);
 
   useEffect(() => {
     if (!on) return;
     rememberAdSource();
+    if (consent !== "yes") return;
     loadMetaPixel();
     trackPixel("PageView");
     if (CONTENT[pathname]) trackPixel("ViewContent", { content_name: CONTENT[pathname] });
-  }, [on, pathname]);
+  }, [on, pathname, consent]);
 
   useEffect(() => {
     if (!on) return;
@@ -54,5 +59,13 @@ export function MetaPixel() {
     return () => document.removeEventListener("click", onClick);
   }, [on]);
 
-  return null;
+  if (!on || consent !== null || !META_PIXEL_ID) return null;
+  return (
+    <CookieBanner
+      onChoose={(v) => {
+        setPixelConsent(v);
+        setConsent(v);
+      }}
+    />
+  );
 }

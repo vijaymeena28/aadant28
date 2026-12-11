@@ -3,6 +3,30 @@
 // Vercel env: NEXT_PUBLIC_META_PIXEL_ID (khali = pixel band)
 export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || "";
 
+// DPDP — Pixel sirf visitor ki ijaazat ke baad (neeche ki patti: Accept / No thanks). Pasand 6 mahine yaad.
+// localStorage poore domain (www.aadant28.in) pe ek — chaaron app ek hi jagah ki pasand padhte hain
+const CONSENT_KEY = "a28_cookie_consent";
+const CONSENT_DAYS = 180;
+export type PixelConsent = "yes" | "no";
+
+export function pixelConsent(): PixelConsent | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(CONSENT_KEY) || "null") as { v?: unknown; at?: unknown } | null;
+    if (!v || (v.v !== "yes" && v.v !== "no") || typeof v.at !== "number") return null;
+    if (Date.now() - v.at > CONSENT_DAYS * 86_400_000) return null;
+    return v.v;
+  } catch {
+    return null;
+  }
+}
+
+export function setPixelConsent(v: PixelConsent | null) {
+  try {
+    if (v) localStorage.setItem(CONSENT_KEY, JSON.stringify({ v, at: Date.now() }));
+    else localStorage.removeItem(CONSENT_KEY);
+  } catch {}
+}
+
 type Fbq = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
   queue: unknown[];
@@ -36,7 +60,7 @@ function loadScriptWhenIdle() {
 // Meta ka base code — ek hi baar; script aane tak events queue mein rehte hain
 export function loadMetaPixel() {
   const w = window as unknown as PixelWindow;
-  if (!META_PIXEL_ID || w.fbq) return;
+  if (!META_PIXEL_ID || w.fbq || pixelConsent() !== "yes") return;
   const fbq = function (...args: unknown[]) {
     if (fbq.callMethod) fbq.callMethod.call(fbq, ...args);
     else fbq.queue.push(args);
@@ -57,7 +81,7 @@ export function loadMetaPixel() {
 export function trackPixel(event: string, params?: Record<string, unknown>) {
   if (typeof window === "undefined") return;
   const fbq = (window as unknown as PixelWindow).fbq;
-  if (fbq) fbq("track", event, params);
+  if (fbq && pixelConsent() === "yes") fbq("track", event, params);
 }
 
 // Ad se aaye visitor ka source (utm_source / utm_campaign, ya fbclid = Facebook) — cookie mein 30 din.

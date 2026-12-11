@@ -24,6 +24,8 @@ export const signupSchema = z.object({
   // Email pe aaya 6 ank ka code + "code bhejo" ka diya token (account banate waqt)
   code: z.string().trim().max(10).optional(),
   verifyToken: z.string().trim().max(200).optional(),
+  // DPDP — Terms + Privacy Policy pe marzi (sign-up page ka checkbox). Purana page / seedha API bina iske nahi chalta
+  consent: z.literal(true, { message: "Please tick the box to agree to the Terms and the Privacy Policy" }),
 });
 
 export type SignupDetails = {

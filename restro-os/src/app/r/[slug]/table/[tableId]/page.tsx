@@ -1134,7 +1134,13 @@ export default function CustomerMenuPage() {
               className="w-full py-3 bg-green-500 hover:bg-green-600 disabled:bg-green-300 text-white font-bold rounded-xl transition text-lg">
               {placing ? "Placing Order..." : payMode && payMode !== "COUNTER" ? `Pay ₹${grandTotal.toFixed(0)} & Place Order` : `Place Order — ₹${grandTotal.toFixed(0)}`}
             </button>
-            <p className="text-[10px] text-gray-400 text-center mt-2">By placing order, you agree to share your details with the restaurant</p>
+            {/* DPDP — data lete waqt jaankari: kise, kyun. Privacy Policy root domain pe (saada <a>) */}
+            <p className="text-[10px] text-gray-400 text-center mt-2">
+              Your name and phone go to {data?.restaurant.name || "the restaurant"} for this order, your bill and its loyalty card.{" "}
+              <a href="/privacy" target="_blank" rel="noopener" className="underline">
+                Privacy Policy
+              </a>
+            </p>
           </div>
         </div>
       )}
