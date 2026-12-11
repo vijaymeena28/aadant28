@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
+import { checkXlsxZip } from "@/lib/zip-guard";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -119,8 +120,12 @@ export async function POST(request: Request) {
       if (file.size > 8 * 1024 * 1024) return jsonError("File is too big (max 8 MB)", 400);
       let table: string[][];
       if (/\.xlsx$/i.test(file.name)) {
+        const buf = Buffer.from(await file.arrayBuffer());
+        // Kholne se pehle — andar se bahut badi ("zip bomb") ya tooti file server ki memory na bhar de
+        const zipError = checkXlsxZip(buf);
+        if (zipError) return jsonError(zipError, 400);
         const wb = new ExcelJS.Workbook();
-        await wb.xlsx.load(Buffer.from(await file.arrayBuffer()) as unknown as ArrayBuffer);
+        await wb.xlsx.load(buf as unknown as ArrayBuffer);
         const ws = wb.worksheets.find((w) => w.rowCount > 0);
         if (!ws) return jsonError("The Excel file is empty", 400);
         table = [];
