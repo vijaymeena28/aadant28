@@ -5,3 +5,8 @@
 node_modules/
 
 .vercel
+
+# Laptop pe banne wale build / test files — commit nahi
+.next-*/
+*.tsbuildinfo
+.qa-start.log
