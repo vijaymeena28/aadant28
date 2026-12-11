@@ -10,6 +10,7 @@ import { nightlyRates } from "@/lib/hotel/rates";
 import { readTax } from "@/lib/hotel/tax";
 import { notifyHotel } from "@/lib/push";
 import { checkGuestCards, decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
+import { deleteIdPhotoBlobs, storeIdPhotos } from "@/lib/hotel/id-photo-store";
 import { otherGuestSchema } from "@/lib/hotel/other-guests";
 import { MEAL_LABEL, MEAL_PLANS, planRate, plansOf } from "@/lib/hotel/meal-plans";
 
@@ -173,32 +174,39 @@ export async function POST(request: Request, { params }: Params) {
     if (mealRate == null) return jsonError(`${type.name} does not offer ${MEAL_LABEL[d.mealPlan]}. Please choose another meal plan.`, 400);
     const rates = (await nightlyRates(db, type.id, checkIn, checkOut)).map((x) => x.rate);
     const est = quote(rates, readTax(outlet.restaurant), mealRate * (d.adults + d.children) * Math.max(1, rates.length));
-    const req = await db.bookingRequest.create({
-      data: {
-        token: newToken(16),
-        restaurantId: outlet.restaurantId,
-        outletId: outlet.id,
-        roomTypeId: type.id,
-        roomId: d.roomId || null,
-        checkIn,
-        checkOut,
-        adults: d.adults,
-        children: d.children,
-        guestName: d.name,
-        guestPhone: phone,
-        guestEmail: d.email || null,
-        guestAddress: d.address || null,
-        idType: d.idType,
-        idNumber: d.idNumber,
-        mealPlan: d.mealPlan,
-        otherGuests: d.otherGuests.length ? d.otherGuests : undefined,
-        notes: d.notes || null,
-        qrLabel: entry.label,
-        estimate: est.total,
-        idDocuments: { create: docs },
-      },
-      select: { token: true },
-    });
+    // ID photo Blob mein taale ke saath (database mein sirf pata) — save fail ho toh Blob wali bhi hatao
+    const stored = await storeIdPhotos(docs);
+    const req = await db.bookingRequest
+      .create({
+        data: {
+          token: newToken(16),
+          restaurantId: outlet.restaurantId,
+          outletId: outlet.id,
+          roomTypeId: type.id,
+          roomId: d.roomId || null,
+          checkIn,
+          checkOut,
+          adults: d.adults,
+          children: d.children,
+          guestName: d.name,
+          guestPhone: phone,
+          guestEmail: d.email || null,
+          guestAddress: d.address || null,
+          idType: d.idType,
+          idNumber: d.idNumber,
+          mealPlan: d.mealPlan,
+          otherGuests: d.otherGuests.length ? d.otherGuests : undefined,
+          notes: d.notes || null,
+          qrLabel: entry.label,
+          estimate: est.total,
+          idDocuments: { create: stored },
+        },
+        select: { token: true },
+      })
+      .catch(async (err) => {
+        await deleteIdPhotoBlobs(stored.map((x) => x.blobUrl));
+        throw err;
+      });
     // Front desk ke phone pe — app band ho tab bhi
     await notifyHotel(
       outlet.restaurantId,

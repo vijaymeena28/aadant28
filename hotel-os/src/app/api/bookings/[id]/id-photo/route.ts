@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
 import { MAX_ID_PHOTOS, STAFF_ID_PHOTOS } from "@/lib/hotel/id-photos";
+import { deleteIdPhotoBlobs, readIdPhoto, storeIdPhotos } from "@/lib/hotel/id-photo-store";
 
 const addSchema = z.object({
   idPhotos: idPhotosSchema.min(1, "Please add a photo").max(STAFF_ID_PHOTOS, `You can add up to ${STAFF_ID_PHOTOS} ID photos at a time`),
@@ -27,7 +28,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const decoded = decodeIdPhotos(parsed.data.idPhotos.map((p) => ({ data: p.data, guest: 0 })));
     if ("error" in decoded) return jsonError(decoded.error!, 400);
 
-    await db.guestDocument.createMany({ data: decoded.docs.map((d) => ({ ...d, bookingId: b.id })) });
+    // Blob mein taale ke saath (database mein sirf pata)
+    const stored = await storeIdPhotos(decoded.docs);
+    await db.guestDocument.createMany({ data: stored.map((d) => ({ ...d, bookingId: b.id })) }).catch(async (err) => {
+      await deleteIdPhotoBlobs(stored.map((x) => x.blobUrl));
+      throw err;
+    });
     return NextResponse.json({ success: true, data: { message: decoded.docs.length > 1 ? "ID photos saved" : "ID photo saved" } });
   } catch (error) {
     console.error("Add ID photo error:", error);
@@ -45,8 +51,11 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const docId = new URL(request.url).searchParams.get("doc");
     if (!docId) return jsonError("Photo not found", 404);
 
-    const { count } = await db.guestDocument.deleteMany({ where: { id: docId, booking: { id, outletId: ctx.outletId } } });
+    const where = { id: docId, booking: { id, outletId: ctx.outletId } };
+    const doc = await db.guestDocument.findFirst({ where, select: { blobUrl: true } });
+    const { count } = await db.guestDocument.deleteMany({ where });
     if (!count) return jsonError("Photo not found", 404);
+    await deleteIdPhotoBlobs([doc?.blobUrl]);
     return NextResponse.json({ success: true, data: { message: "ID photo removed" } });
   } catch (error) {
     console.error("Remove ID photo error:", error);
@@ -66,7 +75,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const doc = await db.guestDocument.findFirst({
     where: { booking: { id, outletId: ctx.outletId }, ...(docId ? { id: docId } : {}) },
     orderBy: { createdAt: "asc" },
-    select: { id: true, mimeType: true, data: true, booking: { select: { bookingNumber: true, guest: { select: { name: true, phone: true } } } } },
+    select: { id: true, mimeType: true, data: true, blobUrl: true, booking: { select: { bookingNumber: true, guest: { select: { name: true, phone: true } } } } },
   });
   if (!doc?.booking) return jsonError("No ID photo (photos are deleted 30 days after check-out)", 404);
 
@@ -80,7 +89,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     disposition = `attachment; filename="${name}.${ext}"`;
   }
 
-  return new Response(new Uint8Array(doc.data), {
+  // Blob wali photo ka taala yahin (server pe) khulta hai
+  let photo: Uint8Array;
+  try {
+    photo = await readIdPhoto(doc);
+  } catch (error) {
+    console.error("Open ID photo error:", error);
+    return jsonError("Could not open this ID photo. Please try again.", 500);
+  }
+  return new Response(new Uint8Array(photo), {
     headers: { "Content-Type": doc.mimeType, "Cache-Control": "private, no-store", "Content-Disposition": disposition, "X-Content-Type-Options": "nosniff" },
   });
 }

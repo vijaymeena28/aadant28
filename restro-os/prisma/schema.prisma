@@ -1768,7 +1768,10 @@ model GuestDocument {
   // Kis guest ki photo — 0 = main guest, 1.. = otherGuests[n-1]
   guestIndex Int      @default(0)
   mimeType   String
-  data       Bytes
+  // Purani photo yahan database mein (data). Nayi photo Vercel Blob mein taale (AES-256-GCM) ke saath —
+  // yahan sirf uska pata (blobUrl), data khaali. hotel-os/src/lib/hotel/id-photo-store.ts
+  data       Bytes?
+  blobUrl    String?
   createdAt  DateTime @default(now())
 
   request BookingRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)

@@ -15,6 +15,7 @@ import {
 import { MEAL_LABEL, MEAL_PLANS, planRate } from "@/lib/hotel/meal-plans";
 import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 import { decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
+import { deleteIdPhotoBlobs, storeIdPhotos } from "@/lib/hotel/id-photo-store";
 import { STAFF_ID_PHOTOS } from "@/lib/hotel/id-photos";
 
 // Booking list — view: arrivals (aane wale) / inhouse (ruke hue) / past / cancelled
@@ -168,104 +169,111 @@ export async function POST(request: Request) {
     const decoded = decodeIdPhotos(d.idPhotos.map((p) => ({ data: p.data, guest: 0 })));
     if ("error" in decoded) return jsonError(decoded.error!, 400);
 
-    const booking = await db.$transaction(async (tx) => {
-      await lockRoom(tx, d.roomId);
+    // ID photo Blob mein taale ke saath (database mein sirf pata) — booking na bane (room bhar gaya) toh Blob wali bhi hatao
+    const stored = await storeIdPhotos(decoded.docs);
+    const booking = await db
+      .$transaction(async (tx) => {
+        await lockRoom(tx, d.roomId);
 
-      const room = await tx.room.findFirst({
-        where: { id: d.roomId, outletId: ctx.outletId, isActive: true },
-        include: { roomType: true },
-      });
-      if (!room) throw new HotelError("Room not found", 404);
-      if (d.walkIn && room.status !== "AVAILABLE") {
-        throw new HotelError(
-          room.status === "CLEANING"
-            ? `Room ${room.number} is not cleaned yet. Mark it ready in Housekeeping first.`
-            : `Room ${room.number} is ${room.status.toLowerCase()} right now`
-        );
-      }
-
-      // OTA booking se — wahi room ki, aur abhi tak kisi chalti booking se judi na ho
-      const block = d.fromBlockId
-        ? await tx.externalBlock.findFirst({ where: { id: d.fromBlockId, roomId: room.id, ...BLOCK_BUSY }, select: { id: true, importId: true } })
-        : null;
-      if (d.fromBlockId && !block) throw new HotelError("This booking from the other site is already checked in, or was removed in the last sync", 409);
-      const site = block ? (await tx.roomCalendarImport.findUnique({ where: { id: block.importId }, select: { name: true } }))?.name ?? "Other site" : null;
-
-      // Meal plan ka rate — room type pe woh plan na ho toh mana
-      const mealRate = planRate(room.roomType, d.mealPlan);
-      if (mealRate == null) throw new HotelError(`${room.roomType.name} does not offer ${MEAL_LABEL[d.mealPlan]}`);
-
-      const clash = await findClash(tx, room.id, checkIn, checkOut, undefined, block?.id);
-      if (clash) throw new HotelError(clashMessage(clash), 409);
-
-      // Purana guest (same phone) — details naye se update
-      const g = d.guest;
-      const guestData = {
-        name: g.name,
-        email: g.email || undefined,
-        address: g.address || undefined,
-        idType: g.idType || undefined,
-        idNumber: g.idNumber || undefined,
-        // null = Indian (purana videshi data hatao), undefined = mat chhuo
-        foreignInfo: g.foreignInfo === undefined ? undefined : g.foreignInfo === null ? Prisma.DbNull : g.foreignInfo,
-      };
-      const guest = await tx.guest.upsert({
-        where: { restaurantId_phone: { restaurantId: ctx.restaurantId, phone } },
-        create: { restaurantId: ctx.restaurantId, phone, ...guestData },
-        update: guestData,
-      });
-
-      // Rate calendar — har raat ka rate (normal / weekend / tyohar). Staff ne apna rate likha toh woh har raat (flat)
-      const calendar = await nightlyRates(tx, room.roomTypeId, checkIn, checkOut);
-      const typeRate = calendar.length ? sumRates(calendar) / calendar.length : Number(room.roomType.baseRate);
-      const flat = d.ratePerNight !== undefined;
-      const wantedRate = flat ? d.ratePerNight! : typeRate;
-      // Calendar se kam rate — ijazat na ho toh calendar ka rate lagao aur kam rate manzoori ke liye bhejo
-      const rateOk = !flat || wantedRate >= typeRate || (await canGiveDiscount(ctx, tx));
-      const useCalendar = !flat || !rateOk;
-
-      const seq = await nextSeq(tx, `booking:${ctx.outletId}`);
-      const created = await tx.booking.create({
-        data: {
-          restaurantId: ctx.restaurantId,
-          outletId: ctx.outletId,
-          bookingNumber: `BK-${String(seq).padStart(4, "0")}`,
-          guestId: guest.id,
-          roomId: room.id,
-          roomTypeId: room.roomTypeId,
-          status: d.walkIn ? "CHECKED_IN" : "RESERVED",
-          source: block ? "ONLINE" : d.walkIn ? "WALK_IN" : d.source,
-          checkIn,
-          checkOut,
-          adults: d.adults,
-          children: d.children,
-          extraBeds: d.extraBeds,
-          mealPlan: d.mealPlan,
-          mealRate,
-          ratePerNight: useCalendar ? (calendar[0]?.rate ?? typeRate) : wantedRate,
-          nightRates: useCalendar && calendar.length ? toStored(calendar) : undefined,
-          extraBedRate: room.roomType.extraBedRate,
-          checkedInAt: d.walkIn ? new Date() : null,
-          notes: (site ? [`${site} booking`, d.notes].filter(Boolean).join(" · ") : d.notes) || null,
-          createdById: ctx.userId,
-          ...(decoded.docs.length ? { idDocuments: { create: decoded.docs } } : {}),
-        },
-      });
-      // OTA booking ab is booking se judi — room ab yahi booking rokti hai
-      if (block) await tx.externalBlock.update({ where: { id: block.id }, data: { bookingId: created.id } });
-
-      if (d.advance && d.advance.amount > 0) {
-        await tx.bookingPayment.create({
-          data: { bookingId: created.id, amount: d.advance.amount, method: d.advance.method, note: "Advance", createdById: ctx.userId },
+        const room = await tx.room.findFirst({
+          where: { id: d.roomId, outletId: ctx.outletId, isActive: true },
+          include: { roomType: true },
         });
-      }
+        if (!room) throw new HotelError("Room not found", 404);
+        if (d.walkIn && room.status !== "AVAILABLE") {
+          throw new HotelError(
+            room.status === "CLEANING"
+              ? `Room ${room.number} is not cleaned yet. Mark it ready in Housekeeping first.`
+              : `Room ${room.number} is ${room.status.toLowerCase()} right now`
+          );
+        }
 
-      if (d.walkIn) {
-        await tx.room.update({ where: { id: room.id }, data: { status: "OCCUPIED", statusUpdatedAt: new Date() } });
-      }
-      if (!rateOk) await askDiscount(tx, ctx, created.id, "RATE", wantedRate, typeRate);
-      return { ...created, discountPending: !rateOk };
-    });
+        // OTA booking se — wahi room ki, aur abhi tak kisi chalti booking se judi na ho
+        const block = d.fromBlockId
+          ? await tx.externalBlock.findFirst({ where: { id: d.fromBlockId, roomId: room.id, ...BLOCK_BUSY }, select: { id: true, importId: true } })
+          : null;
+        if (d.fromBlockId && !block) throw new HotelError("This booking from the other site is already checked in, or was removed in the last sync", 409);
+        const site = block ? (await tx.roomCalendarImport.findUnique({ where: { id: block.importId }, select: { name: true } }))?.name ?? "Other site" : null;
+
+        // Meal plan ka rate — room type pe woh plan na ho toh mana
+        const mealRate = planRate(room.roomType, d.mealPlan);
+        if (mealRate == null) throw new HotelError(`${room.roomType.name} does not offer ${MEAL_LABEL[d.mealPlan]}`);
+
+        const clash = await findClash(tx, room.id, checkIn, checkOut, undefined, block?.id);
+        if (clash) throw new HotelError(clashMessage(clash), 409);
+
+        // Purana guest (same phone) — details naye se update
+        const g = d.guest;
+        const guestData = {
+          name: g.name,
+          email: g.email || undefined,
+          address: g.address || undefined,
+          idType: g.idType || undefined,
+          idNumber: g.idNumber || undefined,
+          // null = Indian (purana videshi data hatao), undefined = mat chhuo
+          foreignInfo: g.foreignInfo === undefined ? undefined : g.foreignInfo === null ? Prisma.DbNull : g.foreignInfo,
+        };
+        const guest = await tx.guest.upsert({
+          where: { restaurantId_phone: { restaurantId: ctx.restaurantId, phone } },
+          create: { restaurantId: ctx.restaurantId, phone, ...guestData },
+          update: guestData,
+        });
+
+        // Rate calendar — har raat ka rate (normal / weekend / tyohar). Staff ne apna rate likha toh woh har raat (flat)
+        const calendar = await nightlyRates(tx, room.roomTypeId, checkIn, checkOut);
+        const typeRate = calendar.length ? sumRates(calendar) / calendar.length : Number(room.roomType.baseRate);
+        const flat = d.ratePerNight !== undefined;
+        const wantedRate = flat ? d.ratePerNight! : typeRate;
+        // Calendar se kam rate — ijazat na ho toh calendar ka rate lagao aur kam rate manzoori ke liye bhejo
+        const rateOk = !flat || wantedRate >= typeRate || (await canGiveDiscount(ctx, tx));
+        const useCalendar = !flat || !rateOk;
+
+        const seq = await nextSeq(tx, `booking:${ctx.outletId}`);
+        const created = await tx.booking.create({
+          data: {
+            restaurantId: ctx.restaurantId,
+            outletId: ctx.outletId,
+            bookingNumber: `BK-${String(seq).padStart(4, "0")}`,
+            guestId: guest.id,
+            roomId: room.id,
+            roomTypeId: room.roomTypeId,
+            status: d.walkIn ? "CHECKED_IN" : "RESERVED",
+            source: block ? "ONLINE" : d.walkIn ? "WALK_IN" : d.source,
+            checkIn,
+            checkOut,
+            adults: d.adults,
+            children: d.children,
+            extraBeds: d.extraBeds,
+            mealPlan: d.mealPlan,
+            mealRate,
+            ratePerNight: useCalendar ? (calendar[0]?.rate ?? typeRate) : wantedRate,
+            nightRates: useCalendar && calendar.length ? toStored(calendar) : undefined,
+            extraBedRate: room.roomType.extraBedRate,
+            checkedInAt: d.walkIn ? new Date() : null,
+            notes: (site ? [`${site} booking`, d.notes].filter(Boolean).join(" · ") : d.notes) || null,
+            createdById: ctx.userId,
+            ...(stored.length ? { idDocuments: { create: stored } } : {}),
+          },
+        });
+        // OTA booking ab is booking se judi — room ab yahi booking rokti hai
+        if (block) await tx.externalBlock.update({ where: { id: block.id }, data: { bookingId: created.id } });
+
+        if (d.advance && d.advance.amount > 0) {
+          await tx.bookingPayment.create({
+            data: { bookingId: created.id, amount: d.advance.amount, method: d.advance.method, note: "Advance", createdById: ctx.userId },
+          });
+        }
+
+        if (d.walkIn) {
+          await tx.room.update({ where: { id: room.id }, data: { status: "OCCUPIED", statusUpdatedAt: new Date() } });
+        }
+        if (!rateOk) await askDiscount(tx, ctx, created.id, "RATE", wantedRate, typeRate);
+        return { ...created, discountPending: !rateOk };
+      })
+      .catch(async (err) => {
+        await deleteIdPhotoBlobs(stored.map((x) => x.blobUrl));
+        throw err;
+      });
 
     // Aage ki booking — guest ko WhatsApp pe confirm (walk-in ko nahi, woh saamne hai)
     if (!d.walkIn) queueBookingWhatsApp(booking.id, "BOOKING_CONFIRM");

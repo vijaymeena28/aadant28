@@ -7,6 +7,7 @@ import { ID_TYPES, dateKey } from "@/lib/hotel";
 import { notifyHotel } from "@/lib/push";
 import { otherGuestSchema, readOtherGuests } from "@/lib/hotel/other-guests";
 import { checkGuestCards, decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
+import { deleteIdPhotoBlobs, storeIdPhotos } from "@/lib/hotel/id-photo-store";
 
 // Pre check-in — booking confirm hone pe guest ko link (booking.publicToken). Aane se pehle ID, saath ke guests
 // aur aane ka samay bhar de; reception pe sirf chaabi. Sirf RESERVED booking pe.
@@ -89,20 +90,30 @@ export async function POST(request: Request, { params }: Params) {
     const decoded = decodeIdPhotos(d.idPhotos);
     if ("error" in decoded) return jsonError(decoded.error!, 400);
 
-    await db.$transaction([
-      db.guest.update({ where: { id: b.guest.id }, data: { idType: d.idType, idNumber: d.idNumber } }),
-      // Dobara bhara — purani photos hata ke nayi. Pehli baar — front desk ki li hui photo rehne do
-      ...(b.preCheckinAt ? [db.guestDocument.deleteMany({ where: { bookingId: b.id } })] : []),
-      db.booking.update({
-        where: { id: b.id },
-        data: {
-          otherGuests: d.otherGuests.length ? d.otherGuests : undefined,
-          arrivalTime: d.arrivalTime || null,
-          preCheckinAt: new Date(),
-          idDocuments: { create: decoded.docs },
-        },
-      }),
-    ]);
+    // ID photo Blob mein taale ke saath (database mein sirf pata)
+    const stored = await storeIdPhotos(decoded.docs);
+    // Dobara bhara — purani photos hatengi; unki Blob wali file bhi (save hone ke baad)
+    const oldPhotos = b.preCheckinAt ? await db.guestDocument.findMany({ where: { bookingId: b.id }, select: { blobUrl: true } }) : [];
+    await db
+      .$transaction([
+        db.guest.update({ where: { id: b.guest.id }, data: { idType: d.idType, idNumber: d.idNumber } }),
+        // Dobara bhara — purani photos hata ke nayi. Pehli baar — front desk ki li hui photo rehne do
+        ...(b.preCheckinAt ? [db.guestDocument.deleteMany({ where: { bookingId: b.id } })] : []),
+        db.booking.update({
+          where: { id: b.id },
+          data: {
+            otherGuests: d.otherGuests.length ? d.otherGuests : undefined,
+            arrivalTime: d.arrivalTime || null,
+            preCheckinAt: new Date(),
+            idDocuments: { create: stored },
+          },
+        }),
+      ])
+      .catch(async (err) => {
+        await deleteIdPhotoBlobs(stored.map((x) => x.blobUrl));
+        throw err;
+      });
+    await deleteIdPhotoBlobs(oldPhotos.map((x) => x.blobUrl));
 
     // Front desk ko — guest aane wala hai, details taiyaar
     await notifyHotel(

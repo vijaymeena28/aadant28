@@ -1,15 +1,29 @@
 import { NextResponse } from "next/server";
 import { safeEqual } from "@/lib/safe-equal";
 import { purgeOldIdPhotos } from "@/lib/hotel/retention";
+import { moveOldIdPhotos, sweepOrphanIdPhotos } from "@/lib/hotel/id-photo-store";
 
-// Roz ek baar (Vercel cron) — purani ID photos hatao. Auth: "Authorization: Bearer <CRON_SECRET>" ya ?secret=
+// Purani photo Blob mein le jaane mein waqt lagta hai
+export const maxDuration = 60;
+
+// Roz ek baar (Vercel cron) — purani ID photos hatao, database wali Blob mein le jao. Auth: "Authorization: Bearer <CRON_SECRET>" ya ?secret=
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   const given = request.headers.get("authorization")?.replace(/^Bearer /, "") || new URL(request.url).searchParams.get("secret");
   if (!secret || !safeEqual(given, secret)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   try {
     const deleted = await purgeOldIdPhotos();
-    return NextResponse.json({ success: true, data: { idPhotosDeleted: deleted } });
+    // Purani (database wali) photo thodi thodi Blob mein taale ke saath; Blob mein bina record wali photo hatao.
+    // Inki galti se 30 din wali safai na ruke — alag alag
+    const moved = await moveOldIdPhotos().catch((e) => {
+      console.error("Move ID photos to Blob error:", e);
+      return 0;
+    });
+    const orphans = await sweepOrphanIdPhotos().catch((e) => {
+      console.error("Sweep orphan ID photos error:", e);
+      return 0;
+    });
+    return NextResponse.json({ success: true, data: { idPhotosDeleted: deleted, idPhotosMovedToBlob: moved, orphanBlobPhotosDeleted: orphans } });
   } catch (error) {
     console.error("Hotel cleanup cron error:", error);
     return NextResponse.json({ success: false, error: "Cleanup failed" }, { status: 500 });

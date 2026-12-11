@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { deleteIdPhotoBlobs } from "@/lib/hotel/id-photo-store";
 
 // Guest ki ID photo — check-out (ya request reject / cancel) ke 30 din baad delete. Baaki jaankari (naam, ID number, booking) rehti hai.
 // Chalti booking ki photo kabhi nahi hatti.
@@ -21,7 +22,7 @@ export async function purgeOldIdPhotos() {
       where: { createdAt: { lt: cutoff }, ...(cursor ? { id: { gt: cursor } } : {}) },
       orderBy: { id: "asc" },
       // QR request ki photo, ya pre check-in (seedha booking) ki
-      select: { id: true, bookingId: true, request: { select: { status: true, updatedAt: true, bookingId: true, checkIn: true } } },
+      select: { id: true, bookingId: true, blobUrl: true, request: { select: { status: true, updatedAt: true, bookingId: true, checkIn: true } } },
       take: PAGE,
     });
     if (!docs.length) break;
@@ -55,6 +56,8 @@ export async function purgeOldIdPhotos() {
     });
     if (old.length) {
       const { count } = await db.guestDocument.deleteMany({ where: { id: { in: old.map((d) => d.id) } } });
+      // Blob mein rakhi (taale wali) photo bhi hatao
+      await deleteIdPhotoBlobs(old.map((d) => d.blobUrl));
       deleted += count;
     }
     if (docs.length < PAGE) break;
