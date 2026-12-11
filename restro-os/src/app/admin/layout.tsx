@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { getAdminUser } from "@/lib/admin";
+import { adminCodeVerified, getAdminCandidate } from "@/lib/admin";
+import { maskEmail } from "@/lib/admin-code";
+import { AdminCodeGate } from "./code-gate";
 import { FullLogo } from "@/components/Logo";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import Link from "next/link";
@@ -22,8 +24,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const session = await getSession();
   if (!session.userId) redirect("/login");
 
-  const admin = await getAdminUser();
-  if (!admin) {
+  const candidate = await getAdminCandidate();
+  if (!candidate) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F6FAFF] p-4">
         <div className="bg-white rounded-2xl border p-8 max-w-sm text-center">
@@ -35,6 +37,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </div>
     );
   }
+
+  // Password sahi — ab email pe aaya code (12 ghante tak isi browser mein)
+  if (!adminCodeVerified(candidate.session, candidate.user)) {
+    return <AdminCodeGate email={maskEmail(candidate.user.email)} />;
+  }
+  const admin = candidate.user;
 
   return (
     <div className="min-h-screen bg-[#F6FAFF]">

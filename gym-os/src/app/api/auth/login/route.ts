@@ -77,6 +77,8 @@ export async function POST(request: Request) {
     session.name = user.name;
     session.isSaasAdmin = user.isSaasAdmin;
     session.sessionVersion = user.sessionVersion;
+    // Naya login — pichhla admin code yahan nahi chalega
+    delete session.adminOk;
 
     // Agar user kisi restaurant se linked hai
     if (user.restaurantUsers.length > 0) {

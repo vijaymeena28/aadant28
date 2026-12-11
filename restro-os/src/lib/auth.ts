@@ -13,6 +13,8 @@ export interface SessionData {
   // Owner/manager ne kaunsi branch chuni hai (multi-branch)
   outletId?: string;
   sessionVersion?: number;
+  // Admin panel ka email code diya (restro-os lib/admin-code.ts) — kis user ne, kis password-version pe, kab tak
+  adminOk?: { u: string; v: number; until: number };
 }
 
 // Password badla (sessionVersion +1) toh purane cookies mismatch — dobara login
