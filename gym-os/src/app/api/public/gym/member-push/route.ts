@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { gymInfo } from "@/lib/gym-public";
+import { gymInfo, gymOpen } from "@/lib/gym-public";
 import { isPushEndpoint, notifyMember } from "@/lib/push";
 
 // Member page pe "Reminder on" — is phone pe renewal reminder ka notification (bina login, member link hi pehchaan)
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return jsonError("Could not turn on reminders on this phone", 400);
     const b = parsed.data;
     const m = await db.gymMember.findUnique({ where: { portalToken: b.t }, select: { id: true, name: true, restaurantId: true } });
-    if (!m) return jsonError("This link is not valid any more", 404);
+    if (!m || !(await gymOpen(m.restaurantId))) return jsonError("This link is not valid any more", 404);
     // Ek phone ek hi member ka (ghar mein doosre ka link khola toh wahi)
     await db.gymMemberPush.upsert({
       where: { endpoint: b.endpoint },

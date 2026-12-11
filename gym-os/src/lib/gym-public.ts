@@ -15,6 +15,12 @@ export async function gymBySlug(slug: string) {
   return gymInfo(r.id);
 }
 
+// Gym band hai (owner ne account delete maanga, ya band kiya gaya) toh member ke link se kuch naya save nahi hota
+export async function gymOpen(restaurantId: string) {
+  const r = await db.restaurant.findUnique({ where: { id: restaurantId }, select: { isActive: true } });
+  return !!r?.isActive;
+}
+
 export async function gymInfo(restaurantId: string) {
   const [r, s, pay, outlet] = await Promise.all([
     db.restaurant.findUnique({

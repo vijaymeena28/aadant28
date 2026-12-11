@@ -16,7 +16,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, data: null });
     }
 
-    const table = await db.table.findUnique({ where: { qrCodeId: tableQrId }, include: { outlet: true } });
+    const table = await db.table.findUnique({ where: { qrCodeId: tableQrId, outlet: { restaurant: { isActive: true } } }, include: { outlet: true } });
     if (!table) return NextResponse.json({ success: true, data: null });
     const restaurantId = table.outlet.restaurantId;
 

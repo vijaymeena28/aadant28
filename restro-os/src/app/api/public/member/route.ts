@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const tableQrId = searchParams.get("tableQrId") || "";
     const phone = searchParams.get("phone") || "";
     if (!tableQrId || !/^[6-9]\d{9}$/.test(phone)) return NextResponse.json({ success: true, data: null });
-    const table = await db.table.findUnique({ where: { qrCodeId: tableQrId }, select: { outlet: { select: { restaurantId: true } } } });
+    const table = await db.table.findUnique({ where: { qrCodeId: tableQrId, outlet: { restaurant: { isActive: true } } }, select: { outlet: { select: { restaurantId: true } } } });
     if (!table) return NextResponse.json({ success: true, data: null });
 
     const m = await tierForPhone(table.outlet.restaurantId, phone);

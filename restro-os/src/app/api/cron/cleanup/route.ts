@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { todayKey } from "@/lib/time";
+import { purgeClosedAccounts } from "@/lib/account-purge";
+
+// DPDP account purge mein waqt lag sakta hai
+export const maxDuration = 60;
 
 // Roz raat Vercel Cron chalata hai (vercel.json) — purana log/history data hatao taaki DB na phoole.
 // Orders, invoices, customers KABHI nahi hatte (GST ke liye saalon rakhne padte hain).
@@ -24,8 +28,8 @@ export async function GET(request: Request) {
     const nowSec = Math.floor(Date.now() / 1000);
 
     const [auditLogs, statusHistory, stockMoves, resetTokens, rateKeys, dayCounters, alertKeys] = await Promise.all([
-      // Sign-up par di gayi marzi (DPDP) ka saboot nahi hatate
-      db.auditLog.deleteMany({ where: { createdAt: { lt: cutoff }, action: { not: "SIGNUP_CONSENT" } } }),
+      // DPDP ke saboot nahi hatate: sign-up ki marzi, account delete ki arzi / safai
+      db.auditLog.deleteMany({ where: { createdAt: { lt: cutoff }, action: { notIn: ["SIGNUP_CONSENT", "ACCOUNT_DELETE_REQUEST", "ACCOUNT_PURGED", "ACCOUNT_DELETE_CANCELLED"] } } }),
       db.orderStatusHistory.deleteMany({ where: { changedAt: { lt: cutoff } } }),
       // Stock ki current quantity StockItem.currentQty mein hai — ye sirf history hai
       db.stockMove.deleteMany({ where: { createdAt: { lt: cutoff } } }),
@@ -38,10 +42,17 @@ export async function GET(request: Request) {
       db.$executeRaw`DELETE FROM counters WHERE (key ~ '^(alert-n|alert-day|mail-day):.*[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND right(key, 10) < ${counterCutoff}) OR (key LIKE 'alert:%' AND value < ${nowSec - 3600})`,
     ]);
 
+    // DPDP — "Delete my account" ke 30 din baad personal data hatao (lib/account-purge.ts). Iski galti se baaki safai na ruke
+    const accountsPurged = await purgeClosedAccounts().catch((err) => {
+      console.error("Account purge error:", err);
+      return 0;
+    });
+
     return NextResponse.json({
       success: true,
       data: {
         retentionDays: days,
+        accountsPurged,
         deleted: {
           auditLogs: auditLogs.count,
           orderStatusHistory: statusHistory.count,

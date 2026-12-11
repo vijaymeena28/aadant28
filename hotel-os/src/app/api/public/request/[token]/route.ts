@@ -12,7 +12,7 @@ type Params = { params: Promise<{ token: string }> };
 async function load(token: string) {
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(token)) return null;
   return db.bookingRequest.findUnique({
-    where: { token },
+    where: { token, outlet: { restaurant: { isActive: true } } },
     include: {
       outlet: {
         select: { name: true, phone: true, address: true, city: true, restaurant: { select: { name: true, phone: true, address: true, city: true, logo: true } } },

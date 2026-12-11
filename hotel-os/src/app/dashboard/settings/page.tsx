@@ -12,6 +12,7 @@ import { HotelSettings, type HotelSettingsValue } from "./hotel-settings";
 import { PhoneAlerts } from "./phone-alerts";
 import { WhatsAppSettings } from "./whatsapp-settings";
 import { DataExportCard } from "./data-export";
+import { DeleteAccountCard } from "@/components/delete-account-card";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -279,6 +280,11 @@ export default function SettingsPage() {
 
 
       {isOwner && <DataExportCard api="/hotel/api/export" future what="bookings, payments, room service charges, guests, rooms and stock" />}
+
+      {/* DPDP — owner ka account delete (box khud owner hone pe hi dikhta hai) */}
+
+      <DeleteAccountCard base="/hotel" />
+
 
       {/* Sticky save bar — lamba form scroll karke neeche nahi jaana padta */}
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t flex items-center gap-3">

@@ -6,6 +6,7 @@ import { confirmDialog } from "@/components/dialogs";
 import { MAX_SOURCE_BYTES, isAllowedImage, resizeToDataUrl } from "@/lib/image-resize";
 
 import { PageSkeleton } from "../page-skeleton";
+import { DeleteAccountCard } from "@/components/delete-account-card";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -287,6 +288,11 @@ export default function SettingsPage() {
         Google review, Instagram, Facebook, WhatsApp and gym timings are set in{" "}
         <a href="/gym/dashboard/qr" className="text-[#1E6FD9] font-semibold">Counter QR</a> — members see them when they scan.
       </div>
+
+      {/* DPDP — owner ka account delete (box khud owner hone pe hi dikhta hai) */}
+
+      <DeleteAccountCard base="/gym" />
+
 
       {/* Sticky save bar — lamba form scroll karke neeche nahi jaana padta */}
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t flex items-center gap-3">

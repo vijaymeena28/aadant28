@@ -17,7 +17,7 @@ const TOKEN = /^[A-Za-z0-9_-]{16,40}$/;
 async function load(token: string) {
   if (!TOKEN.test(token)) return null;
   return db.booking.findUnique({
-    where: { publicToken: token },
+    where: { publicToken: token, outlet: { restaurant: { isActive: true } } },
     select: {
       id: true,
       restaurantId: true,

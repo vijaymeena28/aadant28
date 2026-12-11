@@ -2,7 +2,9 @@
 import { useState, useEffect, useRef } from "react";
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
-import { Users } from "lucide-react";
+import { Trash2, Users } from "lucide-react";
+import { toast } from "sonner";
+import { confirmDialog } from "@/components/dialogs";
 import { WinBack } from "./winback";
 
 interface Customer {
@@ -20,6 +22,8 @@ export default function CustomersPage() {
   const [total, setTotal] = useState(cached?.total ?? 0);
   const [nextCursor, setNextCursor] = useState<string | null>(cached?.nextCursor ?? null);
   const [query, setQuery] = useState("");
+  // DPDP — grahak ka data hatana (sirf owner / manager; server batata hai)
+  const [canDelete, setCanDelete] = useState(false);
   // "All" ya "Win back" (purane customer wapas bulao)
   const [tab, setTab] = useState<"all" | "winback">("all");
   useEffect(() => {
@@ -41,6 +45,7 @@ export default function CustomersPage() {
     setCustomers((prev) => (cursor ? [...prev, ...data.data] : data.data));
     setTotal(data.total);
     setNextCursor(data.nextCursor);
+    setCanDelete(!!data.canDelete);
     if (!q && !cursor) putCache("customers", { data: data.data, total: data.total, nextCursor: data.nextCursor });
   };
 
@@ -51,6 +56,21 @@ export default function CustomersPage() {
     }, query ? 300 : 0);
     return () => clearTimeout(t);
   }, [query]);
+
+  const removeCustomer = async (c: Customer) => {
+    const ok = await confirmDialog(
+      `Delete ${c.name || "this customer"}${c.phone ? ` (${c.phone})` : ""}? Their name, phone and loyalty card are removed. Bills already made stay as they are. This cannot be undone.`,
+      { confirmLabel: "Delete", danger: true }
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/customers?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
+    const j = await res.json().catch(() => null);
+    if (!res.ok || !j?.success) return toast.error(j?.error || "Could not delete the customer");
+    toast.success("Customer deleted");
+    setCustomers((prev) => prev.filter((x) => x.id !== c.id));
+    setTotal((t) => Math.max(0, t - 1));
+    putCache("customers", null);
+  };
 
   const loadMore = async () => {
     if (!nextCursor) return;
@@ -99,6 +119,7 @@ export default function CustomersPage() {
                   <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-gray-500">Phone</th>
                   <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-gray-500">Orders</th>
                   <th className="text-left px-3 sm:px-5 py-3 text-xs font-semibold text-gray-500">Spend</th>
+                  {canDelete && <th className="px-3 py-3"><span className="sr-only">Delete</span></th>}
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -108,6 +129,19 @@ export default function CustomersPage() {
                     <td className="px-3 sm:px-5 py-3 text-sm text-gray-600">{c.phone || "-"}</td>
                     <td className="px-3 sm:px-5 py-3 text-sm">{c.totalOrders}</td>
                     <td className="px-3 sm:px-5 py-3 text-sm font-medium">₹{Number(c.totalSpend).toFixed(0)}</td>
+                    {canDelete && (
+                      <td className="px-3 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => removeCustomer(c)}
+                          aria-label={`Delete ${c.name || "customer"}`}
+                          title="Delete customer data"
+                          className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

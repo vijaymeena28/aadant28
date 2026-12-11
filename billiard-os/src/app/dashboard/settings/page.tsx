@@ -7,6 +7,7 @@ import { MAX_SOURCE_BYTES, isAllowedImage, resizeToDataUrl } from "@/lib/image-r
 
 import { PREP_HOURS, REPORT_HOURS, prepHourLabel, reportHourLabel } from "@/lib/prep-hours";
 import { PageSkeleton } from "../page-skeleton";
+import { DeleteAccountCard } from "@/components/delete-account-card";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -414,6 +415,11 @@ export default function SettingsPage() {
           <span className="text-sm">Ask customer for phone number</span>
         </label>
       </div>
+
+      {/* DPDP — owner ka account delete (box khud owner hone pe hi dikhta hai) */}
+
+      <DeleteAccountCard base="/billiard" />
+
 
       {/* Sticky save bar — lamba form scroll karke neeche nahi jaana padta */}
       <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-gray-50/95 backdrop-blur border-t flex items-center gap-3">

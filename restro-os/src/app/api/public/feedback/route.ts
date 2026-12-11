@@ -12,7 +12,7 @@ const TOKEN = /^[A-Za-z0-9_-]{20,40}$/;
 async function load(token: string) {
   if (!TOKEN.test(token)) return null;
   return db.invoice.findFirst({
-    where: { shareToken: token },
+    where: { shareToken: token, restaurant: { isActive: true } },
     select: { id: true, restaurantId: true, outletId: true, customerName: true, customerPhone: true, tableLabel: true, invoiceNumber: true, restaurant: { select: { googleReviewUrl: true } } },
   });
 }

@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const phone = searchParams.get("phone") || "";
     if (!tableQrId || !/^[6-9]\d{9}$/.test(phone)) return NextResponse.json({ success: true, data: null });
 
-    const table = await db.table.findUnique({ where: { qrCodeId: tableQrId }, include: { outlet: true } });
+    const table = await db.table.findUnique({ where: { qrCodeId: tableQrId, outlet: { restaurant: { isActive: true } } }, include: { outlet: true } });
     if (!table) return NextResponse.json({ success: true, data: null });
 
     const customer = await db.customer.findUnique({

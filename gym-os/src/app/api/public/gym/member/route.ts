@@ -5,7 +5,7 @@ import { GYM_TX } from "@/lib/gym-tx";
 import { jsonError } from "@/lib/api";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { addDays, dateKey, dayDate, memberState, num, todayDate } from "@/lib/gym";
-import { gymInfo, publicGym } from "@/lib/gym-public";
+import { gymInfo, gymOpen, publicGym } from "@/lib/gym-public";
 import { activeChallenges, attendanceLeaders, challengeStandings } from "@/lib/gym-engage";
 import { notifyRestaurant } from "@/lib/push";
 import { todayKey } from "@/lib/time";
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
     const b = parsed.data;
     if (!(await rateLimit(`gym-portal:${clientIp(request)}`, 30, 10 * 60_000))) return jsonError("Too many tries. Please wait a few minutes.", 429);
     const m = await db.gymMember.findUnique({ where: { portalToken: b.t }, select: { id: true, name: true, memberNo: true, restaurantId: true, outletId: true } });
-    if (!m) return jsonError("This link is not valid any more", 404);
+    if (!m || !(await gymOpen(m.restaurantId))) return jsonError("This link is not valid any more", 404);
 
     if (b.action === "pay") {
       let amount = b.amount;

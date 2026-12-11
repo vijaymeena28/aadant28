@@ -94,6 +94,9 @@ export async function receiveInboundEmail(emailId: string, to: string[]) {
   if (!tokens.length) return { ok: false, reason: "no inbox address" };
   const inbox = await db.otaEmailInbox.findFirst({ where: { token: { in: tokens } } });
   if (!inbox) return { ok: false, reason: "unknown inbox" };
+  // Hotel band hai (owner ne account delete maanga) — naye guest ka data save nahi karte
+  const open = await db.restaurant.findUnique({ where: { id: inbox.restaurantId }, select: { isActive: true } });
+  if (!open?.isActive) return { ok: false, reason: "hotel closed" };
   if (await db.otaEmail.findUnique({ where: { resendId: emailId }, select: { id: true } })) return { ok: true, reason: "duplicate" };
 
   const mail = await fetchReceived(emailId);

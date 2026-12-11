@@ -21,8 +21,8 @@ export async function GET(request: Request) {
     const counterCutoff = todayKey(new Date(Date.now() - 2 * 86400000));
 
     const [auditLogs, statusHistory, stockMoves, resetTokens, rateKeys, dayCounters] = await Promise.all([
-      // Sign-up par di gayi marzi (DPDP) ka saboot nahi hatate
-      db.auditLog.deleteMany({ where: { createdAt: { lt: cutoff }, action: { not: "SIGNUP_CONSENT" } } }),
+      // DPDP ke saboot nahi hatate: sign-up ki marzi, account delete ki arzi / safai
+      db.auditLog.deleteMany({ where: { createdAt: { lt: cutoff }, action: { notIn: ["SIGNUP_CONSENT", "ACCOUNT_DELETE_REQUEST", "ACCOUNT_PURGED", "ACCOUNT_DELETE_CANCELLED"] } } }),
       db.orderStatusHistory.deleteMany({ where: { changedAt: { lt: cutoff } } }),
       // Stock ki current quantity StockItem.currentQty mein hai — ye sirf history hai
       db.stockMove.deleteMany({ where: { createdAt: { lt: cutoff } } }),

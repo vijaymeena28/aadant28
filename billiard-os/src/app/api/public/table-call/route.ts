@@ -11,7 +11,7 @@ const RECENT_MS = 15 * 60_000;
 
 async function findTable(tableQrId: string) {
   return db.table.findFirst({
-    where: { qrCodeId: tableQrId, isActive: true, qrActive: true },
+    where: { qrCodeId: tableQrId, isActive: true, qrActive: true, outlet: { restaurant: { isActive: true } } },
     select: { id: true, label: true, outletId: true, outlet: { select: { restaurantId: true } } },
   });
 }

@@ -6,6 +6,10 @@ import { canAccess } from "@/lib/permissions";
 import { memberData, memberFields } from "@/lib/gym-schemas";
 import { deletePhotos, PhotoError, resolvePhoto } from "@/lib/photo-store";
 import { gymSettings, memberState, newPin, newToken, num, todayDate } from "@/lib/gym";
+import { clientIp } from "@/lib/rate-limit";
+
+// DPDP — member ka data hatana: sirf owner / manager
+const CAN_DELETE = ["OWNER", "MANAGER"];
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -62,6 +66,7 @@ export async function GET(_request: Request, { params }: Params) {
         gymName: restaurant?.name ?? "Gym",
         renewalOffer: settings.renewalOffer,
         showMoney,
+        canDelete: CAN_DELETE.includes(ctx.role),
         visits: { count: visits._count, first: visits._min.date },
         totalPaid: showMoney ? member.payments.filter((p) => p.status === "PAID").reduce((s, p) => s + num(p.amount), 0) : 0,
       },
@@ -127,5 +132,56 @@ export async function PATCH(request: Request, { params }: Params) {
     if (error instanceof PhotoError) return jsonError(error.message, 400);
     console.error("Gym member PATCH error:", error);
     return jsonError("Something went wrong", 500);
+  }
+}
+
+// DELETE — DPDP: member ne apna data hatane ko kaha. Sirf owner / manager.
+// Hatta hai: member (naam, phone, photo, medical notes…), plans, attendance, progress (+ photo), charts, PT sessions,
+// class bookings, reminders, phone alerts, review, uski inquiry / join request. Rehta hai: payments (bina naam ke) — gym ka hisaab.
+export async function DELETE(request: Request, { params }: Params) {
+  try {
+    const auth = await requireAuth("members");
+    if (auth.error) return auth.error;
+    const { ctx } = auth;
+    if (!CAN_DELETE.includes(ctx.role)) return jsonError("Only the owner or manager can delete a member", 403);
+    const { id } = await params;
+
+    const member = await db.gymMember.findFirst({
+      where: { id, outletId: ctx.outletId },
+      select: { id: true, photo: true, progress: { select: { photo: true } } },
+    });
+    if (!member) return jsonError("Member not found", 404);
+    const requests = await db.gymJoinRequest.findMany({ where: { memberId: id, outletId: ctx.outletId }, select: { photo: true } });
+
+    await db.$transaction(async (tx) => {
+      await tx.gymReminder.deleteMany({ where: { memberId: id } });
+      await tx.gymMemberPush.deleteMany({ where: { memberId: id } });
+      await tx.gymChart.deleteMany({ where: { memberId: id } });
+      await tx.gymPtSession.deleteMany({ where: { memberId: id } });
+      await tx.gymClassBooking.deleteMany({ where: { memberId: id } });
+      await tx.gymReview.deleteMany({ where: { memberId: id } });
+      await tx.gymInquiry.deleteMany({ where: { memberId: id, outletId: ctx.outletId } });
+      await tx.gymJoinRequest.deleteMany({ where: { memberId: id, outletId: ctx.outletId } });
+      // Jinhe ye member laaya tha — unka "referred by" khaali
+      await tx.gymMember.updateMany({ where: { referredById: id }, data: { referredById: null } });
+      // Plans, attendance, progress saath mein hatte hain; payments ka memberId khaali (database ka niyam)
+      await tx.gymMember.delete({ where: { id } });
+      // Kisne, kab hataya — naam / phone record mein nahi
+      await tx.auditLog.create({
+        data: {
+          userId: ctx.userId,
+          restaurantId: ctx.restaurantId,
+          action: "MEMBER_DATA_DELETE",
+          entity: "GymMember",
+          entityId: id,
+          ipAddress: clientIp(request).slice(0, 64),
+        },
+      });
+    });
+    await deletePhotos([member.photo, ...member.progress.map((x) => x.photo), ...requests.map((x) => x.photo)]);
+    return NextResponse.json({ success: true, data: { message: "Member deleted" } });
+  } catch (error) {
+    console.error("Gym member DELETE error:", error);
+    return jsonError("Something went wrong. Please try again.", 500);
   }
 }

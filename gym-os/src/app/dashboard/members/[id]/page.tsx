@@ -77,6 +77,8 @@ interface Data {
   gymName: string;
   renewalOffer: string | null;
   showMoney: boolean;
+  // DPDP — member ka data hatana (sirf owner / manager)
+  canDelete?: boolean;
   totalPaid: number;
   visits: { count: number; first: string | null };
 }
@@ -518,6 +520,28 @@ function DetailsTab({ d, onSaved, memberAction }: { d: Data; onSaved: () => void
               <button className={btnSoft} onClick={() => memberAction("rejoin", "Member is back")}>Mark as rejoined</button>
             ) : (
               <button className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-50 text-red-600 text-sm font-medium" onClick={async () => { if (await confirmDialog("Mark this member as left the gym? History stays.")) memberAction("left", "Marked as left"); }}><UserX className="w-4 h-4" />Left the gym</button>
+            )}
+            {/* DPDP — member ne apna data hatane ko kaha */}
+            {d.canDelete && (
+              <button
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 text-red-600 text-sm font-medium"
+                onClick={async () => {
+                  const ok = await confirmDialog(
+                    `Delete ${m.name} and all their data? Their details, photo, plans, attendance and progress are removed. Payments stay in your records without the name. This cannot be undone.`,
+                    { confirmLabel: "Delete", danger: true }
+                  );
+                  if (!ok) return;
+                  try {
+                    await api(`members/${m.id}`, { method: "DELETE" });
+                    toast.success("Member deleted");
+                    window.location.href = "/gym/dashboard/members";
+                  } catch (e) {
+                    toast.error((e as Error).message || "Could not delete the member");
+                  }
+                }}
+              >
+                Delete member
+              </button>
             )}
           </div>
         </Card>
