@@ -5,7 +5,7 @@ import { jsonError } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { ID_TYPES, dateKey } from "@/lib/hotel";
 import { notifyHotel } from "@/lib/push";
-import { otherGuestSchema, readOtherGuests } from "@/lib/hotel/other-guests";
+import { otherGuestSchema } from "@/lib/hotel/other-guests";
 import { checkGuestCards, decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
 import { deleteIdPhotoBlobs, storeIdPhotos } from "@/lib/hotel/id-photo-store";
 
@@ -28,7 +28,6 @@ async function load(token: string) {
       checkOut: true,
       adults: true,
       children: true,
-      otherGuests: true,
       arrivalTime: true,
       preCheckinAt: true,
       guest: { select: { id: true, name: true, idType: true, idNumber: true } },
@@ -43,6 +42,9 @@ export async function GET(_request: Request, { params }: Params) {
   const b = await load((await params).token);
   if (!b) return jsonError("This link is not valid", 404);
   const h = b.outlet.restaurant;
+  // ID ki jaankari sirf aane se pehle (RESERVED). Yahi token bill link mein bhi hota hai — check-in ke baad
+  // bill jisko bhi bheja gaya ho, wo is page se ID ke ank ya saath ke guests ke naam na dekh sake.
+  const open = b.status === "RESERVED";
   return NextResponse.json({
     success: true,
     data: {
@@ -57,11 +59,10 @@ export async function GET(_request: Request, { params }: Params) {
       guestName: b.guest.name,
       // Pehle bhara hua (dobara khola) — ID number ke aakhri 4 ank hi
       done: !!b.preCheckinAt,
-      arrivalTime: b.arrivalTime,
-      idType: b.guest.idType,
-      idLast4: b.guest.idNumber ? b.guest.idNumber.slice(-4) : null,
-      otherGuests: readOtherGuests(b.otherGuests).map((g) => ({ name: g.name, child: g.child })),
-      photos: b._count.idDocuments,
+      arrivalTime: open ? b.arrivalTime : null,
+      idType: open ? b.guest.idType : null,
+      idLast4: open && b.guest.idNumber ? b.guest.idNumber.slice(-4) : null,
+      photos: open ? b._count.idDocuments : 0,
     },
   });
 }
