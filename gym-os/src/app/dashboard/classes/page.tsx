@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
-import { api, btnPrimary, Card, Field, inputCls, Modal } from "../gym-ui";
+import { api, peekApi, btnPrimary, Card, Field, inputCls, Modal } from "../gym-ui";
 
 // Batches — Zumba / Yoga / CrossFit. Member apne QR link se slot book karte hain.
 
@@ -31,7 +31,7 @@ type Form = Omit<GymClass, "id" | "bookings"> & { id?: string };
 
 export default function ClassesPage() {
   const [date, setDate] = useState(today());
-  const [data, setData] = useState<{ classes: GymClass[]; members: Record<string, { name: string; memberNo: number; phone: string }> } | null>(null);
+  const [data, setData] = useState<{ classes: GymClass[]; members: Record<string, { name: string; memberNo: number; phone: string }> } | null>(() => peekApi(`classes?date=${today()}`));
   const [form, setForm] = useState<Form | null>(null);
 
   const load = useCallback(() => {

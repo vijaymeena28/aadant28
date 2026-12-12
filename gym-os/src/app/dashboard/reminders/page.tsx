@@ -5,7 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { BellRing, Check, MessageCircle, Settings2, Smartphone, Undo2 } from "lucide-react";
 import { fmtDate, REMIND_DEFAULT_AFTER, REMIND_DEFAULT_BEFORE, reminderText, waLink } from "@/lib/gym-shared";
-import { api, btnPrimary, btnSoft, Card, Field, inputCls } from "../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Card, Field, inputCls } from "../gym-ui";
 
 // Aaj ke renewal reminders — owner ke apne WhatsApp se ek-ek tap (free). Bhejte hi ✓, kal dobara nahi aata.
 // Jinhone member page pe "Reminder on" kiya, unke phone pe subah 10 baje apne aap notification bhi jaata hai.
@@ -38,7 +38,7 @@ const stageLabel = (offset: number) =>
   offset > 1 ? `${offset} days before` : offset === 1 ? "1 day before" : offset === 0 ? "Ends today" : `${-offset} day${offset === -1 ? "" : "s"} after it ended`;
 
 export default function RemindersPage() {
-  const [d, setD] = useState<Data | null>(null);
+  const [d, setD] = useState<Data | null>(() => peekApi<Data>("reminders"));
   const [showSettings, setShowSettings] = useState(false);
 
   const load = useCallback(async () => {

@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import { MessageCircle, X } from "lucide-react";
 import { STATUS_LABEL, waLink } from "@/lib/gym-shared";
+import { clearPrefetched, peekCache, putCache, rememberPrefetch, takePrefetched } from "@/lib/page-cache";
 
 // Gym dashboard ke chhote saajhe tukde — WhatsApp button, status badge, modal, card
 
@@ -99,7 +100,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 // fetch + JSON + galti ka sandesh
-export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
+async function send<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const res = await fetch(`/gym/api/gym/${url}`, {
     ...init,
     headers: init?.json !== undefined ? { "Content-Type": "application/json" } : init?.headers,
@@ -108,4 +109,40 @@ export async function api<T = unknown>(url: string, init?: RequestInit & { json?
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.success === false) throw new Error(json.error || "Something went wrong");
   return json.data as T;
+}
+
+// GET ka jawab yaad (page dobara khule toh peekApi se turant dikhe). Pehle se mangwaya (prefetchApi) ho toh wahi —
+// sirf ek baar, taaza (20 sec) ho tab. Kuch bhi badla (POST/PATCH/DELETE) toh pehle se mangwaya sab hata do.
+export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
+  if ((init?.method || "GET").toUpperCase() !== "GET") {
+    clearPrefetched();
+    return send<T>(url, init);
+  }
+  let data: T;
+  const early = takePrefetched<T>(url);
+  if (early) {
+    try {
+      data = await early;
+    } catch {
+      data = await send<T>(url, init);
+    }
+  } else {
+    data = await send<T>(url, init);
+  }
+  putCache(`api:${url}`, data);
+  return data;
+}
+
+// Sidebar link pe ungli/mouse aate hi us page ka data mangwa lo — click tak aadha raasta ho chuka
+export function prefetchApi(url: string) {
+  rememberPrefetch(url, () => {
+    const p = send(url);
+    p.catch(() => {});
+    return p;
+  });
+}
+
+// Pichhli baar ka data (isi tab mein) — khaali dhaanche ki jagah turant dikhao, naya peeche se aa jaata hai
+export function peekApi<T>(url: string): T | null {
+  return peekCache<T>(`api:${url}`) ?? null;
 }

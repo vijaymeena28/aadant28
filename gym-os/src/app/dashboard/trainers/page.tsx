@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowRightLeft, CalendarCheck, Dumbbell, UserPlus, Users } from "lucide-react";
-import { api, btnPrimary, btnSoft, Card, inputCls, Modal } from "../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Card, inputCls, Modal } from "../gym-ui";
 
 // Owner / manager — kis trainer ke paas kaun client / PT, is mahine kitne session diye, kitne bache, hazri.
 // Client ek trainer se doosre pe, ya naye members trainer ko do.
@@ -29,7 +29,7 @@ interface Trainer {
 }
 
 export default function TrainersPage() {
-  const [d, setD] = useState<{ month: string; trainers: Trainer[]; unassigned: number } | null>(null);
+  const [d, setD] = useState<{ month: string; trainers: Trainer[]; unassigned: number } | null>(() => peekApi("trainers/report"));
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState<Trainer | null>(null);

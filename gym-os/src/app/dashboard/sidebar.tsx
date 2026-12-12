@@ -13,6 +13,7 @@ import { clearPageCache } from "@/lib/page-cache";
 import { InstallAppButton } from "@/components/install-app-button";
 import { DashLanguageSwitch } from "./dash-language";
 import { BranchSwitcher } from "./branch-switcher";
+import { prefetchApi } from "./gym-ui";
 import { TrainingVideoButton, TrainingVideoHost } from "@/components/training-video";
 
 // Sidebar — safed, groups mein, har link ka rangeen icon dabba. Computer pe chhota (sirf icons) bhi ho sakta hai.
@@ -71,6 +72,25 @@ const GROUPS: { title: string; items: Item[] }[] = [
   },
 ];
 const ALL_ITEMS = GROUPS.flatMap((g) => g.items);
+
+// Link pe ungli/mouse aate hi us page ka data bhi mangwa lo (page wahi URL maangta hai jo yahan likha hai)
+const todayKey = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+const PAGE_DATA: Record<string, () => string> = {
+  "/dashboard/members": () => "members?tab=all&q=",
+  "/dashboard/clients": () => "clients",
+  "/dashboard/reminders": () => "reminders",
+  "/dashboard/attendance": () => `attendance?date=${todayKey()}`,
+  "/dashboard/inquiries": () => "inquiries?tab=open",
+  "/dashboard/billing": () => `payments?from=${todayKey()}&to=${todayKey()}`,
+  "/dashboard/plans": () => "plans",
+  "/dashboard/shop": () => "products",
+  "/dashboard/expenses": () => `expenses?from=${todayKey().slice(0, 7)}-01&to=${todayKey()}`,
+  "/dashboard/reports": () => `reports?from=${todayKey().slice(0, 7)}-01&to=${todayKey()}`,
+  "/dashboard/training": () => "charts",
+  "/dashboard/classes": () => `classes?date=${todayKey()}`,
+  "/dashboard/engage": () => "engage",
+  "/dashboard/trainers": () => "trainers/report",
+};
 
 const COLLAPSE_KEY = "restroos-sidebar-collapsed";
 
@@ -152,9 +172,12 @@ export function DashboardSidebar({ userName, restaurantName, role, access = null
   const [clickedHref, setClickedHref] = useState<string | null>(null);
   useEffect(() => setClickedHref(null), [pathname]);
 
-  // Link pe ungli/mouse aate hi us page ka code pehle se — click pe intezaar kam
+  // Link pe ungli/mouse aate hi us page ka code + data pehle se — click pe intezaar kam
   const warm = (href: string) => {
-    if (href !== pathname) router.prefetch(href);
+    if (href === pathname) return;
+    router.prefetch(href);
+    const url = PAGE_DATA[href]?.();
+    if (url) prefetchApi(url);
   };
 
   const handleLogout = async () => {

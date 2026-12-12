@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Minus, Plus, ShoppingBag } from "lucide-react";
 import { inr, PAY_METHODS } from "@/lib/gym-shared";
 import { promptDialog } from "@/components/dialogs";
-import { api, btnPrimary, btnSoft, Field, inputCls, Modal } from "../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Field, inputCls, Modal } from "../gym-ui";
 
 // Shop — supplements / shaker / t-shirt bechna + stock
 
@@ -18,7 +18,7 @@ interface Product {
 }
 
 export default function ShopPage() {
-  const [rows, setRows] = useState<Product[] | null>(null);
+  const [rows, setRows] = useState<Product[] | null>(() => peekApi<Product[]>("products"));
   const [form, setForm] = useState<{ id?: string; name: string; price: string; stock: string; isActive: boolean } | null>(null);
   const [sell, setSell] = useState<Product | null>(null);
 

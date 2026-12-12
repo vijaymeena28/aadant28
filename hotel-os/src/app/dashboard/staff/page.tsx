@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
 import { KeyRound, Trash2 } from "lucide-react";
 import { HOTEL_ROLE_INFO } from "@/lib/hotel/access";
 
@@ -25,17 +26,19 @@ interface StaffMember {
 const emptyForm = { name: "", email: "", phone: "", password: "", role: "WAITER" };
 
 export default function StaffPage() {
-  const [staff, setStaff] = useState<StaffMember[]>([]);
-  const [assignable, setAssignable] = useState<string[]>([]);
+  // Pichhli baar ka data (isi tab mein) — page turant dikhe, naya peeche se aa jaata hai
+  const cached = peekCache<{ staff: StaffMember[]; assignableRoles: string[]; canSetDiscount?: boolean; outlets?: { id: string; name: string }[] }>("staff");
+  const [staff, setStaff] = useState<StaffMember[]>(cached?.staff ?? []);
+  const [assignable, setAssignable] = useState<string[]>(cached?.assignableRoles ?? []);
   // Owner hi kisi ko discount ki ijazat de sakta hai
-  const [canSetDiscount, setCanSetDiscount] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [canSetDiscount, setCanSetDiscount] = useState(!!cached?.canSetDiscount);
+  const [loading, setLoading] = useState(!cached);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
 
   // Branches — 2+ hon tabhi staff ko branch dene ka option
-  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
+  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>(cached?.outlets ?? []);
   const branchSelect = (m: StaffMember) =>
     outlets.length > 1 && canManage(m) && m.role !== "OWNER" ? (
       <select value={m.outletId ?? ""} onChange={(e) => update(m.id, { outletId: e.target.value || null })} aria-label={`Branch for ${m.name}`} className="text-sm border rounded-lg px-2 h-10">
@@ -62,6 +65,7 @@ export default function StaffPage() {
         setAssignable(data.data.assignableRoles);
         setCanSetDiscount(!!data.data.canSetDiscount);
         setOutlets(data.data.outlets ?? []);
+        putCache("staff", data.data);
       }
     } finally {
       setLoading(false);

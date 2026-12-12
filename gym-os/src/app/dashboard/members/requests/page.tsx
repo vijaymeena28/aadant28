@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Check, Copy, Inbox, Printer, X } from "lucide-react";
 import { fmtDate, fmtTime, inr, PAY_METHODS, WA } from "@/lib/gym-shared";
 import { promptDialog } from "@/components/dialogs";
-import { api, btnPrimary, btnSoft, Card, Field, inputCls, Modal, portalUrl, WaButton } from "../../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Card, Field, inputCls, Modal, portalUrl, WaButton } from "../../gym-ui";
 
 // Gym QR / join page se aaye naye bande — details + plan + UPI dekh ke Accept (member ban jaata hai) ya Reject
 
@@ -57,7 +57,7 @@ interface Made {
 const today = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
 
 export default function JoinRequestsPage() {
-  const [d, setD] = useState<{ pending: Req[]; recent: Recent[]; showMoney: boolean } | null>(null);
+  const [d, setD] = useState<{ pending: Req[]; recent: Recent[]; showMoney: boolean } | null>(() => peekApi("join-requests"));
   const [acc, setAcc] = useState<Req | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [gymName, setGymName] = useState("our gym");

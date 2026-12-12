@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { PageSkeleton } from "../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
 import { KeyRound, Trash2 } from "lucide-react";
 
 interface StaffMember {
@@ -28,15 +29,17 @@ const ROLE_INFO: Record<string, { label: string; desc: string; color: string }> 
 const emptyForm = { name: "", email: "", phone: "", password: "", role: "WAITER" };
 
 export default function StaffPage() {
-  const [staff, setStaff] = useState<StaffMember[]>([]);
-  const [assignable, setAssignable] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Pichhli baar ka data (isi tab mein) — page turant dikhe, naya peeche se aa jaata hai
+  const cached = peekCache<{ staff: StaffMember[]; assignableRoles: string[]; outlets?: { id: string; name: string }[] }>("staff");
+  const [staff, setStaff] = useState<StaffMember[]>(cached?.staff ?? []);
+  const [assignable, setAssignable] = useState<string[]>(cached?.assignableRoles ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
 
   // Branches — 2+ hon tabhi staff ko branch dene ka option
-  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
+  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>(cached?.outlets ?? []);
   const branchSelect = (m: StaffMember) =>
     outlets.length > 1 && canManage(m) && m.role !== "OWNER" ? (
       <select value={m.outletId ?? ""} onChange={(e) => update(m.id, { outletId: e.target.value || null })} aria-label={`Branch for ${m.name}`} className="text-sm border rounded-lg px-2 h-10">
@@ -53,6 +56,7 @@ export default function StaffPage() {
         setStaff(data.data.staff);
         setAssignable(data.data.assignableRoles);
         setOutlets(data.data.outlets ?? []);
+        putCache("staff", data.data);
       }
     } finally {
       setLoading(false);

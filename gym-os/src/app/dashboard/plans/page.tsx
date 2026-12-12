@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
 import { inr } from "@/lib/gym-shared";
 import { confirmDialog } from "@/components/dialogs";
-import { api, btnPrimary, btnSoft, Field, inputCls, Modal } from "../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Field, inputCls, Modal } from "../gym-ui";
 
 interface Plan {
   id: string;
@@ -35,7 +35,7 @@ const QUICK: Form[] = [
 const blank = (): Form => ({ name: "", category: "Gym", durationDays: 30, price: 0, admissionFee: 0, ptSessions: 0, maxFreezeDays: 0, isActive: true });
 
 export default function PlansPage() {
-  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [plans, setPlans] = useState<Plan[] | null>(() => peekApi<Plan[]>("plans"));
   const [form, setForm] = useState<Form | null>(null);
 
   const load = useCallback(() => {

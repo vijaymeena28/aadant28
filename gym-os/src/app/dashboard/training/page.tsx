@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Trash2, UserPlus } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
-import { api, btnPrimary, btnSoft, Card, inputCls, Modal } from "../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Card, inputCls, Modal } from "../gym-ui";
+import { peekCache, putCache } from "@/lib/page-cache";
 import { ChartEditor, ChartView, type ChartLike } from "./chart-editor";
 import { FITNESS_PACK } from "@/lib/fitness-pack";
 
@@ -65,10 +66,10 @@ type Template = ChartLike & { madeBy?: string | null; mine?: boolean; isPublic?:
 const KIND_ICON: Record<string, string> = { WORKOUT: "🏋️", DIET: "🥗", TIPS: "💡" };
 
 export default function TrainingPage() {
-  const [rows, setRows] = useState<Template[] | null>(null);
+  const [rows, setRows] = useState<Template[] | null>(() => peekApi<Template[]>("charts"));
   const [onlyMine, setOnlyMine] = useState(false);
   // Owner / manager — Fitness Corner (QR / join page pe sabko) chalu / band kar sake
-  const [canPublish, setCanPublish] = useState(false);
+  const [canPublish, setCanPublish] = useState(() => peekCache<boolean>("gym:canPublish") ?? false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ChartLike | null>(null);
   const [assigning, setAssigning] = useState<ChartLike | null>(null);
@@ -78,7 +79,12 @@ export default function TrainingPage() {
   }, []);
   useEffect(load, [load]);
   useEffect(() => {
-    fetch("/gym/api/gym/settings").then((r) => setCanPublish(r.ok)).catch(() => {});
+    fetch("/gym/api/gym/settings")
+      .then((r) => {
+        setCanPublish(r.ok);
+        putCache("gym:canPublish", r.ok);
+      })
+      .catch(() => {});
   }, []);
 
   const setPublic = async (c: Template, isPublic: boolean) => {

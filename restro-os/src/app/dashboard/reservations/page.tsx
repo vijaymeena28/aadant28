@@ -7,6 +7,7 @@ import { CalendarClock, ChevronLeft, ChevronRight, Clock, MessageCircle, Message
 import { confirmDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
 
 // Reservations — pehle se table booking (date ke hisaab se) + waitlist (bheed mein line, table ready hone pe bulao)
 
@@ -69,7 +70,8 @@ export default function ReservationsPage() {
   const router = useRouter();
   const [tab, setTab] = useState<"RESERVATION" | "WAITLIST">("RESERVATION");
   const [date, setDate] = useState(localDay);
-  const [data, setData] = useState<Data | null>(null);
+  // Aaj ka pichhla data (isi tab mein) — page turant dikhe, naya peeche se aa jaata hai
+  const [data, setData] = useState<Data | null>(() => peekCache<Data>(`reservations:${localDay()}`) ?? null);
   const [error, setError] = useState("");
   const [form, setForm] = useState<{ type: Row["type"]; row?: Row } | null>(null);
   const [seating, setSeating] = useState<Row | null>(null);
@@ -81,6 +83,7 @@ export default function ReservationsPage() {
       const j = await res.json();
       if (!j.success) throw new Error(j.error || "Could not load bookings");
       setData(j.data);
+      putCache(`reservations:${date}`, j.data);
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load bookings");

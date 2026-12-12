@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Download } from "lucide-react";
 import { fmtDate, inr } from "@/lib/gym-shared";
-import { api, btnPrimary, btnSoft, Card, inputCls } from "../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Card, inputCls } from "../gym-ui";
 
 interface NV {
   name: string;
@@ -56,7 +56,7 @@ function Bars({ rows, money = true }: { rows: NV[]; money?: boolean }) {
 export default function ReportsPage() {
   const [from, setFrom] = useState(`${today().slice(0, 7)}-01`);
   const [to, setTo] = useState(today());
-  const [r, setR] = useState<Report | null>(null);
+  const [r, setR] = useState<Report | null>(() => peekApi<Report>(`reports?from=${today().slice(0, 7)}-01&to=${today()}`));
 
   const load = useCallback(() => {
     api<Report>(`reports?from=${from}&to=${to}`).then(setR).catch((e) => toast.error(e.message));

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Printer } from "lucide-react";
 import { promptDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { BOOKING_STATUS, ID_TYPES, PAY_METHODS, api, btnPrimary, btnSoft, inr, input, shortDate, type BookingStatus } from "@/lib/hotel/ui";
+import { BOOKING_STATUS, ID_TYPES, PAY_METHODS, api, peekApi, btnPrimary, btnSoft, inr, input, shortDate, type BookingStatus } from "@/lib/hotel/ui";
 
 // Group ka page — sab rooms, sab ek saath check-in / check-out, group ka paisa, company ke naam GST bill
 interface Room {
@@ -41,7 +41,8 @@ interface Group {
 
 export default function GroupDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [g, setG] = useState<Group | null>(null);
+  // Pichhli baar ka data (isi tab mein) — turant dikhe, taaza peeche se aa jaata hai
+  const [g, setG] = useState<Group | null>(() => peekApi<Group>(`/hotel/api/groups/${id}`));
   const [busy, setBusy] = useState(false);
   const [pay, setPay] = useState({ amount: "", method: "CASH" });
 

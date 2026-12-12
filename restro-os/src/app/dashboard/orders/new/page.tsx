@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { PageSkeleton } from "../../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
 import { ORDERS_CHANGED_EVENT } from "../../order-alerts";
 import { Bike, CalendarClock, CloudOff, Package, X } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
@@ -93,9 +94,17 @@ function minutesSince(iso: string) {
 }
 
 export default function NewOrderPage() {
-  const [data, setData] = useState<PosData | null>(null);
+  // Pichhli baar ka menu / tables (isi tab mein) — page turant dikhe, taaza peeche se aa jaata hai
+  const [data, setData] = useState<PosData | null>(() => peekCache<PosData>("pos") ?? null);
   const [loadError, setLoadError] = useState("");
   const [table, setTable] = useState<TableRow | null>(null);
+  // Tables page se "+ Order" — pichhla data ho toh table screen dikhne se pehle hi chuni hui (load() taaze data se dobara pakka karta hai).
+  // Layout effect: page badalte waqt naya URL render ke baad lagta hai, isliye render mein nahi padh sakte.
+  useLayoutEffect(() => {
+    const pre = new URLSearchParams(window.location.search).get("table");
+    const t = pre && peekCache<PosData>("pos")?.areas.flatMap((x) => x.tables).find((x) => x.id === pre);
+    if (t) setTable(t);
+  }, []);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [search, setSearch] = useState("");
   const [activeCat, setActiveCat] = useState<string>("ALL");
@@ -131,6 +140,7 @@ export default function NewOrderPage() {
         json = await res.json();
         if (json.success) {
           savePosCache(json.data);
+          putCache("pos", json.data);
           setOfflineAt(null);
         }
       } catch {

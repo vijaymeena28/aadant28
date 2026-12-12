@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { fmtDate, inr, PAY_METHODS } from "@/lib/gym-shared";
 import { confirmDialog } from "@/components/dialogs";
-import { api, btnPrimary, Card, Field, inputCls } from "../gym-ui";
+import { api, peekApi, btnPrimary, Card, Field, inputCls } from "../gym-ui";
 
 interface Row {
   id: string;
@@ -22,7 +22,7 @@ const today = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 
 export default function ExpensesPage() {
   const [from, setFrom] = useState(`${today().slice(0, 7)}-01`);
   const [to, setTo] = useState(today());
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(() => peekApi<{ rows: Row[] }>(`expenses?from=${today().slice(0, 7)}-01&to=${today()}`)?.rows ?? null);
   const [f, setF] = useState({ category: "Rent", amount: "", method: "CASH", note: "", date: today() });
 
   const load = useCallback(() => {

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { BadgePercent, Pencil, Plus, Trash2, X } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { PageSkeleton } from "../page-skeleton";
+import { peekCache, putCache } from "@/lib/page-cache";
 import { SendOffer } from "./send-offer";
 import { WhatsAppIcon } from "@/components/landing/SocialButtons";
 import { DAY_SHORT, isOfferLive, offerValueLabel, offerWhenLabel, type OfferRule } from "@/lib/offers";
@@ -72,9 +73,11 @@ function toForm(o: Offer): Form {
 
 // Offers — owner khud banaye, badle, chalu/band kare
 export default function OffersPage() {
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Pichhli baar ka data (isi tab mein) — page turant dikhe, naya peeche se aa jaata hai
+  const cached = peekCache<{ offers: Offer[]; categories: Category[] }>("offers");
+  const [offers, setOffers] = useState<Offer[]>(cached?.offers ?? []);
+  const [categories, setCategories] = useState<Category[]>(cached?.categories ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [form, setForm] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -87,6 +90,7 @@ export default function OffersPage() {
       if (j.success) {
         setOffers(j.data.offers);
         setCategories(j.data.categories);
+        putCache("offers", { offers: j.data.offers, categories: j.data.categories });
       } else toast.error(j.error);
     } catch {
       toast.error("Could not load offers");

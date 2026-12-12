@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Inbox, Search, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { inr, WA } from "@/lib/gym-shared";
-import { api, portalUrl, StatusBadge, WaButton, btnPrimary, inputCls } from "../gym-ui";
+import { api, peekApi, portalUrl, StatusBadge, WaButton, btnPrimary, inputCls } from "../gym-ui";
 
 interface Row {
   id: string;
@@ -51,7 +51,7 @@ function MembersInner() {
   const router = useRouter();
   const tab = params.get("tab") || "all";
   const [q, setQ] = useState("");
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<Data | null>(() => peekApi<Data>(`members?tab=${tab}&q=`));
   const [gymName, setGymName] = useState("our gym");
 
   const load = useCallback(async () => {

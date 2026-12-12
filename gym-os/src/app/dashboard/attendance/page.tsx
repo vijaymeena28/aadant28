@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { LogOut, ScanLine, Trash2 } from "lucide-react";
 import { fmtTime } from "@/lib/gym-shared";
 import { usePolling } from "@/lib/use-polling";
-import { api, btnPrimary, Card, inputCls } from "../gym-ui";
+import { api, peekApi, btnPrimary, Card, inputCls } from "../gym-ui";
 
 interface Row {
   id: string;
@@ -20,8 +20,8 @@ const today = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 
 
 export default function AttendancePage() {
   const [date, setDate] = useState(today());
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [hours, setHours] = useState<number[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(() => peekApi<{ rows: Row[] }>(`attendance?date=${today()}`)?.rows ?? null);
+  const [hours, setHours] = useState<number[]>(() => peekApi<{ hours: number[] }>(`attendance?date=${today()}`)?.hours ?? []);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);

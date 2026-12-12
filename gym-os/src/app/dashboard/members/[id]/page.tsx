@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { fmtDate, fmtTime, inr, PAY_METHODS, WA } from "@/lib/gym-shared";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
-import { api, btnPrimary, btnSoft, Card, Field, inputCls, Modal, portalUrl, StatusBadge, WaButton } from "../../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Card, Field, inputCls, Modal, portalUrl, StatusBadge, WaButton } from "../../gym-ui";
 import { emptyMember, MemberForm, memberPayload, type MemberValue } from "../member-form";
 import { emptyPlanValue, PlanPicker, planPayload } from "../plan-picker";
 import { ChartEditor, ChartView, type ChartDay } from "../../training/chart-editor";
@@ -88,7 +88,7 @@ const key = (d: string | null) => (d ? d.slice(0, 10) : "");
 
 export default function MemberPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const [d, setD] = useState<Data | null>(null);
+  const [d, setD] = useState<Data | null>(() => peekApi<Data>(`members/${id}`));
   const [tab, setTab] = useState<(typeof TABS)[number]>("History");
   // "My clients" se ?tab=diet / ?tab=progress — seedha wahi tab
   useEffect(() => {

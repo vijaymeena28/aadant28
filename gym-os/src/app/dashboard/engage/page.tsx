@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Star, Trash2, Trophy } from "lucide-react";
 import { fmtDate } from "@/lib/gym-shared";
 import { confirmDialog } from "@/components/dialogs";
-import { api, btnPrimary, Card, Field, inputCls, Modal } from "../gym-ui";
+import { api, peekApi, btnPrimary, Card, Field, inputCls, Modal } from "../gym-ui";
 
 // Leaderboard (attendance / weight loss / referral), challenges, member reviews
 
@@ -47,7 +47,7 @@ const today = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 
 const plus = (k: string, n: number) => new Date(new Date(`${k}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
 
 export default function EngagePage() {
-  const [d, setD] = useState<Data | null>(null);
+  const [d, setD] = useState<Data | null>(() => peekApi<Data>("engage"));
   const [form, setForm] = useState<{ name: string; kind: string; target: string; startDate: string; endDate: string; reward: string } | null>(null);
 
   const load = useCallback(() => {

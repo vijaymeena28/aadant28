@@ -11,7 +11,7 @@ import { ForeignFields, type ForeignInfo } from "../foreign-fields";
 import { IdPhotoPicker } from "../id-photo-picker";
 import { sendWhatsApp, type ShareKind } from "@/lib/hotel/wa-share";
 import {
-  BOOKING_STATUS, ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, btnPrimary, btnSoft, inr, input, nightsKey, shortDate,
+  BOOKING_STATUS, ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, peekApi, btnPrimary, btnSoft, inr, input, nightsKey, shortDate,
   type BookingStatus,
 } from "@/lib/hotel/ui";
 import { MEAL_LABEL, isMealPlan } from "@/lib/hotel/meal-plans";
@@ -107,11 +107,14 @@ interface PendingDiscount {
 
 export default function BookingDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [b, setB] = useState<Booking | null>(null);
+  // Pichhli baar ka data (isi tab mein) — booking turant dikhe, taaza peeche se aa jaata hai
+  const [b, setB] = useState<Booking | null>(() => peekApi<Booking>(`/hotel/api/bookings/${id}`));
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<null | "checkin" | "checkout" | "charge" | "payment" | "edit" | "idphoto">(null);
-  const [discounts, setDiscounts] = useState<{ canApprove: boolean; pending: PendingDiscount[] }>({ canApprove: false, pending: [] });
+  const [discounts, setDiscounts] = useState<{ canApprove: boolean; pending: PendingDiscount[] }>(
+    () => peekApi(`/hotel/api/discount-requests?bookingId=${id}`) ?? { canApprove: false, pending: [] }
+  );
 
   const load = async () => {
     const [r, d] = await Promise.all([

@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/dialogs";
 import { useCallback, useEffect, useState } from "react";
+import { peekCache, putCache } from "@/lib/page-cache";
 import { TierEditor } from "./tiers";
 import { Gift, Pause, Play, Trash2 } from "lucide-react";
 
@@ -84,16 +85,18 @@ function StampRow({ icon, stamps, size }: { icon: string; stamps: number; size: 
 const emptyReward = { title: "", stampsRequired: "5", type: "FREE_ITEM", value: "", maxDiscount: "", menuItemId: "" };
 
 export default function RewardsPage() {
-  const [program, setProgram] = useState<Program | null>(null);
-  const [rewards, setRewards] = useState<Reward[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [stats, setStats] = useState({ members: 0, stampsGiven: 0, redemptions: 0 });
-  const [canConfigure, setCanConfigure] = useState(false);
+  // Pichhli baar ka data (isi tab mein) — page turant dikhe, naya peeche se aa jaata hai
+  const cached = peekCache<{ program: Program; rewards: Reward[]; members: Member[]; stats: { members: number; stampsGiven: number; redemptions: number }; canConfigure: boolean }>("loyalty");
+  const [program, setProgram] = useState<Program | null>(cached?.program ?? null);
+  const [rewards, setRewards] = useState<Reward[]>(cached?.rewards ?? []);
+  const [members, setMembers] = useState<Member[]>(cached?.members ?? []);
+  const [stats, setStats] = useState(cached?.stats ?? { members: 0, stampsGiven: 0, redemptions: 0 });
+  const [canConfigure, setCanConfigure] = useState(cached?.canConfigure ?? false);
   const [menu, setMenu] = useState<MenuOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cached);
   const [saving, setSaving] = useState("");
 
-  const [form, setForm] = useState<Program | null>(null);
+  const [form, setForm] = useState<Program | null>(cached?.program ?? null);
   const [newReward, setNewReward] = useState(emptyReward);
 
   // Counter lookup
@@ -112,6 +115,7 @@ export default function RewardsPage() {
         setMembers(data.data.members);
         setStats(data.data.stats);
         setCanConfigure(data.data.canConfigure);
+        putCache("loyalty", data.data);
       }
     } finally {
       setLoading(false);

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { BedDouble, ConciergeBell, Copy, Download, ExternalLink, MessageCircle, Pause, Pencil, Play, Plus, Printer, QrCode, RefreshCw, Trash2, X } from "lucide-react";
 import { confirmDialog, promptDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
-import { api, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
+import { api, peekApi, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
 import { fileName, makeQrCard, makeRoomCard } from "@/lib/hotel/qr-card";
 import { CARD_SERVICES } from "@/lib/hotel/services";
 import { BUSINESS } from "@/lib/business";
@@ -66,9 +66,10 @@ function printCards(images: string[]) {
 }
 
 export default function QrCodesPage() {
-  const [hotelName, setHotelName] = useState("");
-  const [qrs, setQrs] = useState<BookingQr[] | null>(null);
-  const [rooms, setRooms] = useState<RoomRow[] | null>(null);
+  // Pichhli baar ka data (isi tab mein) — turant dikhe, taaza peeche se aa jaata hai
+  const [hotelName, setHotelName] = useState(() => peekApi<{ hotelName: string }>("/hotel/api/booking-qr")?.hotelName ?? "");
+  const [qrs, setQrs] = useState<BookingQr[] | null>(() => peekApi<{ qrs: BookingQr[] }>("/hotel/api/booking-qr")?.qrs ?? null);
+  const [rooms, setRooms] = useState<RoomRow[] | null>(() => peekApi<RoomRow[]>("/hotel/api/room-qr"));
   const [cards, setCards] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);

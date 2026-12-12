@@ -5,7 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Dumbbell, MessageCircle, Plus, Search, Utensils } from "lucide-react";
 import { fmtDate, WA } from "@/lib/gym-shared";
-import { api, Card, inputCls, portalUrl, StatusBadge, WaButton } from "../gym-ui";
+import { api, peekApi, Card, inputCls, portalUrl, StatusBadge, WaButton } from "../gym-ui";
 
 // Trainer ke apne clients — PT sessions, workout / diet dena, WhatsApp pe bhejna
 
@@ -27,7 +27,7 @@ interface Row {
 }
 
 export default function ClientsPage() {
-  const [d, setD] = useState<{ rows: Row[]; gymName: string; trainerName: string | null; linked: boolean } | null>(null);
+  const [d, setD] = useState<{ rows: Row[]; gymName: string; trainerName: string | null; linked: boolean } | null>(() => peekApi("clients"));
   const [q, setQ] = useState("");
 
   const load = useCallback(async () => {

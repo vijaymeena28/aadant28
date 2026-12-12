@@ -7,7 +7,7 @@ import { Check, Printer, Trash2, X } from "lucide-react";
 import { fmtDate, fmtTime, inr } from "@/lib/gym-shared";
 import { confirmDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
-import { api, btnSoft, Card, inputCls } from "../gym-ui";
+import { api, peekApi, btnSoft, Card, inputCls } from "../gym-ui";
 
 // Paisa — QR se aaye UPI (pakka karo), aaj / tareekh ki collection, receipts
 
@@ -39,7 +39,7 @@ const today = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 
 export default function BillingPage() {
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
-  const [d, setD] = useState<Data | null>(null);
+  const [d, setD] = useState<Data | null>(() => peekApi<Data>(`payments?from=${today()}&to=${today()}`));
 
   const load = useCallback(() => {
     api<Data>(`payments?from=${from}&to=${to}`).then(setD).catch((e) => toast.error(e.message));

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Phone, UserPlus } from "lucide-react";
 import { fmtDate, fmtTime, WA } from "@/lib/gym-shared";
-import { api, btnPrimary, btnSoft, Field, inputCls, Modal, WaButton } from "../gym-ui";
+import { api, peekApi, btnPrimary, btnSoft, Field, inputCls, Modal, WaButton } from "../gym-ui";
 
 interface Inquiry {
   id: string;
@@ -43,8 +43,9 @@ function InquiriesInner() {
   const params = useSearchParams();
   const router = useRouter();
   const tab = params.get("tab") || "open";
-  const [rows, setRows] = useState<Inquiry[] | null>(null);
-  const [stats, setStats] = useState({ total: 0, joined: 0, lost: 0, open: 0, dueToday: 0 });
+  type Stats = { total: number; joined: number; lost: number; open: number; dueToday: number };
+  const [rows, setRows] = useState<Inquiry[] | null>(() => peekApi<{ rows: Inquiry[] }>(`inquiries?tab=${tab}`)?.rows ?? null);
+  const [stats, setStats] = useState<Stats>(() => peekApi<{ stats: Stats }>(`inquiries?tab=${tab}`)?.stats ?? { total: 0, joined: 0, lost: 0, open: 0, dueToday: 0 });
   const [form, setForm] = useState<Partial<Inquiry> | null>(null);
   const [note, setNote] = useState<{ row: Inquiry; text: string; next: string; status: string } | null>(null);
   const [gymName, setGymName] = useState("our gym");
