@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { SOURCE_COOKIE, parseAdSource } from "@/lib/meta-pixel";
 import { checkSignupDetails } from "@/lib/signup-checks";
 import { checkSignupCode, signupCodeOn } from "@/lib/signup-code";
+import { isFreeEmail } from "@/lib/subscription";
 import { BUSINESS } from "@/lib/business";
 
 export async function POST(request: Request) {
@@ -36,6 +37,13 @@ export async function POST(request: Request) {
       }
       const wrong = await checkSignupCode(email, checked.data.code, checked.data.verifyToken);
       if (wrong) return NextResponse.json({ success: false, error: wrong }, { status: 400 });
+    } else if (isFreeEmail(email)) {
+      // Email code band ho (mail ki dikkat) toh free list wala email nahi banta — warna koi bhi us email se
+      // account bana ke bina plan ke app chala leta. Code chalu hote hi wahi email ban jaata hai.
+      return NextResponse.json(
+        { success: false, error: "We could not verify this email right now. Please try again in a little while." },
+        { status: 400 }
+      );
     }
 
     // Hash password — plain text kabhi save nahi karte

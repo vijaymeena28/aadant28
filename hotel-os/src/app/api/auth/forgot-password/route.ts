@@ -41,7 +41,10 @@ export async function POST(request: Request) {
       }),
     ]);
 
-    const base = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
+    // Live pe link hamesha apni site ka — setting na ho toh bhi request ke address (Host) pe bharosa nahi
+    const base =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.VERCEL_ENV === "production" ? "https://www.aadant28.in" : new URL(request.url).origin);
     // Hotel ka reset page aadant28.in/hotel/... pe hai
     const link = `${base}${BASE_PATH}/reset-password?token=${token}`;
     await sendEmail(

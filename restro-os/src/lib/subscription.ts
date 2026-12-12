@@ -21,6 +21,11 @@ export function isFreeUser(user: { email: string; isSaasAdmin: boolean }) {
   return user.isSaasAdmin || freeEmails().includes(user.email.toLowerCase());
 }
 
+// Free list ka email — sign-up pe dekha jaata hai (bina email code ke is email se naya account nahi banta)
+export function isFreeEmail(email: string) {
+  return freeEmails().includes(email.trim().toLowerCase());
+}
+
 // User ka current active plan (latest end date wala) — sirf main branch wale (branch plan alag gine jaate hain)
 // Sirf isi product (restaurant / hotel) ka — doosre product ka plan yahan nahi chalta
 export async function activeSubscriptionForUser(userId: string) {
