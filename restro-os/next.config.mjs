@@ -21,6 +21,13 @@ const nextConfig = {
   // Alag folder mein build (dev server chalte hue bhi) — NEXT_DIST_DIR=.next-build
   distDir: process.env.NEXT_DIST_DIR || ".next",
 
+  // Excel wala package (exceljs) apne andar unzipper laata hai; uska Amazon S3 wala hissa ek aisa package
+  // maangta hai jo install nahi (hum use nahi karte) — build ke liye use khali maan lo
+  webpack: (config) => {
+    config.resolve.alias = { ...config.resolve.alias, "@aws-sdk/client-s3": false };
+    return config;
+  },
+
   // CSS seedha HTML ke andar (alag CSS file ka wait nahi) — page jaldi dikhta hai (PageSpeed: render-blocking)
   experimental: { inlineCss: true },
 
