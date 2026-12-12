@@ -113,7 +113,8 @@ const TEMP_DOMAINS = new Set(
   teleworm.us armyspy.com cuvox.de dayrep.com fleckens.hu gustr.com jourrapide.com byom.de crazymailing.com
   mailnull.com objectmail.com proxymail.eu rcpt.at spamavert.com mailforspam.com anonbox.net owlymail.com
   inboxkitten.com mailsac.com mail7.io mailto.plus emailnax.com linshiyouxiang.net laste.ml correotemporal.org
-  emailtemporanea.net mail.tm mailbox.in.ua tempmail.ninja minutemail.com luxusmail.org`
+  emailtemporanea.net mail.tm mailbox.in.ua tempmail.ninja minutemail.com luxusmail.org
+  meetincome.com gamelug.com downwitch.net kruat.com mitsibishi.com`
     .split(/\s+/)
     .filter(Boolean)
 );
