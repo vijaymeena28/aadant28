@@ -156,6 +156,8 @@ export function watchServerErrors() {
       const first = args[0];
       if (typeof first !== "string" || inAlert.getStore()) return;
       if (/^(prisma:|Email send |\[alert\])/.test(first)) return;
+      // Node ki apni chetavani (jaise DeprecationWarning) — kisi library ki purani cheez, galti nahi
+      if (/^\(node:\d+\) (\[\w+\] )?\w*Warning:/.test(first)) return;
       const detail = args.slice(1).map(describeError).filter(Boolean).join(" · ");
       runSoon(() => alertAdmin(first, detail));
     } catch {}
