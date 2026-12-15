@@ -30,7 +30,11 @@ export const ID_TYPES: { value: string; label: string }[] = [
 export const SOURCES: { value: string; label: string }[] = [
   { value: "PHONE", label: "Phone" },
   { value: "WALK_IN", label: "Walk-in" },
-  { value: "ONLINE", label: "Online (OTA)" },
+  { value: "BOOKING_COM", label: "Booking.com" },
+  { value: "MAKEMYTRIP", label: "MakeMyTrip" },
+  { value: "GOIBIBO", label: "Goibibo" },
+  { value: "AGODA", label: "Agoda" },
+  { value: "ONLINE", label: "Online (other site)" },
   { value: "AGENT", label: "Travel agent" },
   { value: "QR", label: "QR (self booking)" },
   { value: "OTHER", label: "Other" },

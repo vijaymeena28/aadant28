@@ -12,7 +12,11 @@ export type ReportRange = { from: string; to: string };
 const SOURCE_LABEL: Record<string, string> = {
   WALK_IN: "Walk-in",
   PHONE: "Phone",
-  ONLINE: "Online (OTA)",
+  ONLINE: "Online (other site)",
+  BOOKING_COM: "Booking.com",
+  MAKEMYTRIP: "MakeMyTrip",
+  GOIBIBO: "Goibibo",
+  AGODA: "Agoda",
   AGENT: "Travel agent",
   QR: "QR (self booking)",
   OTHER: "Other",

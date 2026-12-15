@@ -74,6 +74,8 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
   const [approvals, setApprovals] = useState(0);
   const [tickets, setTickets] = useState(0);
   const [stockLow, setStockLow] = useState(0);
+  // OTA site pe room ki ginti badalni baaki — Room board + OTA sync pe badge
+  const [ota, setOta] = useState(0);
   // Hotel logo — /api/restaurant/logo (cache ke saath); na ho toh initials
   const [logoOk, setLogoOk] = useState(true);
   const [logoVer, setLogoVer] = useState(0);
@@ -104,6 +106,7 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
       setApprovals(c.discounts ?? 0);
       setTickets(c.tickets ?? 0);
       setStockLow(c.stockLow ?? 0);
+      setOta(c.ota ?? 0);
     };
     window.addEventListener(REQUESTS_EVENT, on);
     return () => window.removeEventListener(REQUESTS_EVENT, on);
@@ -325,7 +328,7 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
                     {!mini && <span className="truncate">{item.name}</span>}
                     {(() => {
                       const n =
-                        item.href === "/dashboard/bookings" ? requests : item.href === "/dashboard/room-service" ? service : item.href === "/dashboard/approvals" ? approvals : item.href === "/dashboard/maintenance" ? tickets : item.href === "/dashboard/stock" ? stockLow : 0;
+                        item.href === "/dashboard/bookings" ? requests : item.href === "/dashboard/room-service" ? service : item.href === "/dashboard/approvals" ? approvals : item.href === "/dashboard/maintenance" ? tickets : item.href === "/dashboard/stock" ? stockLow : item.href === "/dashboard" || item.href === "/dashboard/channels" ? ota : 0;
                       return n > 0 ? (
                         <span className={`${mini ? "absolute top-0.5 right-1.5" : "ml-auto"} min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold flex items-center justify-center`}>
                           {n}

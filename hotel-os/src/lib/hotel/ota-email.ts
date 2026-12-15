@@ -126,8 +126,8 @@ export async function receiveInboundEmail(emailId: string, to: string[]) {
   await notifyHotel(
     inbox.restaurantId,
     confirm
-      ? { title: "Gmail forwarding: confirm it", body: "Open OTA calendar sync and click the Gmail confirmation link to start forwarding MakeMyTrip emails.", url: "/hotel/dashboard/channels", tag: "ota-email-confirm" }
-      : { title: "New MakeMyTrip / Goibibo email", body: `${subject}. Check it and add the booking if needed.`, url: "/hotel/dashboard/channels", tag: `ota-email-${emailId}` },
+      ? { title: "Gmail forwarding: confirm it", body: "Open OTA sync and click the Gmail confirmation link to start forwarding booking emails.", url: "/hotel/dashboard/channels", tag: "ota-email-confirm" }
+      : { title: "New OTA booking email", body: `${subject}. Check it and add the booking if needed.`, url: "/hotel/dashboard/channels", tag: `ota-email-${emailId}` },
     "rooms",
     inbox.outletId
   ).catch(() => {});

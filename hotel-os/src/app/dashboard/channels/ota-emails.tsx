@@ -38,6 +38,15 @@ const STATUS: Record<string, { label: string; badge: string }> = {
 };
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
+// Kis site ka email (Gmail forward mein bhejne wala wahi rehta hai) — nayi booking ka source pehle se chuna
+function sourceOf(from: string) {
+  if (/booking\.com/i.test(from)) return "BOOKING_COM";
+  if (/goibibo/i.test(from)) return "GOIBIBO";
+  if (/makemytrip|\bmmt\b/i.test(from)) return "MAKEMYTRIP";
+  if (/agoda/i.test(from)) return "AGODA";
+  return null;
+}
+
 // Text mein links clickable (Gmail confirmation link ke liye zaroori)
 function Linked({ text }: { text: string }) {
   const parts = text.split(/(https?:\/\/[^\s<>"]+)/g);
@@ -119,10 +128,10 @@ export function OtaEmails() {
     <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4 text-sm text-gray-700 space-y-4">
       <div>
         <h2 className="font-semibold text-gray-900 flex items-center gap-2">
-          <Mail className="w-4 h-4 text-sky-700" aria-hidden="true" /> MakeMyTrip / Goibibo booking emails
+          <Mail className="w-4 h-4 text-sky-700" aria-hidden="true" /> Booking emails from MakeMyTrip, Goibibo, Booking.com and Agoda
           {data.waiting > 0 && <span className="text-[11px] font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-800">{data.waiting} to check</span>}
         </h2>
-        <p className="text-xs text-gray-500 mt-0.5">Forward their booking emails here from Gmail. Every new email shows below and on your phone, so no booking is missed.</p>
+        <p className="text-xs text-gray-500 mt-0.5">Forward their booking emails here from Gmail. Every new email shows below and on your phone, so no booking is missed. Add the booking in Bookings with that site as the Source.</p>
       </div>
 
       {!data.configured ? (
@@ -139,9 +148,9 @@ export function OtaEmails() {
           <details>
             <summary className="cursor-pointer font-medium text-gray-900">How to set it up in Gmail (one time)</summary>
             <ol className="list-decimal pl-5 mt-2 space-y-1.5">
-              <li>Open the Gmail where MakeMyTrip / Goibibo emails come → ⚙ <b>See all settings</b> → <b>Forwarding and POP/IMAP</b> → <b>Add a forwarding address</b> → paste the address above.</li>
+              <li>Open the Gmail where the booking emails come → ⚙ <b>See all settings</b> → <b>Forwarding and POP/IMAP</b> → <b>Add a forwarding address</b> → paste the address above.</li>
               <li>Gmail sends a confirmation email here. It shows below as <b>Confirm forwarding</b>. Open it and click the link inside.</li>
-              <li>Back in Gmail, <b>Filters and Blocked Addresses</b> → <b>Create a new filter</b> → From: <code>makemytrip.com OR goibibo.com</code> → <b>Forward it to</b> this address.</li>
+              <li>Back in Gmail, <b>Filters and Blocked Addresses</b> → <b>Create a new filter</b> → From: <code>makemytrip.com OR goibibo.com OR booking.com OR agoda.com</code> (keep only the sites you use) → <b>Forward it to</b> this address.</li>
             </ol>
             <p className="text-xs text-gray-500 mt-2">Only their emails are forwarded. Your other emails stay private.</p>
           </details>
@@ -203,7 +212,7 @@ export function OtaEmails() {
                 <button onClick={() => mark(open.id, "DONE")} className={btnPrimary}>I clicked the link</button>
               ) : (
                 <>
-                  <Link href="/dashboard/bookings?new=1" className={btnPrimary}>+ New booking</Link>
+                  <Link href={`/dashboard/bookings?new=1${sourceOf(open.fromAddress) ? `&source=${sourceOf(open.fromAddress)}` : ""}`} className={btnPrimary}>+ New booking</Link>
                   {open.status !== "DONE" && <button onClick={() => mark(open.id, "DONE")} className={btnSoft}>Booking added / handled</button>}
                   {open.status !== "IGNORED" && <button onClick={() => mark(open.id, "IGNORED")} className={btnSoft}>Not a booking</button>}
                   {(open.status === "DONE" || open.status === "IGNORED") && <button onClick={() => mark(open.id, "NEEDS_REVIEW")} className={btnSoft}>Mark to check again</button>}

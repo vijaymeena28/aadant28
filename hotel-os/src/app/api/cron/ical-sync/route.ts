@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { syncImport } from "@/lib/hotel/ical";
+import { checkOtaCounts } from "@/lib/hotel/ota-counts";
 
 // Saare OTA calendar links sync — cron-job.org se har ghante; Vercel roz ek baar (backup).
 // Ek saath kuch links, aur samay ki seema — jo bach gaye woh agli baar pehle (sabse purana sync pehle).
@@ -32,7 +33,17 @@ export async function GET(request: Request) {
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));
-    return NextResponse.json({ success: true, data: { total: list.length, ok, failed, changed, skipped: list.length - ok - failed } });
+
+    // OTA par ginti haath se (Booking.com / MMT) — naya din aaya, calendar se booking aayi: har ghante dobara, phone alert bhi
+    const counted = await db.otaCountSetting.findMany({ where: { enabled: true }, orderBy: { checkedAt: { sort: "asc", nulls: "first" } }, select: { outletId: true } });
+    let counts = 0;
+    for (const c of counted) {
+      if (Date.now() - started > TIME_BUDGET_MS + 10_000) break;
+      await checkOtaCounts(c.outletId)
+        .then(() => counts++)
+        .catch((e) => console.error("OTA room count check error:", e));
+    }
+    return NextResponse.json({ success: true, data: { total: list.length, ok, failed, changed, skipped: list.length - ok - failed, roomCounts: counts } });
   } catch (error) {
     console.error("iCal sync cron error:", error);
     return NextResponse.json({ success: false, error: "Failed" }, { status: 500 });

@@ -6,6 +6,7 @@ import { readRange } from "@/lib/hotel/date-range";
 import { askDiscount, canGiveDiscount } from "@/lib/hotel/discount";
 import { nightlyRates, sumRates, toStored } from "@/lib/hotel/rates";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
+import { otaCountsChanged, siteChangedItself } from "@/lib/hotel/ota-counts";
 import { jsonError, requireAuth } from "@/lib/api";
 import { nextSeq } from "@/lib/counter";
 import {
@@ -257,6 +258,8 @@ export async function POST(request: Request) {
         });
         // OTA booking ab is booking se judi — room ab yahi booking rokti hai
         if (block) await tx.externalBlock.update({ where: { id: block.id }, data: { bookingId: created.id } });
+        // Booking.com / MMT ne khud becha — wahan ki ginti site ne khud ghata di (staff ko dobara na kahein)
+        else await siteChangedItself(tx, ctx.outletId, created.source, created.roomTypeId, checkIn, checkOut, -1);
 
         if (d.advance && d.advance.amount > 0) {
           await tx.bookingPayment.create({
@@ -277,6 +280,8 @@ export async function POST(request: Request) {
 
     // Aage ki booking — guest ko WhatsApp pe confirm (walk-in ko nahi, woh saamne hai)
     if (!d.walkIn) queueBookingWhatsApp(booking.id, "BOOKING_CONFIRM");
+    // Room bhara — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: { id: booking.id, bookingNumber: booking.bookingNumber, discountPending: booking.discountPending } });
   } catch (error) {
     if (error instanceof HotelError) return jsonError(error.message, error.status);

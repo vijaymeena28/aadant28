@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { safeEqual } from "@/lib/safe-equal";
 import { purgeOldIdPhotos } from "@/lib/hotel/retention";
 import { moveOldIdPhotos, sweepOrphanIdPhotos } from "@/lib/hotel/id-photo-store";
+import { db } from "@/lib/db";
+import { today } from "@/lib/hotel";
 
 // Purani photo Blob mein le jaane mein waqt lagta hai
 export const maxDuration = 60;
@@ -23,7 +25,12 @@ export async function GET(request: Request) {
       console.error("Sweep orphan ID photos error:", e);
       return 0;
     });
-    return NextResponse.json({ success: true, data: { idPhotosDeleted: deleted, idPhotosMovedToBlob: moved, orphanBlobPhotosDeleted: orphans } });
+    // OTA par ginti (haath wali) — beete dinon ki zaroorat nahi
+    const oldCounts = await db.otaCount.deleteMany({ where: { date: { lt: today() } } }).then((r) => r.count).catch((e) => {
+      console.error("Old OTA room counts cleanup error:", e);
+      return 0;
+    });
+    return NextResponse.json({ success: true, data: { idPhotosDeleted: deleted, idPhotosMovedToBlob: moved, orphanBlobPhotosDeleted: orphans, oldRoomCountsDeleted: oldCounts } });
   } catch (error) {
     console.error("Hotel cleanup cron error:", error);
     return NextResponse.json({ success: false, error: "Cleanup failed" }, { status: 500 });

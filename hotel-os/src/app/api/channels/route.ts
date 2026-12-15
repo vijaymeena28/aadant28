@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { appOrigin, newToken } from "@/lib/hotel/requests";
 import { syncImport } from "@/lib/hotel/ical";
+import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 // OTA calendar sync — har room ka export link (OTA ko do) + OTA ke import link (unki booking yahan room block kare)
 export async function GET(request: Request) {
@@ -62,6 +63,8 @@ export async function POST(request: Request) {
     if ((await db.roomCalendarImport.count({ where: { roomId: room.id } })) >= 5) return jsonError("At most 5 sites per room", 400);
     const imp = await db.roomCalendarImport.create({ data: { restaurantId: ctx.restaurantId, outletId: ctx.outletId, roomId: room.id, name: d.name, url: d.url.replace(/^webcal:/i, "https:") } });
     const r = await syncImport(imp.id);
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: r });
   } catch (error) {
     console.error("Add calendar import error:", error);
@@ -84,6 +87,8 @@ export async function PATCH(request: Request) {
       if (r.ok) ok++;
       else errors.push(r.error ?? "failed");
     }
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: { ok, failed: errors.length } });
   } catch (error) {
     console.error("Sync calendars error:", error);
@@ -100,6 +105,8 @@ export async function DELETE(request: Request) {
     const imp = await db.roomCalendarImport.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true } });
     if (!imp) return jsonError("Not found", 404);
     await db.$transaction([db.externalBlock.deleteMany({ where: { importId: imp.id } }), db.roomCalendarImport.delete({ where: { id: imp.id } })]);
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Delete calendar import error:", error);

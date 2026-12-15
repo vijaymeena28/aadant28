@@ -6,6 +6,7 @@ import { Copy, Globe, RefreshCw, Trash2 } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { api, btnPrimary, btnSoft, input, peekApi } from "@/lib/hotel/ui";
+import { OtaCounts } from "./ota-counts";
 import { OtaEmails } from "./ota-emails";
 import { SetupGuide } from "./setup-guide";
 
@@ -90,7 +91,7 @@ export default function ChannelsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 mb-1">OTA calendar sync</h1>
-          <p className="text-gray-500 text-sm">Airbnb, Booking.com, Agoda and other sites that support iCal. For MakeMyTrip / Goibibo, see the tips below.</p>
+          <p className="text-gray-500 text-sm">Airbnb, Booking.com, Agoda and other sites that support iCal. If a site counts rooms by room type (MakeMyTrip, or Booking.com with more than one room in a type), use Room counts below.</p>
         </div>
         {anyImports && <button disabled={busy} onClick={() => sync()} className={`${btnSoft} inline-flex items-center gap-2`}><RefreshCw className="w-4 h-4" aria-hidden="true" /> Sync all now</button>}
       </div>
@@ -106,13 +107,15 @@ export default function ChannelsPage() {
 
       <SetupGuide />
 
+      <OtaCounts />
+
       {/* MMT / Goibibo iCal nahi dete — bina channel manager ke double booking se bachne ke tips */}
       <details className="bg-amber-50 rounded-xl border border-amber-200 p-4 mb-4 text-sm text-gray-700">
         <summary className="font-semibold text-gray-900 cursor-pointer">Using MakeMyTrip / Goibibo? Avoid double bookings without a channel manager</summary>
         <ul className="mt-3 space-y-2 list-disc pl-5">
-          <li><b>Open only a few rooms there.</b> MakeMyTrip counts rooms by room type, not room number. If you have 5 Standard rooms, show only 2 on MakeMyTrip and keep those 2 for their guests.</li>
-          <li><b>Add their bookings here right away.</b> When the InGo-MMT app shows a new booking, add it in Bookings so the room is blocked here too.</li>
-          <li><b>Close rooms there when you fill up.</b> If walk-ins or other sites fill a room type for a date, lower that date&apos;s rooms in the InGo-MMT app. It takes a minute.</li>
+          <li><b>Keep all rooms open and use Room counts above.</b> When rooms here get booked or freed, we show the exact number to set in the InGo-MMT app.</li>
+          <li><b>Or open only a few rooms there.</b> MakeMyTrip counts rooms by room type, not room number. If you have 5 Standard rooms, show only 2 on MakeMyTrip and keep those 2 for their guests.</li>
+          <li><b>Add their bookings here right away.</b> When the InGo-MMT app shows a new booking, add it in Bookings with MakeMyTrip or Goibibo as the Source, so the room is blocked here too.</li>
         </ul>
         <p className="mt-3 text-xs text-gray-500">MakeMyTrip and Goibibo share one extranet (InGo-MMT), so doing this once covers both. A paid channel manager (like STAAH or eZee) can sync them automatically.</p>
       </details>

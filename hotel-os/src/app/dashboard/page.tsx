@@ -10,6 +10,7 @@ import { peekCache, putCache } from "@/lib/page-cache";
 import { usePendingPatches } from "@/lib/optimistic";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { WhatsAppTodo } from "./whatsapp-todo";
+import { OtaCountTodo } from "./ota-count-todo";
 import { ROOM_STATUS, api, btnPrimary, btnSoft, shortDate, type RoomStatus } from "@/lib/hotel/ui";
 
 interface BoardRoom {
@@ -222,6 +223,7 @@ export default function RoomBoardPage() {
         </div>
       )}
 
+      <OtaCountTodo />
       <WhatsAppTodo />
 
       {/* Room number / guest se dhoondo */}

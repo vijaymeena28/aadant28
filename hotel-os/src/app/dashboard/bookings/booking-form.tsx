@@ -36,6 +36,7 @@ export function BookingForm({
   initialRoomId,
   initialWalkIn,
   initialBlock,
+  initialSource,
   onClose,
 }: {
   today: string;
@@ -43,6 +44,8 @@ export function BookingForm({
   initialWalkIn?: boolean;
   // Airbnb / Booking.com ki booking ka guest — wahi room, check-out tak
   initialBlock?: { id: string; site: string; checkOut: string } | null;
+  // OTA ke booking email se — us site ka source (Booking.com / MakeMyTrip …)
+  initialSource?: string | null;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -60,7 +63,7 @@ export function BookingForm({
   const [extraBeds, setExtraBeds] = useState("0");
   // Meal plan — EP / CP / MAP / AP (room type pe jo milte hain)
   const [mealPlan, setMealPlan] = useState<MealPlan>("EP");
-  const [source, setSource] = useState(initialBlock ? "ONLINE" : "PHONE");
+  const [source, setSource] = useState(initialBlock ? "ONLINE" : initialSource && SOURCES.some((s) => s.value === initialSource) ? initialSource : "PHONE");
   const [notes, setNotes] = useState("");
   const [guest, setGuest] = useState({ phone: "", name: "", email: "", address: "", idType: "AADHAAR", idNumber: "" });
   // Guest ki ID ki photo (aage + peeche) — optional

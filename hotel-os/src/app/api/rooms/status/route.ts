@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { HotelError } from "@/lib/hotel";
 import { createTicket, openBlockingTicket } from "@/lib/hotel/tickets";
+import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 // Housekeeping — safai ho gayi (Ready), maintenance mein daalo / nikalo.
 // OCCUPIED sirf check-in / check-out se badalta hai, yahan se nahi.
@@ -66,6 +67,8 @@ export async function POST(request: Request) {
       },
     });
 
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     if (error instanceof HotelError) return jsonError(error.message, error.status);

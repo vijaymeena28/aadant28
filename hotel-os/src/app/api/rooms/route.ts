@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { ACTIVE_BOOKING } from "@/lib/hotel";
+import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 // Rooms + room types — setup page, housekeeping aur booking form sab yahi padhte hain
 export async function GET() {
@@ -105,6 +106,8 @@ export async function POST(request: Request) {
         floor: floor || null,
       })),
     });
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: { added: list.length } });
   } catch (error) {
     console.error("Add rooms error:", error);
@@ -149,6 +152,8 @@ export async function PATCH(request: Request) {
         roomTypeId: d.roomTypeId,
       },
     });
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     console.error("Update room error:", error);
@@ -171,6 +176,8 @@ export async function DELETE(request: Request) {
     if (busy > 0) return jsonError("This room has a current or upcoming booking. Move or cancel it first.", 400);
 
     await db.room.update({ where: { id: room.id }, data: { isActive: false } });
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Delete room error:", error);

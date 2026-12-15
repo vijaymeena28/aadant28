@@ -8,6 +8,7 @@ import { askDiscount, canGiveDiscount } from "@/lib/hotel/discount";
 import { getPaySettings, payOptions } from "@/lib/hotel/pay";
 import { nightlyRates, toStored } from "@/lib/hotel/rates";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
+import { otaCountsChanged, siteChangedItself } from "@/lib/hotel/ota-counts";
 import { readOtherGuests } from "@/lib/hotel/other-guests";
 import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 import {
@@ -302,6 +303,8 @@ export async function PATCH(request: Request, { params }: Params) {
             where: { id: b.id },
             data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: body.reason || null },
           });
+          // Booking.com / MMT ki booking cancel — site room khud wapas khol deti hai
+          await siteChangedItself(tx, ctx.outletId, b.source, b.roomTypeId, b.checkIn, b.checkOut, 1);
           return { message: "Booking cancelled" };
         }
 
@@ -416,6 +419,8 @@ export async function PATCH(request: Request, { params }: Params) {
 
     // Check-out ho gaya — guest ko bill ka link WhatsApp pe (review baad mein cron se)
     if (body.action === "checkout") queueBookingWhatsApp(id, "CHECKOUT_BILL");
+    // Room bhara / khaali hua — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     if (error instanceof HotelError) return jsonError(error.message, error.status);

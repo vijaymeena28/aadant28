@@ -60,6 +60,7 @@ export const HOTEL_HI: Record<string, string> = {
   "No-show": "नहीं आए",
   "Walk-in": "सीधे आए",
   "Online (OTA)": "ऑनलाइन (OTA)",
+  "Online (other site)": "ऑनलाइन (दूसरी साइट)",
   "Travel agent": "ट्रैवल एजेंट",
   "QR (self booking)": "QR (खुद बुकिंग)",
   Phone: "फ़ोन",
@@ -385,9 +386,18 @@ export const HOTEL_HI: Record<string, string> = {
   "Download your data": "अपना डेटा डाउनलोड करें",
   "Download Excel": "Excel डाउनलोड करें",
   "Preparing file…": "फ़ाइल बन रही है…",
+  // Room board — OTA साइट पर रूम की गिनती (हाथ से)
+  "Update room counts on OTA sites": "OTA साइट पर रूम की गिनती बदलें",
+  "Open the site's app or extranet, type the exact number shown for those dates, then tap Done.": "साइट का ऐप या एक्स्ट्रानेट खोलें, उन तारीखों के लिए दिखाया गया पूरा नंबर डालें, फिर “हो गया” दबाएँ।",
+  "All done": "सब हो गया",
+  "All future dates": "आगे की सारी तारीखें",
+  now: "अभी",
+  "Close (0)": "बंद करें (0)",
+  "up to date": "सब ठीक है",
 };
 
 export const HOTEL_HI_PATTERNS: [RegExp, string][] = [
+  [/^First time: on (.+), set the number below for every room type for all future dates \(use bulk edit for the next 12 months\)\. Then set the dates below and tap Done\.$/, "पहली बार: $1 पर हर रूम टाइप के लिए आगे की सारी तारीखों का नीचे दिया नंबर डालें (अगले 12 महीने, bulk edit से)। फिर नीचे की तारीखें डालकर “हो गया” दबाएँ।"],
   [/^Today, (.+) · tap a room for actions$/, "आज, $1 · काम के लिए रूम दबाएँ"],
   [/^(\d+) of (\d+) rooms$/, "$2 में से $1 रूम"],
   [/^(\d+) rooms?$/, "$1 रूम"],

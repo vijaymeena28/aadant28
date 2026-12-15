@@ -2262,6 +2262,47 @@ model OtaEmail {
   @@map("ota_emails")
 }
 
+// ─────────────── Hotel: OTA par room ki ginti haath se (bina channel manager) ───────────────
+// Hotel Booking.com / MMT pe asli ginti rakhta hai (Deluxe 30); app batata hai "ab ye number karo", staff wahan badalta hai
+
+// Har property ki setting
+model OtaCountSetting {
+  outletId     String    @id
+  restaurantId String
+  enabled      Boolean   @default(false)
+  // Jin sites pe ginti haath se — BOOKING_COM / MMT / AGODA
+  sites        String[]  @default([])
+  // Itne room har site se bahar rakho (aakhri room pe double booking se bachav)
+  keepBack     Int       @default(0)
+  // Kitne din aage tak ginti dekhni hai (30 / 60 / 90)
+  days         Int       @default(60)
+  // Site pe "aage ke saare din" wali ginti jo staff ne daal di — { BOOKING_COM: { <roomTypeId>: 30 } }
+  bases        Json?
+  // Kitne badlav baaki (badge ke liye — har badlav / har ghante dobara ginti)
+  pending      Int       @default(0)
+  // Agle 7 din ke badlav jinka phone alert ja chuka — "site|roomTypeId|date|number" (dobara na jaaye)
+  alerted      String[]  @default([])
+  checkedAt    DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@map("ota_count_settings")
+}
+
+// Site pe kisi din ki ginti jo base se alag hai (staff ne "Done" dabaya, ya site ne khud bechi)
+model OtaCount {
+  id         String   @id @default(uuid())
+  outletId   String
+  site       String
+  roomTypeId String
+  date       DateTime @db.Date
+  count      Int
+  updatedAt  DateTime @updatedAt
+
+  @@unique([outletId, site, roomTypeId, date])
+  @@index([outletId, site, date])
+  @@map("ota_counts")
+}
+
 // ===========================================
 // BILLIARD (billiard-os) — table pe game, har player ka alag timer
 // ===========================================

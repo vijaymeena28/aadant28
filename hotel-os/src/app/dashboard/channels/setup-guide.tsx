@@ -22,7 +22,7 @@ const SITES: { key: string; name: string; steps: React.ReactNode[]; note?: React
       <><b>Our calendar → Booking.com:</b> choose the room, press <b>Import calendar</b>, paste the room&apos;s link from <b>Copy our link</b> below and save.</>,
       <><b>Booking.com → here:</b> press <b>Export calendar</b> and copy the link. Below, press <b>Add site</b> on the same room, name it &ldquo;Booking.com&rdquo;, paste the link and save.</>,
     ],
-    note: <>Booking.com allows calendar sync only for a room type that has <b>one room</b>. If a room type has several rooms, use the MakeMyTrip tips below (open only a few rooms there).</>,
+    note: <>Booking.com allows calendar sync only for a room type that has <b>one room</b> (and at most 20 room types). If a room type has several rooms, do not use calendar sync for it: keep all its rooms open on Booking.com and use <b>Room counts</b> below.</>,
   },
   {
     key: "agoda",
@@ -32,7 +32,7 @@ const SITES: { key: string; name: string; steps: React.ReactNode[]; note?: React
       <><b>Our calendar → Agoda:</b> press <b>Import</b>, paste the room&apos;s link from <b>Copy our link</b> below and save.</>,
       <><b>Agoda → here:</b> copy Agoda&apos;s <b>Export</b> link. Below, press <b>Add site</b> on the same room, name it &ldquo;Agoda&rdquo;, paste the link and save.</>,
     ],
-    note: <>Calendar sync is mostly available for Agoda Homes listings. If you do not see it, ask your Agoda manager or use the MakeMyTrip tips below.</>,
+    note: <>Calendar sync is mostly available for Agoda Homes listings. For a hotel listing, use <b>Room counts</b> below instead.</>,
   },
 ];
 

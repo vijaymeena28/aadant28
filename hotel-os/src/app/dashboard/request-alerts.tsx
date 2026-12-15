@@ -11,7 +11,8 @@ import { usePolling } from "@/lib/use-polling";
 // Ginti event se sidebar aur Bookings tab tak jaati hai.
 
 export const REQUESTS_EVENT = "hotelos:requests";
-export type RequestCounts = { pending: number; toConfirm: number; service: number; discounts?: number; tickets?: number; stockLow?: number };
+// ota = OTA site pe room ki ginti badalni baaki (Booking.com / MMT, haath se)
+export type RequestCounts = { pending: number; toConfirm: number; service: number; discounts?: number; tickets?: number; stockLow?: number; ota?: number };
 
 const SOUND_KEY = "hotelos-sound";
 const RING_EVERY_MS = 5000;
@@ -101,12 +102,13 @@ export function RequestAlerts({ bookings, service, discounts = false }: { bookin
       const j = res.ok ? await res.json().catch(() => null) : null;
       return j?.success ? j.data : null;
     };
-    const [b, s, d, t, k] = await Promise.all([
+    const [b, s, d, t, k, o] = await Promise.all([
       bookings ? get("/hotel/api/booking-requests?count=1") : null,
       service ? get("/hotel/api/service-requests?count=1") : null,
       discounts ? get("/hotel/api/discount-requests?count=1") : null,
       service ? get("/hotel/api/maintenance?count=1") : null,
       service ? get("/hotel/api/stock?count=1") : null,
+      bookings ? get("/hotel/api/ota-counts?count=1") : null,
     ]);
     const next: RequestCounts = {
       pending: b?.pending ?? 0,
@@ -116,6 +118,7 @@ export function RequestAlerts({ bookings, service, discounts = false }: { bookin
       // Sirf badge — ghanti nahi
       tickets: t?.open ?? 0,
       stockLow: k?.low ?? 0,
+      ota: o?.pending ?? 0,
     };
     setCounts(next);
     window.dispatchEvent(new CustomEvent<RequestCounts>(REQUESTS_EVENT, { detail: next }));

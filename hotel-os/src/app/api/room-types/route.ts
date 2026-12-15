@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
+import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 // Room types (Deluxe / AC / Suite) — rate aur capacity. List /api/rooms deta hai.
 
@@ -57,6 +58,8 @@ export async function POST(request: Request) {
         sortOrder: count + 1,
       },
     });
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: roomType });
   } catch (error) {
     console.error("Create room type error:", error);
@@ -97,6 +100,8 @@ export async function PATCH(request: Request) {
         description: d.description === undefined ? undefined : d.description || null,
       },
     });
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     console.error("Update room type error:", error);
@@ -120,6 +125,8 @@ export async function DELETE(request: Request) {
     if (existing._count.rooms > 0) return jsonError("Please delete or move all rooms of this type first", 400);
 
     await db.roomType.update({ where: { id: existing.id }, data: { isActive: false } });
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Delete room type error:", error);

@@ -18,7 +18,8 @@ export const BLOCK_BUSY: Prisma.ExternalBlockWhereInput = {
 };
 
 export const ID_TYPES = ["AADHAAR", "DL", "PASSPORT", "VOTER", "OTHER"] as const;
-export const BOOKING_SOURCES = ["WALK_IN", "PHONE", "ONLINE", "AGENT", "QR", "OTHER"] as const;
+// BOOKING_COM / MAKEMYTRIP / GOIBIBO / AGODA — us site ki booking (OTA par ginti haath wali: site ne khud ginti ghatayi)
+export const BOOKING_SOURCES = ["WALK_IN", "PHONE", "ONLINE", "BOOKING_COM", "MAKEMYTRIP", "GOIBIBO", "AGODA", "AGENT", "QR", "OTHER"] as const;
 export const PAY_METHODS = ["CASH", "UPI", "CARD", "OTHER"] as const;
 
 // "2026-10-08" → us din ki UTC midnight (DB mein @db.Date)

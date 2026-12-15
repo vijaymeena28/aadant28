@@ -10,6 +10,7 @@ import { nightlyRates, sumRates, toStored } from "@/lib/hotel/rates";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
 import { readOtherGuests } from "@/lib/hotel/other-guests";
 import { MEAL_LABEL, isMealPlan, planRate } from "@/lib/hotel/meal-plans";
+import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -229,6 +230,8 @@ export async function PATCH(request: Request, { params }: Params) {
       data: { userId: ctx.userId, restaurantId: ctx.restaurantId, action: `BOOKING_REQUEST_${body.action.toUpperCase().replace("-", "_")}`, entity: "BookingRequest", entityId: id },
     });
     if ("bookingId" in result) queueBookingWhatsApp(result.bookingId, "BOOKING_CONFIRM");
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     if (error instanceof HotelError) return jsonError(error.message, error.status);

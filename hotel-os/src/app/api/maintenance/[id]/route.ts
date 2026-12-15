@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { HotelError } from "@/lib/hotel";
 import { releaseRoom } from "@/lib/hotel/tickets";
+import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 // Ticket: start (kaam shuru) / done (theek, kharcha) / cancel / assign / update
 const schema = z.discriminatedUnion("action", [
@@ -62,6 +63,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       if (t.roomId && t.blocksRoom) await releaseRoom(tx, t.roomId, t.id);
     });
 
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof HotelError) return jsonError(error.message, error.status);

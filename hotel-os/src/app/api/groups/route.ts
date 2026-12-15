@@ -6,6 +6,7 @@ import { nextSeq } from "@/lib/counter";
 import { HotelError, PAY_METHODS, clashMessage, cleanPhone, dateKey, findClash, lockRoom, nightsBetween, parseDateKey, today } from "@/lib/hotel";
 import { nightlyRates, toStored } from "@/lib/hotel/rates";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
+import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 // Group / company booking — ek group mein kai rooms (shaadi, tour, company). Har room ki alag booking, group se judi.
 
@@ -154,6 +155,8 @@ export async function POST(request: Request) {
 
     // Group ka ek hi confirm message — saare rooms us mein
     queueBookingWhatsApp(group.firstBookingId, "BOOKING_CONFIRM");
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: { id: group.id, groupNumber: group.groupNumber, firstBookingId: group.firstBookingId } });
   } catch (error) {
     if (error instanceof HotelError) return jsonError(error.message, error.status);

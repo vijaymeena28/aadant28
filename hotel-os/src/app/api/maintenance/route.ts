@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { createdIn, readRange } from "@/lib/hotel/date-range";
 import { createTicket } from "@/lib/hotel/tickets";
+import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 // Maintenance tickets — view=open (OPEN + IN_PROGRESS) | done. ?count=1 — khule tickets ki ginti
 export async function GET(request: Request) {
@@ -89,6 +90,8 @@ export async function POST(request: Request) {
       return jsonError("Staff member not found", 404);
     }
     const t = await db.$transaction((tx) => createTicket(tx, ctx, d));
+    // Room ki ginti badli — OTA par ginti (haath wali) dobara
+    otaCountsChanged(ctx.outletId);
     return NextResponse.json({ success: true, data: { ticketNumber: t.ticketNumber } });
   } catch (error) {
     console.error("Create ticket error:", error);
