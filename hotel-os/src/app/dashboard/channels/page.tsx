@@ -99,7 +99,7 @@ export default function ChannelsPage() {
         <p><b>1. Our calendar → the site:</b> copy the room&apos;s link and paste it in the site&apos;s &ldquo;Import calendar&rdquo;. Our bookings then block the room there.</p>
         <p><b>2. Site&apos;s calendar → here:</b> copy the site&apos;s &ldquo;Export calendar&rdquo; link and add it here. Their bookings block the room here.</p>
         <p className="text-xs text-gray-500">
-          Calendars here update by themselves once a day, and right away when you press <b>Sync</b>. Sites also take a few hours to read our calendar,
+          Calendars here update by themselves every hour, and right away when you press <b>Sync</b>. Sites also take a few hours to read our calendar,
           so press <b>Sync all now</b> when a site sends you a new booking and before giving a room to a walk-in.
         </p>
       </div>
