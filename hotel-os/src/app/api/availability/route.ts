@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { ACTIVE_BOOKING, BLOCK_BUSY, parseDateKey } from "@/lib/hotel";
+import { hourlyBusyForNights } from "@/lib/hotel/hourly-clash";
 
 // In dates pe kaunse rooms khaali — booking form ki room list
 // ?checkIn=2026-10-08&checkOut=2026-10-10&exclude=<bookingId> (booking badalte waqt apni booking na gine)
@@ -41,7 +42,9 @@ export async function GET(request: Request) {
       where: { start: { lt: checkOut }, end: { gt: checkIn }, roomId: { in: rooms.map((r) => r.id) }, ...BLOCK_BUSY, ...(block ? { id: { not: block } } : {}) },
       select: { roomId: true },
     });
-    const busy = new Set([...clashes.map((c) => c.roomId), ...external.map((e) => e.roomId)]);
+    // Ghante wale guest (hourly stay) — in dino ke samay mein
+    const hourly = await hourlyBusyForNights(db, rooms.map((r) => r.id), checkIn, checkOut);
+    const busy = new Set([...clashes.map((c) => c.roomId), ...external.map((e) => e.roomId), ...hourly]);
     rooms.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
 
     return NextResponse.json({

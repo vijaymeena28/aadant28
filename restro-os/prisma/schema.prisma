@@ -2303,6 +2303,88 @@ model OtaCount {
   @@map("ota_counts")
 }
 
+// ─────────────── Hotel: ghante wala stay (hourly / short stay) ───────────────
+// Purani Booking se bilkul alag. Dono sirf "room khaali hai ya nahi" mein ek doosre ko dekhte hain.
+
+// Branch ki setting — chalu / band + room type ke hisaab se ghante ke rate
+model HourlySetting {
+  outletId     String   @id
+  restaurantId String
+  enabled      Boolean  @default(false)
+  // { <roomTypeId>: { "3": 700, "4": 800, "6": 1200, "12": 1500 } } — na ho = woh slab nahi (GST alag)
+  rates        Json?
+  // Booked samay se itne minute zyada ruke toh agla slab nahi lagta
+  graceMinutes Int      @default(15)
+  updatedAt    DateTime @updatedAt
+
+  @@map("hourly_settings")
+}
+
+model HourlyStay {
+  id             String        @id @default(uuid())
+  restaurantId   String
+  outletId       String
+  // HS-0001 — branch ke hisaab se
+  stayNumber     String
+  guestId        String
+  roomId         String
+  roomTypeId     String
+  status         BookingStatus @default(RESERVED)
+  // WALK_IN / PHONE / OTHER
+  source         String        @default("WALK_IN")
+  // Booked aane / jaane ka samay
+  startAt        DateTime
+  endAt          DateTime
+  hours          Int
+  adults         Int           @default(1)
+  children       Int           @default(0)
+  // Booking ke waqt ka kiraya (slab ya staff ka likha), GST alag
+  rate           Decimal       @db.Decimal(10, 2)
+  notes          String?
+  checkedInAt    DateTime?
+  checkedOutAt   DateTime?
+  // Check-out pe final bill (tab tak null)
+  billNumber     String?
+  roomCharges    Decimal?      @db.Decimal(10, 2)
+  // Bill pe kiraye ka naam — "6-hour rate (stayed longer)"
+  rateLabel      String?
+  discount       Decimal       @default(0) @db.Decimal(10, 2)
+  servicePercent Decimal?      @db.Decimal(5, 2)
+  serviceCharge  Decimal?      @db.Decimal(10, 2)
+  taxPercent     Decimal?      @db.Decimal(5, 2)
+  taxAmount      Decimal?      @db.Decimal(10, 2)
+  total          Decimal?      @db.Decimal(10, 2)
+  createdById    String?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  payments HourlyPayment[]
+
+  @@unique([outletId, stayNumber])
+  @@index([outletId, startAt])
+  @@index([roomId, status])
+  @@index([guestId])
+  @@map("hourly_stays")
+}
+
+// Ghante wale stay ka paisa (advance / check-out pe)
+model HourlyPayment {
+  id          String        @id @default(uuid())
+  stayId      String
+  amount      Decimal       @db.Decimal(10, 2)
+  method      PaymentMethod
+  note        String?
+  createdById String?
+  createdAt   DateTime      @default(now())
+
+  stay HourlyStay @relation(fields: [stayId], references: [id], onDelete: Cascade)
+
+  @@index([stayId])
+  @@map("hourly_payments")
+}
+
 // ===========================================
 // BILLIARD (billiard-os) — table pe game, har player ka alag timer
 // ===========================================

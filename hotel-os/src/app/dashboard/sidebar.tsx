@@ -22,6 +22,7 @@ import { prefetchApi } from "@/lib/hotel/ui";
 const PAGE_DATA: Record<string, string> = {
   "/dashboard": "/hotel/api/board",
   "/dashboard/bookings": "/hotel/api/bookings?view=arrivals&q=",
+  "/dashboard/hourly": "/hotel/api/hourly",
   "/dashboard/bills": "/hotel/api/bills?view=final&q=",
   "/dashboard/room-service": "/hotel/api/service-requests?view=open",
   "/dashboard/groups": "/hotel/api/groups",

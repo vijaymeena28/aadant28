@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { ACTIVE_BOOKING } from "@/lib/hotel";
+import { HOURLY_ACTIVE } from "@/lib/hotel/hourly-clash";
 import { otaCountsChanged } from "@/lib/hotel/ota-counts";
 
 // Rooms + room types — setup page, housekeeping aur booking form sab yahi padhte hain
@@ -174,6 +175,9 @@ export async function DELETE(request: Request) {
 
     const busy = await db.booking.count({ where: { roomId: room.id, status: { in: [...ACTIVE_BOOKING] } } });
     if (busy > 0) return jsonError("This room has a current or upcoming booking. Move or cancel it first.", 400);
+    // Ghante wala guest (hourly stay) — abhi ruka ya aane wala
+    const hourly = await db.hourlyStay.count({ where: { roomId: room.id, status: { in: [...HOURLY_ACTIVE] } } });
+    if (hourly > 0) return jsonError("This room has a current or upcoming hourly stay. Check it out or cancel it first.", 400);
 
     await db.room.update({ where: { id: room.id }, data: { isActive: false } });
     // Room ki ginti badli — OTA par ginti (haath wali) dobara

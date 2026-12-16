@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, Search } from "lucide-react";
+import { CalendarDays, Clock, Search } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
 import { peekCache, putCache } from "@/lib/page-cache";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
@@ -70,6 +70,16 @@ function Bookings() {
   const [data, setData] = useState<{ bookings: Row[]; today: string } | null>(() => peekCache(cacheKey) ?? null);
   const [loading, setLoading] = useState(true);
 
+  // Ghante wale stay chalu hain? (tab hi "Hourly booking" button)
+  const [hourlyOn, setHourlyOn] = useState(() => peekCache<boolean>("hotel-hourly-on") ?? false);
+  useEffect(() => {
+    api<{ enabled: boolean }>("/hotel/api/hourly/settings").then((r) => {
+      if (!r.ok) return;
+      setHourlyOn(r.data.enabled);
+      putCache("hotel-hourly-on", r.data.enabled);
+    });
+  }, []);
+
   // ?new=1 (sidebar / room board se) — form khula
   const showForm = params.get("new") === "1";
   const closeForm = () => router.replace("/dashboard/bookings");
@@ -93,7 +103,15 @@ function Bookings() {
           <h1 className="text-2xl font-bold text-gray-900 mb-1">Bookings</h1>
           <p className="text-gray-500 text-sm">Reservations, guests in house and past stays</p>
         </div>
-        <Link href="/dashboard/bookings?new=1" className={btnPrimary}>+ New booking</Link>
+        <div className="flex flex-wrap gap-2">
+          {/* Ghante wala stay — sirf jab owner ne chalu kiya ho (alag page, ye list nahi badalti) */}
+          {hourlyOn && (
+            <Link href="/dashboard/hourly?new=1" className="px-4 py-2.5 border-2 border-[#1E6FD9] text-[#1558B0] hover:bg-[#E8F3FE] font-semibold rounded-lg text-sm inline-flex items-center gap-1.5">
+              <Clock className="w-4 h-4" aria-hidden="true" /> Hourly booking
+            </Link>
+          )}
+          <Link href="/dashboard/bookings?new=1" className={btnPrimary}>+ New booking</Link>
+        </div>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3 mb-4">

@@ -1,5 +1,5 @@
 // Hotel ka sidebar menu
-import { BadgePercent, BarChart3, Boxes, Building2, Globe, CalendarRange, PackageSearch, Users, Wrench, BookOpen, BedDouble, ClipboardList, CalendarCheck, CalendarDays, CreditCard, LayoutGrid, MessageSquareHeart, QrCode, Receipt, ConciergeBell, Settings, Sparkle, Store, UserCog, Wallet } from "lucide-react";
+import { BadgePercent, BarChart3, Boxes, Building2, Globe, CalendarRange, PackageSearch, Users, Wrench, BookOpen, BedDouble, ClipboardList, CalendarCheck, CalendarDays, Clock, CreditCard, LayoutGrid, MessageSquareHeart, QrCode, Receipt, ConciergeBell, Settings, Sparkle, Store, UserCog, Wallet } from "lucide-react";
 import type { NavGroup } from "./nav-types";
 
 export const HOTEL_NAV: NavGroup[] = [
@@ -8,6 +8,7 @@ export const HOTEL_NAV: NavGroup[] = [
     items: [
       { name: "Room board", href: "/dashboard", icon: LayoutGrid, section: "frontdesk", tone: "bg-blue-50 text-blue-600" },
       { name: "Bookings", href: "/dashboard/bookings", icon: CalendarDays, section: "frontdesk", tone: "bg-emerald-50 text-emerald-600" },
+      { name: "Hourly stays", href: "/dashboard/hourly", icon: Clock, section: "frontdesk", tone: "bg-sky-50 text-sky-700" },
       { name: "Bills", href: "/dashboard/bills", icon: Receipt, section: "frontdesk", tone: "bg-cyan-50 text-cyan-700" },
       { name: "Room service", href: "/dashboard/room-service", icon: ConciergeBell, section: "housekeeping", tone: "bg-orange-50 text-orange-600" },
       { name: "Group bookings", href: "/dashboard/groups", icon: Users, section: "frontdesk", tone: "bg-teal-50 text-teal-600" },

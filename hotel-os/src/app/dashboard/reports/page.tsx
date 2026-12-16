@@ -7,6 +7,7 @@ import { ClipboardList, FileSpreadsheet, Receipt } from "lucide-react";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { api, btnPrimary, btnSoft, inr, shortDate, peekApi } from "@/lib/hotel/ui";
 import { DateFilter, type DateRange } from "../date-filter";
+import { HourlyReport } from "./hourly-report";
 
 // Reports — kamai (check-out hue bills), occupancy, average rate, source, payment ka tareeka, roz ka hisaab, GST Excel
 interface Report {
@@ -164,6 +165,9 @@ export default function ReportsPage() {
               <li><b>Money received</b> — payments taken that day (advance, in between or at check-out).</li>
             </ul>
           </section>
+
+          {/* Ghante wale stays — alag hissa, upar ki ginti mein nahi judta */}
+          <HourlyReport from={r.from} to={r.to} />
         </>
       )}
     </div>

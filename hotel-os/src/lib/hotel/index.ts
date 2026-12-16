@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { todayKey } from "@/lib/time";
 import { extrasTax, readBreakup, roomTax, type SavedBreakup, type TaxSettings } from "@/lib/hotel/tax";
+import { hourlyClashForNights } from "@/lib/hotel/hourly-clash";
 
 // Hotel ka saara hisaab — raat ginna, GST slab, room lock, overlap check, bill
 
@@ -88,12 +89,16 @@ export async function findClash(
     where: { roomId, start: { lt: checkOut }, end: { gt: checkIn }, ...BLOCK_BUSY, ...(excludeBlockId ? { id: { not: excludeBlockId } } : {}) },
     select: { start: true, end: true, summary: true, importId: true },
   });
-  if (!ext) return null;
-  const src = await tx.roomCalendarImport.findUnique({ where: { id: ext.importId }, select: { name: true } });
-  return { bookingNumber: src?.name ?? "Other site", checkIn: ext.start, checkOut: ext.end, guest: { name: ext.summary || "booked outside" } };
+  if (ext) {
+    const src = await tx.roomCalendarImport.findUnique({ where: { id: ext.importId }, select: { name: true } });
+    return { bookingNumber: src?.name ?? "Other site", checkIn: ext.start, checkOut: ext.end, guest: { name: ext.summary || "booked outside" } };
+  }
+  // Ghante wala guest (hourly stay) — in dino ke samay mein isi room mein
+  return hourlyClashForNights(tx, roomId, checkIn, checkOut);
 }
 
-export function clashMessage(c: { bookingNumber: string; checkIn: Date; checkOut: Date; guest: { name: string } }) {
+export function clashMessage(c: { bookingNumber: string; checkIn: Date; checkOut: Date; guest: { name: string }; text?: string }) {
+  if (c.text) return c.text;
   return `Room is already booked ${dateKey(c.checkIn)} to ${dateKey(c.checkOut)} (${c.bookingNumber}, ${c.guest.name})`;
 }
 
