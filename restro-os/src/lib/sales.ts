@@ -96,6 +96,25 @@ export async function cityPartnerIn(city: string, exceptAgentId?: string) {
   return other ? other.user.name : null;
 }
 
+// Yahi login kisi business (ya admin) ka bhi hai? Sales team ke banaye account mein signupProduct nahi hota aur
+// koi business / plan nahi. Aise "saajha" login pe sales ka Turn off / New password / Delete business ko nahi chhoota.
+export async function loginIsShared(userId: string) {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { isSaasAdmin: true, signupProduct: true, _count: { select: { restaurantUsers: true } } },
+  });
+  if (!user) return false;
+  if (user.isSaasAdmin || user.signupProduct || user._count.restaurantUsers > 0) return true;
+  return !!(await db.subscription.findFirst({ where: { userId }, select: { id: true } }));
+}
+
+// Is email ka account pehle se hai — usme sales partner jud sakta hai ya nahi. null = jud sakta hai
+export async function existingLoginProblem(user: { id: string; isActive: boolean }): Promise<string | null> {
+  if (!user.isActive) return "This email cannot be used. Please use another email.";
+  if (await db.salesAgent.findUnique({ where: { userId: user.id }, select: { id: true } })) return "This email is already in the AADANT28 sales team.";
+  return null;
+}
+
 // Appointment ki tareekh se gine mahine (terms: "Months are counted from your date of appointment")
 function addMonthsClamped(d: Date, months: number) {
   const x = new Date(d);
@@ -325,6 +344,8 @@ export async function agentReport(agentId: string) {
       upiId: agent.upiId,
       note: agent.note,
       mustChangePassword: agent.mustChangePassword,
+      // Yahi login business ka bhi hai — admin page pe New password / email badalna band
+      sharedLogin: await loginIsShared(agent.userId),
       isActive: agent.isActive && agent.user.isActive,
       createdAt: agent.createdAt,
     },

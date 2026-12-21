@@ -34,9 +34,9 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   try {
     if (!(await rateLimit(`sales-join-send:ip:${clientIp(request)}`, 10, 60 * 60_000))) return jsonError("Too many tries. Please try again later.", 429);
-    const checked = await checkJoinForm((await params).token, await request.json().catch(() => null));
+    const checked = await checkJoinForm((await params).token, await request.json().catch(() => null), clientIp(request));
     if (!checked.ok) return jsonError(checked.error, checked.status);
-    const { invite, data, city } = checked;
+    const { invite, data, city, existing } = checked;
 
     // Email pe bheja code — sahi ho tabhi (email usi ka hai)
     if (await signupCodeOn()) {
@@ -54,7 +54,8 @@ export async function POST(request: Request, { params }: Params) {
       data: {
         status: "SUBMITTED",
         email: data.email,
-        passwordHash: await bcrypt.hash(data.password, 12),
+        // Pehle se bana account (business) — password wahi rehta hai, yahan kuch nahi rakhte (null = "usi account mein jodo")
+        passwordHash: existing ? null : await bcrypt.hash(data.password, 12),
         city: city || null,
         address: data.address || null,
         pan: data.pan || null,
@@ -69,7 +70,7 @@ export async function POST(request: Request, { params }: Params) {
       },
     });
     if (!count) return jsonError(inviteProblem(await findInvite((await params).token)) || "This link is not valid.", 410);
-    return NextResponse.json({ success: true, data: { name: invite.name, email: data.email } });
+    return NextResponse.json({ success: true, data: { name: invite.name, email: data.email, existing } });
   } catch (error) {
     console.error("Sales join form failed:", error);
     return jsonError("Something went wrong. Please try again.", 500);

@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { rateLimit, clientIp, loginLocked, noteLoginFail } from "@/lib/rate-limit";
+import { loginIsShared } from "@/lib/sales";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().min(1).max(200),
@@ -96,9 +97,10 @@ export async function POST(request: Request) {
     await session.save();
 
     // AADANT28 sales team ka member — login page usse Sales page pe bhejta hai
-    const isSales =
-      user.restaurantUsers.length === 0 &&
-      !!(await db.salesAgent.findFirst({ where: { userId: user.id, isActive: true }, select: { id: true } }));
+    // hasSales = sales panel hai (business bhi ho sakta hai) — Sales login page isi se Sales page pe bhejta hai.
+    // isSales = sirf sales ka login (koi business / sign-up nahi) — aam login page bhi Sales page pe bhejta hai.
+    const hasSales = !!(await db.salesAgent.findFirst({ where: { userId: user.id, isActive: true }, select: { id: true } }));
+    const isSales = hasSales && user.restaurantUsers.length === 0 && !(await loginIsShared(user.id));
 
     return NextResponse.json({
       success: true,
@@ -109,6 +111,7 @@ export async function POST(request: Request) {
         hasRestaurant: user.restaurantUsers.length > 0,
         isAdmin: user.isSaasAdmin,
         isSales,
+        hasSales,
       },
     });
   } catch (error) {

@@ -36,7 +36,7 @@ export default function SalesJoinPage() {
   const [verify, setVerify] = useState<{ token: string; email: string } | null>(null);
   const [code, setCode] = useState("");
   const [resendIn, setResendIn] = useState(0);
-  const [done, setDone] = useState<{ name: string; email: string } | null>(null);
+  const [done, setDone] = useState<{ name: string; email: string; existing?: boolean } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -137,8 +137,8 @@ export default function SalesJoinPage() {
         <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-500 mb-3" aria-hidden="true" />
         <h1 className="text-xl font-bold text-gray-900 mb-2">Thank you, {done.name}. Your request is sent.</h1>
         <p className="text-gray-600 text-sm">
-          The AADANT28 team will check your details. When your request is accepted, you can log in on the sales login page with <b className="break-all">{done.email}</b> and the
-          password you just made. Your partner code will be in your panel.
+          The AADANT28 team will check your details. When your request is accepted, you can log in on the sales login page with <b className="break-all">{done.email}</b> and{" "}
+          {done.existing ? "the same password as your AADANT28 account" : "the password you just made"}. Your partner code will be in your panel.
         </p>
         <Link href="/sales/login" className="inline-block mt-5 text-sm font-semibold text-[#1558B0] underline">
           Sales login page
@@ -231,13 +231,16 @@ export default function SalesJoinPage() {
           Email * <span className="font-normal text-xs text-gray-500">(this is your login ID, we send a code to it)</span>
           <input required type="email" autoCapitalize="none" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} className={input} />
         </label>
+        <p className="sm:col-span-2 text-xs text-gray-500 -mt-1">
+          Already use AADANT28 for your own business? You can give the same email. Then enter the password of that account below, and you keep one login for both.
+        </p>
         <label className={label}>
           Password * <span className="font-normal text-xs text-gray-500">(at least 8 letters)</span>
-          <input required type="password" minLength={8} autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} className={input} />
+          <input required type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} className={input} />
         </label>
         <label className={label}>
           Password again *
-          <input required type="password" minLength={8} autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} className={input} />
+          <input required type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} className={input} />
         </label>
       </fieldset>
 
@@ -283,11 +286,7 @@ export default function SalesJoinPage() {
         <label className="flex items-start gap-2.5 text-sm text-gray-700">
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 rounded border-gray-300" />
           <span>
-            I have read these terms and I agree to them, and to the{" "}
-            <a href="/privacy" target="_blank" rel="noopener" className="text-[#1E6FD9] underline">
-              Privacy Policy
-            </a>
-            .
+            I have read these terms and I agree to them.
           </span>
         </label>
       </fieldset>

@@ -25,6 +25,8 @@ export interface JoinRequest {
   upiId: string | null;
   submittedAt: string | null;
   termsAgreedAt: string | null;
+  // Is email ka AADANT28 account (business) pehle se hai — usi login mein judega
+  sameLogin: boolean;
 }
 export interface JoinLink {
   id: string;
@@ -39,6 +41,7 @@ export interface Accepted {
   email: string;
   phone: string;
   code: string;
+  sameLogin?: boolean;
 }
 
 const input = "w-full h-10 px-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]";
@@ -242,6 +245,7 @@ export function JoinRequests({
                   <p className="font-semibold text-gray-900 flex flex-wrap items-center gap-2">
                     {r.name}
                     <span className={`text-xs font-semibold rounded-full px-2 py-0.5 ${typeBadge(r.type)}`}>{partnerLabel(r.type)}</span>
+                    {r.sameLogin && <span className="text-xs font-semibold rounded-full px-2 py-0.5 bg-emerald-100 text-emerald-800">Has an AADANT28 business account</span>}
                   </p>
                   <p className="text-sm text-gray-500">
                     {r.phone}

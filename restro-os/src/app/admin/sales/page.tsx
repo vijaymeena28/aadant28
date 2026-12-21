@@ -35,7 +35,7 @@ export default function AdminSalesTeam() {
   const [form, setForm] = useState<AgentFormValue>(EMPTY_AGENT);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [created, setCreated] = useState<{ name: string; email: string; phone: string; code: string; password?: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; email: string; phone: string; code: string; password?: string; sameLogin?: boolean } | null>(null);
   // Join link — bhejo, woh form bhare, phir yahan Accept / Reject
   const [linking, setLinking] = useState(false);
   const [requests, setRequests] = useState<JoinRequest[]>([]);

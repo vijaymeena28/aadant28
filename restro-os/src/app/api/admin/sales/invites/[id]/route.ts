@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/admin";
 import { logAdmin } from "@/lib/admin-log";
 import { BUSINESS } from "@/lib/business";
 import { emailLayout, sendEmail } from "@/lib/email";
-import { cityPartnerIn, newAgentCode } from "@/lib/sales";
+import { cityPartnerIn, existingLoginProblem, newAgentCode } from "@/lib/sales";
 import { cleanCity, isPartnerType, partnerLabel } from "@/lib/sales-types";
 import { agentRulesSchema } from "../../schemas";
 
@@ -65,9 +65,15 @@ export async function PATCH(request: Request, { params }: Params) {
 
     // Accept — yahin account, sales person aur pakka code banta hai
     const email = invite.email;
-    if (!email || !invite.passwordHash) return jsonError("This request is incomplete. Please reject it and send a new link.", 400);
-    if (await db.user.findUnique({ where: { email }, select: { id: true } })) {
-      return jsonError("This email now has an AADANT28 account. Please reject this request and send a new link for another email.", 400);
+    if (!email) return jsonError("This request is incomplete. Please reject it and send a new link.", 400);
+    // passwordHash nahi = form mein pehle se bane account (business) ka password diya tha — usi account mein sales partner judta hai
+    const sameLogin = !invite.passwordHash;
+    const account = await db.user.findUnique({ where: { email }, select: { id: true, isActive: true, phone: true } });
+    if (sameLogin) {
+      const problem = account ? await existingLoginProblem(account) : "The account of this email is not there any more.";
+      if (problem) return jsonError(`${problem} Please reject this request and send a new link.`, 400);
+    } else if (account) {
+      return jsonError("This email now has an AADANT28 account. Please reject this request and send a new link.", 400);
     }
     if (!(await db.plan.findUnique({ where: { id: body.planId }, select: { id: true } }))) return jsonError("Plan not found", 400);
     const type = isPartnerType(invite.type) ? invite.type : "SALES_PARTNER";
@@ -80,6 +86,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
     const code = await newAgentCode(invite.name);
     const passwordHash = invite.passwordHash;
+    const existingUser = sameLogin ? account : null;
     const agent = await db.$transaction(async (tx) => {
       // Do baar Accept dab jaaye toh doosra yahin ruk jaaye
       const { count } = await tx.salesInvite.updateMany({
@@ -87,7 +94,9 @@ export async function PATCH(request: Request, { params }: Params) {
         data: { status: "ACCEPTED", decidedAt: new Date(), decidedBy: auth.admin.email, ...WIPE },
       });
       if (!count) return null;
-      const user = await tx.user.create({ data: { name: invite.name, email, phone: invite.phone, password: passwordHash } });
+      // Purana account: naam / password wahi rehta hai (business ka login hai) — sirf khaali mobile bharte hain
+      if (existingUser && !existingUser.phone) await tx.user.update({ where: { id: existingUser.id }, data: { phone: invite.phone } });
+      const user = existingUser ?? (await tx.user.create({ data: { name: invite.name, email, phone: invite.phone, password: passwordHash! } }));
       const created = await tx.salesAgent.create({
         data: {
           userId: user.id,
@@ -118,13 +127,14 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!agent) return jsonError("This request is already accepted or rejected", 400);
 
     await log("SALES_INVITE_ACCEPT", {
-      agentId: agent.id, name: invite.name, email, phone: invite.phone, type, city: city || null, firstPercent: body.firstPercent,
+      agentId: agent.id, name: invite.name, email, phone: invite.phone, type, city: city || null, sameLogin, firstPercent: body.firstPercent,
       renewPercent: agent.renewPercent, monthlyMonths: body.monthlyMonths, yearlyPayments: body.yearlyPayments, code, planId: body.planId, days: body.days,
     });
 
     // Khabar email se bhi (na jaaye toh bhi Accept ho chuka — admin WhatsApp se bhej sakta hai)
     const base = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, "");
     const loginUrl = `${base}/sales/login`;
+    const passwordLine = sameLogin ? `the same as your ${BUSINESS.brand} account` : "the one you chose in the form";
     await sendEmail(
       email,
       `Your ${BUSINESS.brand} sales account is approved`,
@@ -132,15 +142,15 @@ export async function PATCH(request: Request, { params }: Params) {
         "Your sales account is approved",
         `<p>Hi ${escapeHtml(invite.name)},</p>
          <p>Welcome to ${BUSINESS.brand} as a ${partnerLabel(type)}. Your account is ready.</p>
-         <p>Log in here: <a href="${loginUrl}">${loginUrl}</a><br>Email: ${escapeHtml(email)}<br>Password: the one you chose in the form</p>
+         <p>Log in here: <a href="${loginUrl}">${loginUrl}</a><br>Email: ${escapeHtml(email)}<br>Password: ${passwordLine}</p>
          <p>Your partner code:</p>
          <p style="font-size:26px;font-weight:bold;letter-spacing:3px;margin:12px 0">${code}</p>
          <p>Give this code to a new business. When they register with it, the business is counted as yours.</p>`
       ),
-      `Hi ${invite.name},\n\nWelcome to ${BUSINESS.brand} as a ${partnerLabel(type)}. Your account is ready.\n\nLog in: ${loginUrl}\nEmail: ${email}\nPassword: the one you chose in the form\n\nYour partner code: ${code}\nGive this code to a new business. When they register with it, the business is counted as yours.`
+      `Hi ${invite.name},\n\nWelcome to ${BUSINESS.brand} as a ${partnerLabel(type)}. Your account is ready.\n\nLog in: ${loginUrl}\nEmail: ${email}\nPassword: ${passwordLine}\n\nYour partner code: ${code}\nGive this code to a new business. When they register with it, the business is counted as yours.`
     ).catch((err) => console.error("Sales approval email error:", err));
 
-    return NextResponse.json({ success: true, data: { message: `${invite.name} is added`, id: agent.id, name: invite.name, email, phone: invite.phone, code } });
+    return NextResponse.json({ success: true, data: { message: `${invite.name} is added`, id: agent.id, name: invite.name, email, phone: invite.phone, code, sameLogin } });
   } catch (error) {
     console.error("Sales join request update failed:", error);
     return jsonError("Could not save", 500);

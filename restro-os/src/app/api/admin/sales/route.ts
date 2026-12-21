@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
 import { logAdmin } from "@/lib/admin-log";
-import { PRODUCT_LABEL, cityPartnerIn, newAgentCode, syncCommissions, tempPassword } from "@/lib/sales";
+import { PRODUCT_LABEL, cityPartnerIn, existingLoginProblem, newAgentCode, syncCommissions, tempPassword } from "@/lib/sales";
 import { getSalesTerms } from "@/lib/sales-terms";
 import { cleanCity } from "@/lib/sales-types";
 import { agentDetailsSchema, agentRulesSchema, nameSchema, phoneSchema } from "./schemas";
@@ -76,6 +76,8 @@ export async function GET() {
           .map((i) => ({
             id: i.id, type: i.type, name: i.name, phone: i.phone, email: i.email, city: i.city, address: i.address, pan: i.pan,
             bankName: i.bankName, bankAccount: i.bankAccount, bankIfsc: i.bankIfsc, upiId: i.upiId, submittedAt: i.submittedAt, termsAgreedAt: i.termsAgreedAt,
+            // Is email ka AADANT28 account (business) pehle se hai — usi login mein judega
+            sameLogin: !i.passwordHash,
           })),
         links: invites.filter((i) => i.status === "SENT").map((i) => ({ id: i.id, type: i.type, name: i.name, phone: i.phone, expiresAt: i.expiresAt, createdAt: i.createdAt })),
         // Accept ke form mein pehle se bhara % (terms ka pehle mahine wala)
@@ -108,8 +110,11 @@ export async function POST(request: Request) {
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Please check the details", 400);
     const d = parsed.data;
 
-    if (await db.user.findUnique({ where: { email: d.email }, select: { id: true } })) {
-      return jsonError("This email already has an AADANT28 account. Please use another email.", 400);
+    // Is email ka account (business) pehle se hai — usi mein sales partner judta hai: naam / password wahi, naya password nahi banta
+    const account = await db.user.findUnique({ where: { email: d.email }, select: { id: true, isActive: true, phone: true } });
+    if (account) {
+      const problem = await existingLoginProblem(account);
+      if (problem) return jsonError(problem, 400);
     }
     if (!(await db.plan.findUnique({ where: { id: d.planId }, select: { id: true } }))) return jsonError("Plan not found", 400);
     const city = cleanCity(d.city);
@@ -119,12 +124,11 @@ export async function POST(request: Request) {
       if (taken) return jsonError(`${city} already has a City Sales Partner (${taken}). Only one is allowed in a city.`, 400);
     }
 
-    const password = tempPassword();
+    const password = account ? undefined : tempPassword();
     const code = await newAgentCode(d.name);
     const agent = await db.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: { name: d.name, email: d.email, phone: d.phone, password: await bcrypt.hash(password, 12) },
-      });
+      if (account && !account.phone) await tx.user.update({ where: { id: account.id }, data: { phone: d.phone } });
+      const user = account ?? (await tx.user.create({ data: { name: d.name, email: d.email, phone: d.phone, password: await bcrypt.hash(password!, 12) } }));
       const created = await tx.salesAgent.create({
         data: {
           userId: user.id,
@@ -141,6 +145,8 @@ export async function POST(request: Request) {
           bankIfsc: d.bankIfsc || null,
           upiId: d.upiId || null,
           note: d.note || null,
+          // Purana account apna hi password chalata hai
+          mustChangePassword: !account,
           createdBy: auth.admin.email,
         },
       });
@@ -154,9 +160,9 @@ export async function POST(request: Request) {
     // Password, PAN, bank — record mein nahi
     await logAdmin(request, auth.admin.id, "SALES_CREATE", "SalesAgent", agent.id, {
       name: d.name, email: d.email, phone: d.phone, type: d.type, city: city || null, firstPercent: d.firstPercent, renewPercent: agent.renewPercent,
-      monthlyMonths: d.monthlyMonths, yearlyPayments: d.yearlyPayments, code, planId: d.planId, days: d.days,
+      monthlyMonths: d.monthlyMonths, yearlyPayments: d.yearlyPayments, code, planId: d.planId, days: d.days, sameLogin: !!account,
     });
-    return NextResponse.json({ success: true, data: { id: agent.id, name: d.name, email: d.email, phone: d.phone, code, password } });
+    return NextResponse.json({ success: true, data: { id: agent.id, name: d.name, email: d.email, phone: d.phone, code, password, sameLogin: !!account } });
   } catch (error) {
     console.error("Sales person create failed:", error);
     return jsonError("Could not create the sales person", 500);

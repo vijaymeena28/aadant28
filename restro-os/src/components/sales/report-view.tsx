@@ -26,6 +26,8 @@ export interface SalesReport {
     upiId: string | null;
     note?: string | null;
     mustChangePassword: boolean;
+    // Yahi login kisi business ka bhi hai
+    sharedLogin: boolean;
     isActive: boolean;
     createdAt: string;
   };

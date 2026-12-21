@@ -13,6 +13,7 @@ import { userHasAccess } from "@/lib/subscription";
 import { getMembership } from "@/lib/api";
 import { resolveOutlet, type OutletInfo } from "@/lib/outlets";
 import { Hourglass, Lock } from "lucide-react";
+import { loginIsShared } from "@/lib/sales";
 
 // AADANT28 app (PWA) — sirf owner/staff wale pages pe install ho sake
 export const metadata: Metadata = {
@@ -74,8 +75,9 @@ export default async function DashboardLayout({
     if (!me || !sessionIsCurrent(session, me)) {
       redirect("/login");
     }
-    // Sales team ka account — restaurant nahi banata, apna Sales page
-    if (await db.salesAgent.findUnique({ where: { userId: session.userId }, select: { id: true } })) {
+    // Sirf sales team ka account — restaurant nahi banata, apna Sales page.
+    // Yahi login kisi business ka bhi ho (sales partner + owner) toh aam owner jaisa hi chalta hai.
+    if ((await db.salesAgent.findUnique({ where: { userId: session.userId }, select: { id: true } })) && !(await loginIsShared(session.userId))) {
       redirect("/sales");
     }
   }

@@ -12,7 +12,7 @@ export async function POST(request: Request, { params }: Params) {
   try {
     const ip = clientIp(request);
     if (!(await rateLimit(`sales-join-check:ip:${ip}`, 30, 60 * 60_000))) return jsonError("Too many tries. Please try again later.", 429);
-    const checked = await checkJoinForm((await params).token, await request.json().catch(() => null));
+    const checked = await checkJoinForm((await params).token, await request.json().catch(() => null), ip);
     if (!checked.ok) return jsonError(checked.error, checked.status);
     const { invite, data } = checked;
 

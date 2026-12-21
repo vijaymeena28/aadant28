@@ -1,6 +1,8 @@
+import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { cityPartnerIn, inviteProblem, inviteTokenHash } from "@/lib/sales";
+import { loginLocked, noteLoginFail } from "@/lib/rate-limit";
+import { cityPartnerIn, existingLoginProblem, inviteProblem, inviteTokenHash } from "@/lib/sales";
 import { cleanCity } from "@/lib/sales-types";
 import { cannotReceiveMail, emailProblem } from "@/lib/signup-checks";
 import { agentDetailsSchema } from "@/app/api/admin/sales/schemas";
@@ -11,7 +13,8 @@ import { agentDetailsSchema } from "@/app/api/admin/sales/schemas";
 export const joinFormSchema = z
   .object({
     email: z.string().trim().toLowerCase().email("Please enter a valid email").max(200),
-    password: z.string().min(8, "Password must be at least 8 characters").max(100),
+    // Naye account ka password 8+ (neeche jaanch); purane account ka apna password jitna bhi ho
+    password: z.string().min(1, "Please enter a password").max(100),
     agree: z.literal(true, { message: "Please tick the box to agree to the terms" }),
     // Email pe aaya 6 ank ka code + "code bhejo" ka diya token (form bhejte waqt)
     code: z.string().trim().max(10).optional(),
@@ -26,11 +29,12 @@ export async function findInvite(token: string) {
   return db.salesInvite.findUnique({ where: { tokenHash: inviteTokenHash(token) } });
 }
 
+// existing = is email ka AADANT28 account pehle se hai (business) aur usi ka password diya — Accept pe usi mein sales partner judega
 type Checked =
-  | { ok: true; invite: NonNullable<Awaited<ReturnType<typeof findInvite>>>; data: JoinForm; city: string }
+  | { ok: true; invite: NonNullable<Awaited<ReturnType<typeof findInvite>>>; data: JoinForm; city: string; existing: boolean }
   | { ok: false; error: string; status: number };
 
-export async function checkJoinForm(token: string, body: unknown): Promise<Checked> {
+export async function checkJoinForm(token: string, body: unknown, ip: string): Promise<Checked> {
   const invite = await findInvite(token);
   const problem = inviteProblem(invite);
   if (!invite || problem) return { ok: false, error: problem || "This link is not valid.", status: 410 };
@@ -47,16 +51,35 @@ export async function checkJoinForm(token: string, body: unknown): Promise<Check
     }
   }
 
-  const bad = emailProblem(data.email);
-  if (bad) return { ok: false, error: bad, status: 400 };
   const [user, other] = await Promise.all([
-    db.user.findUnique({ where: { email: data.email }, select: { id: true } }),
+    db.user.findUnique({ where: { email: data.email }, select: { id: true, password: true, isActive: true } }),
     db.salesInvite.findFirst({ where: { email: data.email, status: "SUBMITTED", id: { not: invite.id } }, select: { id: true } }),
   ]);
-  if (user || other) return { ok: false, error: "This email is already used on AADANT28. Please use another email.", status: 409 };
+  if (other) return { ok: false, error: "A request with this email is already waiting. Please use another email.", status: 409 };
+
+  // Business wala email — chalega, par usi account ka password dena hoga (koi aur us email se request na bheje).
+  // Galat password ki ginti login jaisi hi (isi email pe isi network se 8).
+  if (user) {
+    const problem = await existingLoginProblem(user);
+    if (problem) return { ok: false, error: problem, status: 409 };
+    if (await loginLocked(data.email, ip)) return { ok: false, error: "Too many wrong passwords. Please wait 15 minutes and try again.", status: 429 };
+    if (!(await bcrypt.compare(data.password, user.password))) {
+      await noteLoginFail(data.email, ip);
+      return {
+        ok: false,
+        error: "This email already has an AADANT28 account. Please enter the password of that account in both password boxes. You will use the same email and password for the sales login.",
+        status: 400,
+      };
+    }
+    return { ok: true, invite, data, city, existing: true };
+  }
+
+  if (data.password.length < 8) return { ok: false, error: "Password must be at least 8 characters", status: 400 };
+  const bad = emailProblem(data.email);
+  if (bad) return { ok: false, error: bad, status: 400 };
   if (await cannotReceiveMail(data.email)) {
     return { ok: false, error: "This email address can't receive mail. Please check the spelling.", status: 400 };
   }
 
-  return { ok: true, invite, data, city };
+  return { ok: true, invite, data, city, existing: false };
 }

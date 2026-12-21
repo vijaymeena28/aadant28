@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { forgetMembership, jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
 import { logAdmin } from "@/lib/admin-log";
-import { PRODUCT_LABEL, agentReport, cityPartnerIn, newAgentCode, syncCommissions, tempPassword } from "@/lib/sales";
+import { PRODUCT_LABEL, agentReport, cityPartnerIn, loginIsShared, newAgentCode, syncCommissions, tempPassword } from "@/lib/sales";
 import { cleanCity } from "@/lib/sales-types";
 import { agentDetailsSchema, agentRulesSchema, nameSchema, phoneSchema } from "../schemas";
 
@@ -48,6 +48,7 @@ const actionSchema = z.discriminatedUnion("action", [
     .merge(agentDetailsSchema),
   z.object({ action: z.literal("setActive"), isActive: z.boolean() }),
   z.object({ action: z.literal("resetPassword") }),
+  z.object({ action: z.literal("delete") }),
   z.object({
     action: z.literal("createCode"),
     planId: z.string().min(1, "Please choose a plan"),
@@ -96,8 +97,12 @@ export async function PATCH(request: Request, { params }: Params) {
 
     switch (body.action) {
       case "update": {
-        if (body.email !== agent.user.email && (await db.user.findUnique({ where: { email: body.email }, select: { id: true } }))) {
-          return jsonError("This email already has an AADANT28 account. Please use another email.", 400);
+        if (body.email !== agent.user.email) {
+          // Yahi email business ka login bhi hai — yahan se badle toh business ka login bhi badal jaata
+          if (await loginIsShared(agent.userId)) return jsonError("This email is also the login of a business. It cannot be changed here.", 400);
+          if (await db.user.findUnique({ where: { email: body.email }, select: { id: true } })) {
+            return jsonError("This email already has an AADANT28 account. Please use another email.", 400);
+          }
         }
         const city = cleanCity(body.city);
         if (body.type === "CITY_PARTNER") {
@@ -142,20 +147,60 @@ export async function PATCH(request: Request, { params }: Params) {
           const taken = await cityPartnerIn(agent.city, id);
           if (taken) return jsonError(`${agent.city} now has another City Sales Partner (${taken}). Turn that one off first, or change the type here.`, 400);
         }
-        // Band = login band; uske code bhi nahi chalte (trial.ts sales person dekhta hai) — purana hisaab rehta hai
+        // Band = sales panel band; uske code bhi nahi chalte (trial.ts sales person dekhta hai) — purana hisaab rehta hai.
+        // Sirf sales ka login ho toh login bhi band. Yahi login business ka bhi ho toh business chalta rehta hai.
+        const shared = await loginIsShared(agent.userId);
         await db.$transaction([
           db.salesAgent.update({ where: { id }, data: { isActive: body.isActive } }),
-          db.user.update({
-            where: { id: agent.userId },
-            data: body.isActive ? { isActive: true } : { isActive: false, sessionVersion: { increment: 1 } },
-          }),
+          ...(shared
+            ? []
+            : [
+                db.user.update({
+                  where: { id: agent.userId },
+                  data: body.isActive ? { isActive: true } : { isActive: false, sessionVersion: { increment: 1 } },
+                }),
+              ]),
         ]);
         forgetMembership(agent.userId);
-        await log(body.isActive ? "SALES_ON" : "SALES_OFF");
-        return ok(body.isActive ? "Account turned on" : "Account turned off — login and codes stopped");
+        await log(body.isActive ? "SALES_ON" : "SALES_OFF", { sharedLogin: shared });
+        if (body.isActive) return ok("Account turned on");
+        return ok(shared ? "Sales account turned off. The sales panel and codes stopped; the business login still works." : "Account turned off — login and codes stopped");
+      }
+
+      case "delete": {
+        // Paise ka record (commission / payment) ho toh delete nahi — hisaab aur TDS ke liye rehna chahiye; Turn off karo
+        await syncCommissions(id);
+        const [commissions, payouts] = await Promise.all([db.salesCommission.count({ where: { agentId: id } }), db.salesPayout.count({ where: { agentId: id } })]);
+        if (commissions || payouts) {
+          return jsonError(`${agent.user.name} has commission or payment records, so this account cannot be deleted. Please turn it off instead.`, 400);
+        }
+        const shared = await loginIsShared(agent.userId);
+        const codes = await db.trialCode.findMany({ where: { salesAgentId: id }, select: { id: true, _count: { select: { redemptions: true } } } });
+        const usedCodes = codes.filter((c) => c._count.redemptions > 0).map((c) => c.id);
+        const unusedCodes = codes.filter((c) => c._count.redemptions === 0).map((c) => c.id);
+        await db.$transaction(async (tx) => {
+          // Jis code se koi business register hua — code band + kisi ke naam nahi (business normal grahak). Bina use ka code hat jaata hai.
+          await tx.trialCode.updateMany({ where: { id: { in: usedCodes } }, data: { salesAgentId: null, isActive: false } });
+          await tx.trialCode.deleteMany({ where: { id: { in: unusedCodes } } });
+          await tx.salesInvite.deleteMany({ where: { agentId: id } });
+          await tx.salesAgent.delete({ where: { id } });
+          // Sirf sales ka login — poora hata do. Business ka bhi login ho toh usse kuch nahi hota.
+          if (!shared) {
+            await tx.passwordResetToken.deleteMany({ where: { userId: agent.userId } });
+            await tx.pushSubscription.deleteMany({ where: { userId: agent.userId } });
+            await tx.user.delete({ where: { id: agent.userId } });
+          }
+        });
+        forgetMembership(agent.userId);
+        await log("SALES_DELETE", { name: agent.user.name, type: agent.type, city: agent.city, loginDeleted: !shared, codesTurnedOff: usedCodes.length, codesDeleted: unusedCodes.length });
+        return ok(shared ? `${agent.user.name} is removed from the sales team. Their business login still works.` : `${agent.user.name}'s sales account is deleted`, { deleted: true });
       }
 
       case "resetPassword": {
+        // Yahi password business ka bhi hai — yahan se naya bane toh business ka login bhi badal jaata
+        if (await loginIsShared(agent.userId)) {
+          return jsonError("This login is also used for a business. They can make a new password with \"Forgot password\" on the login page.", 400);
+        }
         const password = tempPassword();
         await db.$transaction([
           db.user.update({ where: { id: agent.userId }, data: { password: await bcrypt.hash(password, 12), sessionVersion: { increment: 1 } } }),

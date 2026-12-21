@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, KeyRound, Power } from "lucide-react";
+import { ArrowLeft, Copy, KeyRound, Power, Trash2 } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { ClientsList, CommissionList, PayoutList, TotalsCards, card, fmtDate, inr, sectionTitle, type SalesReport } from "@/components/sales/report-view";
 import { isPartnerType, partnerLabel } from "@/lib/sales-types";
@@ -40,6 +40,7 @@ const toForm = (a: SalesReport["agent"]): AgentFormValue => ({
 // Ek sales person — details / deal badlo, code, clients, commission, payment
 export default function AdminSalesPerson() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [d, setD] = useState<Detail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [form, setForm] = useState<AgentFormValue>(EMPTY_AGENT);
@@ -82,8 +83,9 @@ export default function AdminSalesPerson() {
         return null;
       }
       toast.success(j.data.message);
-      await load();
-      return j.data as { message: string; password?: string; code?: string };
+      // Delete ho gaya — ye page ab nahi hai
+      if (!j.data.deleted) await load();
+      return j.data as { message: string; password?: string; code?: string; deleted?: boolean };
     } catch {
       toast.error("Network problem — please try again");
       return null;
@@ -121,10 +123,22 @@ export default function AdminSalesPerson() {
   };
   const toggleActive = async () => {
     const msg = a.isActive
-      ? `Turn off ${a.name}'s account? Login and their codes stop. Their old clients and commission stay.`
+      ? a.sharedLogin
+        ? `Turn off ${a.name}'s sales account? The sales panel and their codes stop. Their business login keeps working. Their old clients and commission stay.`
+        : `Turn off ${a.name}'s account? Login and their codes stop. Their old clients and commission stay.`
       : `Turn on ${a.name}'s account again? Login and codes start working.`;
     if (!(await confirmDialog(msg))) return;
     act({ action: "setActive", isActive: !a.isActive });
+  };
+
+  const remove = async () => {
+    const linked = d.clients.length ? ` ${d.clients.length} business${d.clients.length === 1 ? "" : "es"} registered with their code will no longer be linked to anyone.` : "";
+    const msg = a.sharedLogin
+      ? `Delete ${a.name}'s sales account? They are removed from the sales team and their codes stop.${linked} Their business login keeps working. This cannot be undone.`
+      : `Delete ${a.name}'s sales account? Their login is deleted and their codes stop.${linked} This cannot be undone.`;
+    if (!(await confirmDialog(msg))) return;
+    const r = await act({ action: "delete" });
+    if (r?.deleted) router.replace("/admin/sales");
   };
 
   const createCode = async (e: React.FormEvent) => {
@@ -175,6 +189,7 @@ export default function AdminSalesPerson() {
               {a.phone} · {a.email}
               {a.city ? ` · ${a.city}` : ""} · joined {fmtDate(a.createdAt)}
               {a.mustChangePassword ? " · has not set own password yet" : ""}
+              {a.sharedLogin ? " · same login as their business account" : ""}
             </p>
             <p className="text-sm text-gray-500">
               Month {d.period.number} ({fmtDate(d.period.start)} to {fmtDate(d.period.end)}): <b className="text-gray-900">{d.period.sales} of {d.period.target} sales</b>
@@ -182,9 +197,11 @@ export default function AdminSalesPerson() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={resetPassword} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg border bg-white text-sm font-medium">
-              <KeyRound className="w-4 h-4" aria-hidden="true" /> New password
-            </button>
+            {!a.sharedLogin && (
+              <button type="button" disabled={busy} onClick={resetPassword} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg border bg-white text-sm font-medium">
+                <KeyRound className="w-4 h-4" aria-hidden="true" /> New password
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
@@ -192,6 +209,9 @@ export default function AdminSalesPerson() {
               className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-lg border text-sm font-medium ${a.isActive ? "bg-white text-red-600 border-red-200" : "bg-emerald-600 text-white"}`}
             >
               <Power className="w-4 h-4" aria-hidden="true" /> {a.isActive ? "Turn off" : "Turn on"}
+            </button>
+            <button type="button" disabled={busy} onClick={remove} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg border border-red-200 bg-white text-sm font-medium text-red-600">
+              <Trash2 className="w-4 h-4" aria-hidden="true" /> Delete
             </button>
           </div>
         </div>

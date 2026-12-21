@@ -123,6 +123,11 @@ export function AgentForm({
           Mobile *
           <input required inputMode="numeric" placeholder="10-digit number" value={f.phone} onChange={(e) => set({ phone: e.target.value })} className={input} />
         </label>
+        {withCode && (
+          <p className="sm:col-span-3 text-xs text-gray-500">
+            If this email already has an AADANT28 business account, the sales account is added to that login. The person keeps their own name and password, and no new password is made.
+          </p>
+        )}
       </fieldset>
 
       <fieldset className="grid sm:grid-cols-4 gap-3">
@@ -206,14 +211,15 @@ export function AgentForm({
 }
 
 // Naya account / naya password — ek hi baar dikhta hai; copy ya WhatsApp karke sales person ko bhejo
-// password nahi = join link se aaya (password usne khud banaya)
-export function LoginDetails({ title, name, email, phone, password, code }: { title: string; name: string; email: string; phone?: string | null; password?: string; code?: string }) {
+// password nahi = join link se aaya (password usne khud banaya); sameLogin = pehle se bane business account mein juda (wahi password)
+export function LoginDetails({ title, name, email, phone, password, code, sameLogin }: { title: string; name: string; email: string; phone?: string | null; password?: string; code?: string; sameLogin?: boolean }) {
+  const ownPassword = sameLogin ? "the same as your AADANT28 account" : "the one you chose in the form";
   const text = () =>
     [
       `Hello ${name}, your AADANT28 sales account is ready.`,
       `Login: ${window.location.origin}/sales/login`,
       `Email: ${email}`,
-      password ? `Password: ${password}` : "Password: the one you chose in the form",
+      password ? `Password: ${password}` : `Password: ${ownPassword}`,
       code ? `Your trial code: ${code}` : "",
       password ? "Please change the password after you log in." : "",
     ]
@@ -231,7 +237,11 @@ export function LoginDetails({ title, name, email, phone, password, code }: { ti
     <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-5">
       <p className="font-bold text-emerald-900">{title}</p>
       <p className="text-sm text-emerald-900/80 mb-3">
-        {password ? "This password is shown only now. Send it to the sales person." : "They log in with the email and password they filled in the form. Send them the code."}
+        {password
+          ? "This password is shown only now. Send it to the sales person."
+          : sameLogin
+            ? "This email already had an AADANT28 account, so the sales account is added to it. They log in with the same email and password. Send them the code."
+            : "They log in with the email and password they filled in the form. Send them the code."}
       </p>
       <dl className="grid sm:grid-cols-2 gap-2 text-sm">
         <div>

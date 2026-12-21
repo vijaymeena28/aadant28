@@ -24,7 +24,7 @@ export default function SalesLoginPage() {
       }
       clearPageCache();
       // Sales team ka nahi — apne business / admin pe
-      const dest = data.data.isSales ? "/sales" : data.data.isAdmin && !data.data.hasRestaurant ? "/admin" : "/dashboard";
+      const dest = data.data.hasSales ? "/sales" : data.data.isAdmin && !data.data.hasRestaurant ? "/admin" : "/dashboard";
       window.location.assign(dest);
     } catch {
       setError("Something went wrong. Please try again.");
