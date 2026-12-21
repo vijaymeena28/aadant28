@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { getSession, sessionIsCurrent } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DashboardSidebar } from "./sidebar";
+import { hotelPreview } from "@/lib/hotel/preview";
 import { trainingWelcomeFor } from "@/lib/tutorials";
 import { LogoutButton } from "./logout-button";
 import { PRODUCT } from "@/lib/product";
@@ -130,6 +131,7 @@ export default async function DashboardLayout({
         restaurantName={session.restaurantName || null}
         role={role}
         locked={!hasAccess}
+        preview={!!session.restaurantId && hasAccess && (await hotelPreview(session.restaurantId))}
         outlets={outletLocked ? [] : outlets.map((o) => ({ id: o.id, name: o.name }))}
         currentOutlet={outlet ? { id: outlet.id, name: outlet.name } : null}
       />

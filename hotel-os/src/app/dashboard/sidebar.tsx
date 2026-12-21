@@ -54,6 +54,8 @@ interface SidebarProps {
   role: string;
   canApprove?: boolean;
   locked?: boolean;
+  // Preview wale hotel — "My Website" jaisi nayi cheezein dikhein
+  preview?: boolean;
   // Multi-branch — khaali = badal nahi sakte
   outlets?: { id: string; name: string }[];
   currentOutlet?: { id: string; name: string } | null;
@@ -63,7 +65,7 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 }
 
-export function DashboardSidebar({ userName, restaurantName, role, canApprove = false, locked, outlets = [], currentOutlet = null, welcomeUserId = null }: SidebarProps) {
+export function DashboardSidebar({ userName, restaurantName, role, canApprove = false, locked, preview = false, outlets = [], currentOutlet = null, welcomeUserId = null }: SidebarProps) {
   const home = homeFor(role);
   const pathname = usePathname();
   const router = useRouter();
@@ -158,7 +160,7 @@ export function DashboardSidebar({ userName, restaurantName, role, canApprove = 
 
   // Plan active nahi — sirf Subscription
   const visible = (item: Item) =>
-    locked ? item.section === "subscription" : canAccess(role, item.section) && (item.href !== "/dashboard/approvals" || canApprove);
+    locked ? item.section === "subscription" : canAccess(role, item.section) && (item.href !== "/dashboard/approvals" || canApprove) && (!item.preview || preview);
   const groups = HOTEL_NAV.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
   const canSettings = !locked && canAccess(role, "settings");
   const canBook = !locked && canAccess(role, "frontdesk");

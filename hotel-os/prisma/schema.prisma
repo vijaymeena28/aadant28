@@ -86,25 +86,27 @@ enum KOTStatus {
 }
 
 model User {
-  id             String   @id @default(uuid())
-  email          String   @unique
+  id             String        @id @default(uuid())
+  email          String        @unique
   password       String
   name           String
   phone          String?
-  isSaasAdmin    Boolean  @default(false)
-  isActive       Boolean  @default(true)
+  isSaasAdmin    Boolean       @default(false)
+  isActive       Boolean       @default(true)
   // Password badalne pe +1 — purane device ke login cookie apne aap invalid
-  sessionVersion Int      @default(0)
+  sessionVersion Int           @default(0)
   // Kis app se register hua (gym / hotel / restaurant / billiard) — admin "New Signups" ke liye; purane = null
   signupProduct  BusinessType?
   // Ad se aaya toh kahan se (utm_source; fbclid = "facebook") aur kaunsa campaign — admin "New Signups" mein
   signupSource   String?
   signupCampaign String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   restaurantUsers RestaurantUser[]
   auditLogs       AuditLog[]
+  // AADANT28 sales team ka member ho toh (admin banata hai)
+  salesAgent      SalesAgent?
 
   @@map("users")
 }
@@ -216,6 +218,8 @@ model Outlet {
   city           String?
   phone          String?
   isActive       Boolean  @default(true)
+  // Billiard — owner ke alawa staff ko aaj ka sale / collection dikhe? (owner tay kare; default nahi)
+  staffSeeSales  Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -283,6 +287,10 @@ model Table {
   gameCapRate     Decimal? @db.Decimal(10, 2)
   // Poore game ka kam se kam bill (0 = nahi)
   gameMinCharge   Decimal  @default(0) @db.Decimal(10, 2)
+  // Paisa kaise: PLAYER = har player ka apna timer / TABLE = poori table ka ek timer (rate flat) / FRAME = har frame ka fix rate
+  gameMode        String   @default("PLAYER")
+  // FRAME mode — ek frame ka rate
+  gameFrameRate   Decimal? @db.Decimal(10, 2)
   createdAt       DateTime @default(now())
 
   outlet       Outlet          @relation(fields: [outletId], references: [id], onDelete: Cascade)
@@ -765,23 +773,152 @@ model Coupon {
 // ===========================================
 
 model TrialCode {
-  id        String    @id @default(uuid())
-  code      String    @unique
-  planId    String
-  days      Int       @default(7)
-  maxUses   Int? // null = unlimited
-  usedCount Int       @default(0)
-  expiresAt DateTime? // is date ke baad code nahi chalega
-  isActive  Boolean   @default(true)
-  note      String?
-  createdBy String
-  createdAt DateTime  @default(now())
+  id           String    @id @default(uuid())
+  code         String    @unique
+  planId       String
+  days         Int       @default(7)
+  maxUses      Int? // null = unlimited
+  usedCount    Int       @default(0)
+  expiresAt    DateTime? // is date ke baad code nahi chalega
+  isActive     Boolean   @default(true)
+  note         String?
+  createdBy    String
+  createdAt    DateTime  @default(now())
+  // Sales person ka code — isse register hua client usi ke naam (commission)
+  salesAgentId String?
 
   plan        Plan               @relation(fields: [planId], references: [id])
   allowed     TrialCodeAllowed[]
   redemptions TrialRedemption[]
+  salesAgent  SalesAgent?        @relation(fields: [salesAgentId], references: [id])
 
+  @@index([salesAgentId])
   @@map("trial_codes")
+}
+
+// ===========================================
+// SALES TEAM — AADANT28 ke sales person. Admin account banata hai (email + mobile se), uske naam ka trial code;
+// us code se register hua client (TrialRedemption) us sales person ka. Client ki payment pe commission.
+// ===========================================
+
+model SalesAgent {
+  id                 String    @id @default(uuid())
+  userId             String    @unique
+  // CITY_PARTNER (ek city mein ek hi) ya SALES_PARTNER
+  type               String    @default("SALES_PARTNER")
+  // Join link se aaya — form mein terms pe "I agree" kab kiya
+  termsAgreedAt      DateTime?
+  // Deal — pehli payment pe %, renewal pe %
+  firstPercent       Decimal   @db.Decimal(5, 2)
+  renewPercent       Decimal   @db.Decimal(5, 2)
+  // Saal se chhota plan (monthly) — client ki pehli payment se itne mahine tak commission
+  monthlyMonths      Int       @default(12)
+  // Saal ya bada plan (yearly) — kul itni payments tak commission
+  yearlyPayments     Int       @default(2)
+  city               String?
+  address            String?
+  pan                String?
+  // Commission bhejne ke liye
+  bankName           String?
+  bankAccount        String?
+  bankIfsc           String?
+  upiId              String?
+  note               String?
+  // Admin ka diya temporary password — pehli baar login pe badalna zaroori
+  mustChangePassword Boolean   @default(true)
+  isActive           Boolean   @default(true)
+  createdBy          String
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user        User              @relation(fields: [userId], references: [id])
+  trialCodes  TrialCode[]
+  commissions SalesCommission[]
+  payouts     SalesPayout[]
+
+  @@map("sales_agents")
+}
+
+// Join link — admin naam + mobile + type ke saath link banata hai (ek baar, 24 ghante). Sales person form bharta hai
+// (email, password, city, PAN / bank) → status SUBMITTED → admin Accept kare tabhi User + SalesAgent + code banta hai.
+// Reject pe password / PAN / bank yahan se hata dete hain.
+model SalesInvite {
+  id            String    @id @default(uuid())
+  // Link ka token database mein nahi — sirf uska sha256
+  tokenHash     String    @unique
+  type          String
+  name          String
+  phone         String
+  expiresAt     DateTime
+  // SENT → SUBMITTED → ACCEPTED / REJECTED; CANCELLED = admin ne link band kiya
+  status        String    @default("SENT")
+  email         String?
+  passwordHash  String?
+  city          String?
+  address       String?
+  pan           String?
+  bankName      String?
+  bankAccount   String?
+  bankIfsc      String?
+  upiId         String?
+  // Form bharte waqt jo terms dikhi thi (saboot) aur kab maani
+  termsAgreed   String?   @db.Text
+  termsAgreedAt DateTime?
+  submittedAt   DateTime?
+  decidedAt     DateTime?
+  decidedBy     String?
+  // Accept ke baad bana sales person
+  agentId       String?
+  createdBy     String
+  createdAt     DateTime  @default(now())
+
+  @@index([status])
+  @@map("sales_invites")
+}
+
+// Har client payment ka commission — payment ke waqt ka % yahin likha rehta hai (baad mein % badle toh purana nahi badalta).
+// subscriptionId null = admin ne haath se joda / ghataya (bonus / katauti)
+model SalesCommission {
+  id             String        @id @default(uuid())
+  agentId        String
+  subscriptionId String?       @unique
+  clientUserId   String?
+  product        BusinessType?
+  // FIRST | RENEWAL | ADJUSTMENT
+  kind           String
+  // Client ne kitna diya (adjustment mein 0)
+  baseAmount     Decimal       @default(0) @db.Decimal(10, 2)
+  percent        Decimal       @default(0) @db.Decimal(5, 2)
+  amount         Decimal       @db.Decimal(10, 2)
+  note           String?
+  // Payment kab hui
+  paidAt         DateTime
+  createdBy      String?
+  createdAt      DateTime      @default(now())
+
+  agent SalesAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, paidAt])
+  @@map("sales_commissions")
+}
+
+// Sales person ko diya gaya commission ka paisa
+model SalesPayout {
+  id        String   @id @default(uuid())
+  agentId   String
+  amount    Decimal  @db.Decimal(10, 2)
+  paidOn    DateTime
+  // UPI / BANK / CASH
+  method    String   @default("UPI")
+  reference String?
+  note      String?
+  createdBy String
+  createdAt DateTime @default(now())
+
+  agent SalesAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, paidOn])
+  @@map("sales_payouts")
 }
 
 // Purana allow-list (ab use nahi hota) — table data ke saath rakhi hai, baad mein hata sakte hain
@@ -1260,7 +1397,8 @@ model ContactRequest {
   id         String   @id @default(uuid())
   name       String
   phone      String
-  restaurant String?
+  restaurant String? // business ka naam (restaurant, hotel, club ya gym)
+  business   String? // RESTAURANT | HOTEL | BILLIARD | GYM
   topic      String
   message    String
   status     String   @default("NEW") // NEW | CONTACTED | CLOSED
@@ -1672,7 +1810,10 @@ model GuestDocument {
   // Kis guest ki photo — 0 = main guest, 1.. = otherGuests[n-1]
   guestIndex Int      @default(0)
   mimeType   String
-  data       Bytes
+  // Purani photo yahan database mein (data). Nayi photo Vercel Blob mein taale (AES-256-GCM) ke saath —
+  // yahan sirf uska pata (blobUrl), data khaali. hotel-os/src/lib/hotel/id-photo-store.ts
+  data       Bytes?
+  blobUrl    String?
   createdAt  DateTime @default(now())
 
   request BookingRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
@@ -2163,6 +2304,129 @@ model OtaEmail {
   @@map("ota_emails")
 }
 
+// ─────────────── Hotel: OTA par room ki ginti haath se (bina channel manager) ───────────────
+// Hotel Booking.com / MMT pe asli ginti rakhta hai (Deluxe 30); app batata hai "ab ye number karo", staff wahan badalta hai
+
+// Har property ki setting
+model OtaCountSetting {
+  outletId     String    @id
+  restaurantId String
+  enabled      Boolean   @default(false)
+  // Jin sites pe ginti haath se — BOOKING_COM / MMT / AGODA
+  sites        String[]  @default([])
+  // Itne room har site se bahar rakho (aakhri room pe double booking se bachav)
+  keepBack     Int       @default(0)
+  // Kitne din aage tak ginti dekhni hai (30 / 60 / 90)
+  days         Int       @default(60)
+  // Site pe "aage ke saare din" wali ginti jo staff ne daal di — { BOOKING_COM: { <roomTypeId>: 30 } }
+  bases        Json?
+  // Kitne badlav baaki (badge ke liye — har badlav / har ghante dobara ginti)
+  pending      Int       @default(0)
+  // Agle 7 din ke badlav jinka phone alert ja chuka — "site|roomTypeId|date|number" (dobara na jaaye)
+  alerted      String[]  @default([])
+  checkedAt    DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@map("ota_count_settings")
+}
+
+// Site pe kisi din ki ginti jo base se alag hai (staff ne "Done" dabaya, ya site ne khud bechi)
+model OtaCount {
+  id         String   @id @default(uuid())
+  outletId   String
+  site       String
+  roomTypeId String
+  date       DateTime @db.Date
+  count      Int
+  updatedAt  DateTime @updatedAt
+
+  @@unique([outletId, site, roomTypeId, date])
+  @@index([outletId, site, date])
+  @@map("ota_counts")
+}
+
+// ─────────────── Hotel: ghante wala stay (hourly / short stay) ───────────────
+// Purani Booking se bilkul alag. Dono sirf "room khaali hai ya nahi" mein ek doosre ko dekhte hain.
+
+// Branch ki setting — chalu / band + room type ke hisaab se ghante ke rate
+model HourlySetting {
+  outletId     String   @id
+  restaurantId String
+  enabled      Boolean  @default(false)
+  // { <roomTypeId>: { "3": 700, "4": 800, "6": 1200, "12": 1500 } } — na ho = woh slab nahi (GST alag)
+  rates        Json?
+  // Booked samay se itne minute zyada ruke toh agla slab nahi lagta
+  graceMinutes Int      @default(15)
+  updatedAt    DateTime @updatedAt
+
+  @@map("hourly_settings")
+}
+
+model HourlyStay {
+  id             String        @id @default(uuid())
+  restaurantId   String
+  outletId       String
+  // HS-0001 — branch ke hisaab se
+  stayNumber     String
+  guestId        String
+  roomId         String
+  roomTypeId     String
+  status         BookingStatus @default(RESERVED)
+  // WALK_IN / PHONE / OTHER
+  source         String        @default("WALK_IN")
+  // Booked aane / jaane ka samay
+  startAt        DateTime
+  endAt          DateTime
+  hours          Int
+  adults         Int           @default(1)
+  children       Int           @default(0)
+  // Booking ke waqt ka kiraya (slab ya staff ka likha), GST alag
+  rate           Decimal       @db.Decimal(10, 2)
+  notes          String?
+  checkedInAt    DateTime?
+  checkedOutAt   DateTime?
+  // Check-out pe final bill (tab tak null)
+  billNumber     String?
+  roomCharges    Decimal?      @db.Decimal(10, 2)
+  // Bill pe kiraye ka naam — "6-hour rate (stayed longer)"
+  rateLabel      String?
+  discount       Decimal       @default(0) @db.Decimal(10, 2)
+  servicePercent Decimal?      @db.Decimal(5, 2)
+  serviceCharge  Decimal?      @db.Decimal(10, 2)
+  taxPercent     Decimal?      @db.Decimal(5, 2)
+  taxAmount      Decimal?      @db.Decimal(10, 2)
+  total          Decimal?      @db.Decimal(10, 2)
+  createdById    String?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  payments HourlyPayment[]
+
+  @@unique([outletId, stayNumber])
+  @@index([outletId, startAt])
+  @@index([roomId, status])
+  @@index([guestId])
+  @@map("hourly_stays")
+}
+
+// Ghante wale stay ka paisa (advance / check-out pe)
+model HourlyPayment {
+  id          String        @id @default(uuid())
+  stayId      String
+  amount      Decimal       @db.Decimal(10, 2)
+  method      PaymentMethod
+  note        String?
+  createdById String?
+  createdAt   DateTime      @default(now())
+
+  stay HourlyStay @relation(fields: [stayId], references: [id], onDelete: Cascade)
+
+  @@index([stayId])
+  @@map("hourly_payments")
+}
+
 // ===========================================
 // BILLIARD (billiard-os) — table pe game, har player ka alag timer
 // ===========================================
@@ -2185,6 +2449,9 @@ model GameSession {
   capRate     Decimal?  @db.Decimal(10, 2)
   minCharge   Decimal   @default(0) @db.Decimal(10, 2)
   taxPercent  Decimal   @default(0) @db.Decimal(5, 2)
+  // Shuru hote waqt table se copy: PLAYER / TABLE / FRAME (frameRate sirf FRAME mein)
+  mode        String    @default("PLAYER")
+  frameRate   Decimal?  @db.Decimal(10, 2)
   // QR / STAFF
   startedVia  String    @default("STAFF")
   startedAt   DateTime?
@@ -2245,6 +2512,8 @@ model GamePayment {
   // PENDING = customer ne QR se bola, staff paisa milne pe confirm kare / PAID / CANCELLED
   status        String    @default("PAID")
   requestedVia  String    @default("STAFF")
+  // Kisne diya / kiske naam udhaar (jaise haarne wala) — null = group ne milke
+  payerName     String?
   confirmedById String?
   paidAt        DateTime?
   createdAt     DateTime  @default(now())
@@ -2780,4 +3049,42 @@ model GymChallenge {
 
   @@index([outletId, endDate])
   @@map("gym_challenges")
+}
+
+// ─────────────── Business ki apni website (pehle hotel) ───────────────
+
+// aadant28.in/hotel/site/<name> — dashboard ki "My Website" screen se. Naam / logo / room types / rate apne aap aate
+// hain; yahan sirf site ki apni jaankari. Site main property (pehli branch) ki.
+model BusinessSite {
+  restaurantId String   @id
+  // Site ka pata — menu / booking QR wale slug se alag (naam badle toh chhape hue QR na tootein)
+  name         String   @unique
+  published    Boolean  @default(false)
+  tagline      String?
+  about        String?
+  // Google Maps ka link ("Open in Maps" button)
+  mapUrl       String?
+  // Sabse upar ki badi photo (Vercel Blob URL)
+  coverUrl     String?
+  // "Book now" is booking QR (label "Website") ke form pe jaata hai — request pe "Website" likha aata hai
+  bookingQrId  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("business_sites")
+}
+
+// Site ki photos (Vercel Blob, folder site/<restaurantId>/) — gallery, ya kisi room type ki
+model SitePhoto {
+  id           String   @id @default(uuid())
+  restaurantId String
+  url          String
+  caption      String?
+  // Hotel — kis room type ki photo (khaali = gallery)
+  roomTypeId   String?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([restaurantId, sortOrder])
+  @@map("site_photos")
 }

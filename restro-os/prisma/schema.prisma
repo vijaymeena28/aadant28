@@ -3049,3 +3049,41 @@ model GymChallenge {
   @@index([outletId, endDate])
   @@map("gym_challenges")
 }
+
+// ─────────────── Business ki apni website (pehle hotel) ───────────────
+
+// aadant28.in/hotel/site/<name> — dashboard ki "My Website" screen se. Naam / logo / room types / rate apne aap aate
+// hain; yahan sirf site ki apni jaankari. Site main property (pehli branch) ki.
+model BusinessSite {
+  restaurantId String   @id
+  // Site ka pata — menu / booking QR wale slug se alag (naam badle toh chhape hue QR na tootein)
+  name         String   @unique
+  published    Boolean  @default(false)
+  tagline      String?
+  about        String?
+  // Google Maps ka link ("Open in Maps" button)
+  mapUrl       String?
+  // Sabse upar ki badi photo (Vercel Blob URL)
+  coverUrl     String?
+  // "Book now" is booking QR (label "Website") ke form pe jaata hai — request pe "Website" likha aata hai
+  bookingQrId  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("business_sites")
+}
+
+// Site ki photos (Vercel Blob, folder site/<restaurantId>/) — gallery, ya kisi room type ki
+model SitePhoto {
+  id           String   @id @default(uuid())
+  restaurantId String
+  url          String
+  caption      String?
+  // Hotel — kis room type ki photo (khaali = gallery)
+  roomTypeId   String?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([restaurantId, sortOrder])
+  @@map("site_photos")
+}

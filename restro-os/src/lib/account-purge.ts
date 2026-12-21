@@ -7,7 +7,7 @@ import { DELETE_GRACE_DAYS, DELETE_REQUEST_ACTION, type ClosedBusiness } from "@
 
 // DPDP — "Delete my account" ke 30 din baad personal data hatana (restaurant app ka raat wala cron; DB chaaron app ka ek).
 // Hatata hai: grahak (restaurant / billiard), reservations, feedback, delivery address, gym members (+ photo) / inquiries /
-// join requests, hotel booking requests + ID photos, OTA emails, WhatsApp number, payment settings (UPI / keys), staff ka HR
+// join requests, hotel booking requests + ID photos, hotel ki website (+ photos), OTA emails, WhatsApp number, payment settings (UPI / keys), staff ka HR
 // data, supplier / group ke phone, business ka phone / email. Owner aur staff ke login ki pehchaan mita deta hai (naam
 // "Deleted user", email badal, phone khaali) — row rehti hai taaki bill / record na tootein.
 // Rehta hai (kanoon / hisaab): bills + tax invoices, hotel guest register (guests + bookings), plan ke payment record,
@@ -57,6 +57,8 @@ export async function purgeClosedAccounts(limit = 20) {
     const photos = ids.length
       ? (await db.gymMember.findMany({ where: { ...where, NOT: { photo: null } }, select: { photo: true } })).map((m) => m.photo!)
       : [];
+    // Hotel ki apni website ki photos (Blob) — site ke saath hatti hain
+    if (ids.length) photos.push(...(await db.sitePhoto.findMany({ where, select: { url: true } })).map((p) => p.url));
     const hashes = await Promise.all(people.map(() => bcrypt.hash(randomBytes(24).toString("hex"), 10)));
 
     await db.$transaction(
@@ -75,6 +77,8 @@ export async function purgeClosedAccounts(limit = 20) {
           await tx.otaEmailInbox.deleteMany({ where });
           await tx.hotelWhatsApp.deleteMany({ where });
           await tx.paymentSettings.deleteMany({ where });
+          await tx.sitePhoto.deleteMany({ where });
+          await tx.businessSite.deleteMany({ where });
           await tx.staffMember.deleteMany({ where });
           await tx.supplier.updateMany({ where, data: { phone: null } });
           await tx.bookingGroup.updateMany({ where, data: { contactPhone: "", companyAddress: null } });
@@ -103,7 +107,7 @@ export async function purgeClosedAccounts(limit = 20) {
       },
       { timeout: 60_000, maxWait: 20_000 }
     );
-    // Gym member photo (Blob). Hotel ID photo ki Blob file hotel app ki roz ki safai hatati hai (bina record wali)
+    // Gym member photo + hotel website ki photos (Blob). Hotel ID photo ki Blob file hotel app ki roz ki safai hatati hai (bina record wali)
     const own = photos.filter((u) => /\.blob\.vercel-storage\.com\//.test(u));
     if (own.length && blobConfigured()) await del(own).catch((err) => console.error("Account purge photo delete error:", err));
     purged++;
