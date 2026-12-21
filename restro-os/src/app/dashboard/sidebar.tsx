@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BadgePercent, ClipboardList, FileSpreadsheet, Store,
   BellRing, BookOpen, CalendarCheck, CalendarClock, ChefHat, ChevronRight, CreditCard, Gift, KeyRound, LayoutDashboard, LogOut,
-  Menu as MenuIcon, MessageSquareHeart, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, QrCode, ReceiptText, Settings,
+  Menu as MenuIcon, MessageSquareHeart, MonitorSmartphone, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, QrCode, ReceiptText, Settings,
   Smartphone, Sparkles, UserCog, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { canAccess, homeFor, type Section } from "@/lib/permissions";
@@ -19,7 +19,8 @@ import { TrainingVideoButton, TrainingVideoHost } from "@/components/training-vi
 
 // Sidebar — safed, groups mein, har link ka rangeen icon dabba. Computer pe chhota (sirf icons) bhi ho sakta hai.
 
-type Item = { name: string; href: string; icon: LucideIcon; section: Section; tone: string };
+// preview = abhi sirf chune hue restaurants ko dikhe (lib/site-preview.ts)
+type Item = { name: string; href: string; icon: LucideIcon; section: Section; tone: string; preview?: boolean };
 
 // tone = icon dabbe ka rang (bg + text)
 const GROUPS: { title: string; items: Item[] }[] = [
@@ -66,6 +67,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { name: "Payments", href: "/dashboard/payments", icon: Wallet, section: "payments", tone: "bg-emerald-50 text-emerald-700" },
       { name: "Order QR Prints", href: "/dashboard/qr-orders", icon: Printer, section: "qrorders", tone: "bg-slate-100 text-slate-600" },
       { name: "Branches", href: "/dashboard/branches", icon: Store, section: "settings", tone: "bg-amber-50 text-amber-700" },
+      { name: "My Website", href: "/dashboard/website", icon: MonitorSmartphone, section: "settings", tone: "bg-cyan-50 text-cyan-700", preview: true },
       { name: "Settings", href: "/dashboard/settings", icon: Settings, section: "settings", tone: "bg-gray-100 text-gray-600" },
       { name: "Subscription", href: "/dashboard/subscribe", icon: CreditCard, section: "subscription", tone: "bg-blue-50 text-blue-700" },
     ],
@@ -85,13 +87,15 @@ interface SidebarProps {
   // Multi-branch — khaali = badal nahi sakte
   outlets?: { id: string; name: string }[];
   currentOutlet?: { id: string; name: string } | null;
+  // "My Website" jaisi preview wali cheezein is restaurant ko dikhein
+  preview?: boolean;
 }
 
 function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 }
 
-export function DashboardSidebar({ userName, restaurantName, role, locked, outlets = [], currentOutlet = null, welcomeUserId = null }: SidebarProps) {
+export function DashboardSidebar({ userName, restaurantName, role, locked, outlets = [], currentOutlet = null, welcomeUserId = null, preview = false }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -164,7 +168,7 @@ export function DashboardSidebar({ userName, restaurantName, role, locked, outle
   };
 
   // Plan active nahi — sirf Subscription
-  const visible = (item: Item) => (locked ? item.section === "subscription" : canAccess(role, item.section));
+  const visible = (item: Item) => (!item.preview || preview) && (locked ? item.section === "subscription" : canAccess(role, item.section));
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
   const canSettings = !locked && canAccess(role, "settings");
   const canOrder = !locked && canAccess(role, "takeorder");

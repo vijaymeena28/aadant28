@@ -3,18 +3,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CalendarClock, ChevronLeft, ChevronRight, Clock, MessageCircle, MessageSquare, Phone, Plus, StickyNote, Users, X } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, Clock, Globe, MessageCircle, MessageSquare, Phone, Plus, StickyNote, Users, X } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { usePolling } from "@/lib/use-polling";
 import { PageSkeleton } from "../page-skeleton";
 import { peekCache, putCache } from "@/lib/page-cache";
 
 // Reservations — pehle se table booking (date ke hisaab se) + waitlist (bheed mein line, table ready hone pe bulao)
+// + "Website requests": restaurant ki website ke form se aayi request (REQUESTED) — Confirm / Decline
 
 interface Row {
   id: string;
   type: "RESERVATION" | "WAITLIST";
-  status: "BOOKED" | "SEATED" | "CANCELLED" | "NO_SHOW" | "WAITING" | "LEFT";
+  status: "BOOKED" | "SEATED" | "CANCELLED" | "NO_SHOW" | "WAITING" | "LEFT" | "REQUESTED";
   name: string;
   phone: string | null;
   partySize: number;
@@ -23,6 +24,8 @@ interface Row {
   note: string | null;
   calledAt: string | null;
   seatedAt: string | null;
+  // "website" = restaurant ki website se aayi
+  createdBy?: string | null;
 }
 
 interface TableOpt {
@@ -36,6 +39,8 @@ interface Data {
   date: string;
   restaurantName: string;
   reservations: Row[];
+  // Website se aayi, jawab baaki (purane cache mein nahi hota)
+  requests?: Row[];
   waitlist: Row[];
   tables: TableOpt[];
 }
@@ -47,6 +52,7 @@ const STATUS: Record<Row["status"], { label: string; cls: string }> = {
   CANCELLED: { label: "Cancelled", cls: "bg-gray-100 text-gray-600" },
   NO_SHOW: { label: "No-show", cls: "bg-red-100 text-red-700" },
   LEFT: { label: "Left", cls: "bg-gray-100 text-gray-600" },
+  REQUESTED: { label: "Request", cls: "bg-blue-100 text-blue-800" },
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -136,6 +142,26 @@ export default function ReservationsPage() {
     window.open(waLink(row.phone, text), "_blank", "noopener");
   };
 
+  const whenText = (row: Row) => `${new Date(row.time).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })} at ${timeText(row.time)}`;
+
+  // Website ki request — Confirm (booking ban jaati hai, guest ko WhatsApp bhej sakte ho) / Decline
+  const confirmRequest = async (row: Row) => {
+    if (!(await act(row, "confirm"))) return;
+    toast.success(`Booked for ${row.name}`, row.phone ? { action: { label: "Send WhatsApp", onClick: () => remind(row) } } : undefined);
+  };
+  const declineRequest = async (row: Row) => {
+    if (!(await confirmDialog(`Decline the table request from ${row.name}?`, { confirmLabel: "Decline", danger: true }))) return;
+    if (!(await act(row, "decline"))) return;
+    if (!row.phone || !data) return void toast.success("Declined");
+    const text = `Hi ${row.name}, sorry, we cannot take your table request for ${whenText(row)} at ${data.restaurantName}. Please call us for another time.`;
+    toast.success("Declined", { action: { label: "Tell on WhatsApp", onClick: () => window.open(waLink(row.phone!, text), "_blank", "noopener") } });
+  };
+  const askRequest = (row: Row) => {
+    if (!row.phone || !data) return;
+    const text = `Hi ${row.name}, this is ${data.restaurantName}. We got your table request for ${row.partySize} on ${whenText(row)}.`;
+    window.open(waLink(row.phone, text), "_blank", "noopener");
+  };
+
   if (error && !data) {
     return (
       <div className="bg-white rounded-xl border p-8 text-center max-w-md mx-auto">
@@ -151,6 +177,7 @@ export default function ReservationsPage() {
   const doneWait = data.waitlist.filter((r) => r.status !== "WAITING").reverse();
   const open = data.reservations.filter((r) => r.status === "BOOKED");
   const guests = open.reduce((a, r) => a + r.partySize, 0);
+  const requests = data.requests ?? [];
 
   return (
     <div className="max-w-4xl">
@@ -167,6 +194,44 @@ export default function ReservationsPage() {
           {tab === "RESERVATION" ? "New reservation" : "Add to waitlist"}
         </button>
       </div>
+
+      {requests.length > 0 && (
+        <section aria-label="Website requests" className="mb-5 rounded-xl border border-blue-200 bg-blue-50/60 p-3 sm:p-4">
+          <h2 className="flex items-center gap-2 font-semibold text-gray-900">
+            <Globe className="w-4 h-4 text-[#1E6FD9]" aria-hidden="true" /> Website requests ({requests.length})
+          </h2>
+          <p className="text-xs text-gray-600 mt-0.5 mb-3">Sent from your website. A request becomes a booking only when you confirm it.</p>
+          <div className="space-y-2">
+            {requests.map((r) => (
+              <div key={r.id} className="bg-white rounded-xl border p-4">
+                <div className="flex flex-wrap items-start gap-4">
+                  <div className="w-28 shrink-0">
+                    <p className="text-sm font-semibold text-gray-500">{dayText(localDay(new Date(r.time)))}</p>
+                    <p className="text-lg font-bold">{timeText(r.time)}</p>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold">{r.name}</p>
+                    <p className="text-sm text-gray-600 flex flex-wrap gap-x-3 gap-y-1 mt-1">
+                      <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" aria-hidden="true" />{r.partySize}</span>
+                      {r.phone && <a href={`tel:+91${r.phone}`} className="inline-flex items-center gap-1 text-[#1E6FD9]"><Phone className="w-3.5 h-3.5" aria-hidden="true" />{r.phone}</a>}
+                    </p>
+                    {r.note && <p className="text-sm text-gray-500 mt-1 flex items-start gap-1"><StickyNote className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />{r.note}</p>}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button onClick={() => confirmRequest(r)} className="h-10 px-4 rounded-lg bg-[#1E6FD9] text-white text-sm font-semibold">Confirm</button>
+                  {r.phone && (
+                    <button onClick={() => askRequest(r)} className="h-10 px-3 rounded-lg border text-sm font-medium inline-flex items-center gap-1.5">
+                      <MessageCircle className="w-4 h-4 text-green-600" aria-hidden="true" /> WhatsApp
+                    </button>
+                  )}
+                  <button onClick={() => declineRequest(r)} className="h-10 px-3 rounded-lg border text-sm font-medium text-red-700">Decline</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div role="tablist" className="inline-flex rounded-xl border bg-white p-1 mb-4">
         {(["RESERVATION", "WAITLIST"] as const).map((t) => (
@@ -227,6 +292,7 @@ export default function ReservationsPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-semibold">{r.name}</p>
                           <span className={`text-xs font-semibold rounded-full px-2 py-0.5 ${STATUS[r.status].cls}`}>{STATUS[r.status].label}</span>
+                          {r.createdBy === "website" && <span className="text-xs font-medium rounded-full px-2 py-0.5 bg-blue-50 text-blue-700">Website</span>}
                         </div>
                         <p className="text-sm text-gray-600 flex flex-wrap gap-x-3 gap-y-1 mt-1">
                           <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" aria-hidden="true" />{r.partySize}</span>

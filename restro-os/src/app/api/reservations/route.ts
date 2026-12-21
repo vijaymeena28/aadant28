@@ -3,8 +3,10 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { todayKey } from "@/lib/time";
+import { WEBSITE_REQUEST } from "@/lib/my-site-rules";
 
-// Table booking (pehle se) aur waitlist (bheed mein line) — chuni hui branch ke liye
+// Table booking (pehle se) aur waitlist (bheed mein line) — chuni hui branch ke liye.
+// Restaurant ki website ke "Book a table" form se aayi request: status REQUESTED — staff Confirm kare toh BOOKED.
 
 const DAY_MS = 86_400_000;
 // Ek table pe do booking itne paas nahi (dono taraf)
@@ -30,10 +32,16 @@ export async function GET(request: Request) {
     const { start, end } = istDay(key);
     const today = istDay(todayKey());
 
-    const [reservations, waitlist, areas, active, restaurant] = await Promise.all([
+    const [reservations, requests, waitlist, areas, active, restaurant] = await Promise.all([
       db.reservation.findMany({
-        where: { outletId: ctx.outletId, type: "RESERVATION", time: { gte: start, lt: end } },
+        where: { outletId: ctx.outletId, type: "RESERVATION", status: { not: WEBSITE_REQUEST }, time: { gte: start, lt: end } },
         orderBy: { time: "asc" },
+      }),
+      // Website se aayi request jinka jawab baaki hai — kisi bhi din ki (samay nikal gaya ho toh 3 ghante baad hat jaati hai)
+      db.reservation.findMany({
+        where: { outletId: ctx.outletId, type: "RESERVATION", status: WEBSITE_REQUEST, time: { gte: new Date(Date.now() - 3 * 3600_000) } },
+        orderBy: { time: "asc" },
+        take: 50,
       }),
       // Line mein abhi wale + aaj ke nipte hue (neeche halke)
       db.reservation.findMany({
@@ -66,6 +74,7 @@ export async function GET(request: Request) {
         // WhatsApp message mein
         restaurantName: restaurant?.name ?? "",
         reservations,
+        requests,
         waitlist,
         tables: areas.flatMap((a) => a.tables.map((t) => ({ ...t, area: a.name, busy: busy.has(t.id) }))),
       },
@@ -175,7 +184,7 @@ export async function POST(request: Request) {
 const patchSchema = z.discriminatedUnion("action", [
   // Bitha diya — table chuni (New Order wahi khulta hai)
   z.object({ action: z.literal("seat"), id: z.string().uuid(), tableId: z.string().min(1).max(100).nullable().optional() }),
-  z.object({ action: z.enum(["cancel", "no_show", "left", "call", "undo"]), id: z.string().uuid() }),
+  z.object({ action: z.enum(["cancel", "no_show", "left", "call", "undo", "confirm", "decline"]), id: z.string().uuid() }),
   z.object({
     action: z.literal("edit"),
     id: z.string().uuid(),
@@ -199,6 +208,14 @@ export async function PATCH(request: Request) {
     const row = await db.reservation.findFirst({ where: { id: d.id, outletId: ctx.outletId } });
     if (!row) return jsonError("Booking not found", 404);
     const open = row.status === "BOOKED" || row.status === "WAITING";
+
+    // Website ki request — sirf Confirm (booking ban jaati hai) ya Decline
+    if (d.action === "confirm" || d.action === "decline") {
+      if (row.status !== WEBSITE_REQUEST) return jsonError("This request has already been answered", 409);
+      const data = await db.reservation.update({ where: { id: row.id }, data: { status: d.action === "confirm" ? "BOOKED" : "CANCELLED" } });
+      return NextResponse.json({ success: true, data });
+    }
+    if (row.status === WEBSITE_REQUEST) return jsonError("Please confirm or decline this request first", 409);
 
     if (d.action === "undo") {
       // Galti se No-show / Cancel / Left / Seated — wapas khuli

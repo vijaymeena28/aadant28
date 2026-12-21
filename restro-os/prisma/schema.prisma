@@ -3067,6 +3067,10 @@ model BusinessSite {
   coverUrl     String?
   // "Book now" is booking QR (label "Website") ke form pe jaata hai — request pe "Website" likha aata hai
   bookingQrId  String?
+  // Restaurant site — khulne ka samay ("11 AM - 11 PM, Monday closed")
+  timings      String?
+  // Restaurant site — "Book a table" form dikhe (request Reservations screen mein "Website requests")
+  tableBooking Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
