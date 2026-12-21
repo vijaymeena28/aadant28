@@ -84,17 +84,24 @@ export default function TermsPage() {
         <li>When your account is closed, we delete your data within 30 days, except records the law requires us to keep (such as tax invoices) and backups, which are deleted automatically within 35 days. Ask us at <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a> before closing if you want a copy of your data.</li>
       </ul>
 
-      <h2>8. Availability</h2>
+      <h2>8. Service guarantee</h2>
       <p>
-        We work to keep the Service available at all times but do not guarantee it will be uninterrupted or error-free.
-        We may carry out maintenance and will try to schedule it outside peak restaurant hours.
+        We guarantee that the Service will remain available to you for the whole subscription period you have paid for.
+        Short breaks for maintenance or technical problems can happen. We fix them quickly and plan maintenance outside
+        peak business hours.
+      </p>
+      <p>
+        If we fail to keep this guarantee, we will refund the fees for every full month left in your paid period to your
+        original payment method within 7 business days. This applies if we stop the Service, stop a part of it you have
+        paid for, or if the Service stays down for more than 3 days in a row because of our fault. Before closing the
+        Service we will give you at least 30 days&apos; notice by email and let you download your data.
       </p>
 
       <h2>9. Limitation of liability</h2>
       <p>
         To the maximum extent permitted by law, we are not liable for indirect or consequential losses, including lost
-        profits or lost orders. Our total liability for any claim is limited to the subscription fees you paid us in the
-        three months before the claim.
+        profits or lost orders. Our total liability for any claim is limited to the fees you paid for your current
+        subscription period. This limit never reduces a refund due to you under section 8.
       </p>
 
       <h2>10. Suspension and termination</h2>

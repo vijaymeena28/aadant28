@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
 
@@ -33,6 +34,11 @@ export default function RefundPolicyPage() {
         <li>
           <strong>Payment deducted but plan not activated:</strong> if money was deducted and your plan did not activate,
           we will either activate the plan or refund the amount in full.
+        </li>
+        <li>
+          <strong>If we cannot provide the Service:</strong> if we stop the Service, or it stays down for more than 3 days
+          in a row because of our fault, before your paid period ends, we refund the fees for every full month left, as
+          set out in section 8 of our <Link href="/terms">Terms &amp; Conditions</Link>.
         </li>
         <li>Apart from the cases above, fees for a period that has already started are not refundable, including for unused days.</li>
       </ul>
