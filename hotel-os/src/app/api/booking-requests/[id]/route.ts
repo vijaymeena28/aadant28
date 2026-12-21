@@ -11,6 +11,8 @@ import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
 import { readOtherGuests } from "@/lib/hotel/other-guests";
 import { MEAL_LABEL, isMealPlan, planRate } from "@/lib/hotel/meal-plans";
 import { otaCountsChanged } from "@/lib/hotel/ota-counts";
+import { refreshRoomCalendars } from "@/lib/hotel/ical";
+import { hotelPreview } from "@/lib/hotel/preview";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -108,8 +110,14 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid details", 400);
     const body = parsed.data;
 
-    const first = await db.bookingRequest.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true } });
+    const first = await db.bookingRequest.findFirst({ where: { id, outletId: ctx.outletId }, select: { id: true, status: true } });
     if (!first) return jsonError("Request not found", 404);
+
+    // Accept se theek pehle is room ke OTA calendar (Booking.com / MMT...) taaza padho — neeche wala clash check
+    // phir abhi ki bookings pe chalta hai, ghante bhar purani pe nahi. Link jawab na de toh Accept nahi rukta, bas bata dete hain.
+    // Abhi sirf preview wale hotels mein (lib/hotel/preview.ts)
+    const fresh = body.action === "accept" && first.status === "PENDING" && (await hotelPreview(ctx.restaurantId));
+    const unchecked = fresh ? await refreshRoomCalendars(body.roomId, ctx.outletId) : [];
 
     const result = await db.$transaction(async (tx) => {
       if (body.action === "accept") await lockRoom(tx, body.roomId);
@@ -221,7 +229,9 @@ export async function PATCH(request: Request, { params }: Params) {
       });
       if (!rateOk) await askDiscount(tx, ctx, booking.id, "RATE", wantedRate, typeRate);
       return {
-        message: `Booked · ${booking.bookingNumber}, room ${room.number}${rateOk ? "" : ` · rate ₹${wantedRate} sent for approval`}`,
+        message:
+          `Booked · ${booking.bookingNumber}, room ${room.number}${rateOk ? "" : ` · rate ₹${wantedRate} sent for approval`}` +
+          (unchecked.length ? ` · ${unchecked.join(" / ")} calendar could not be checked just now. Please check it there.` : ""),
         bookingId: booking.id,
       };
     });

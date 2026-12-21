@@ -68,11 +68,13 @@ async function assertPublicUrl(raw: string) {
   if (addrs.some((a) => privateIp(a.address))) throw new Error("This calendar link is not allowed");
 }
 
-async function fetchCalendar(url: string) {
+// totalMs — poore kaam (redirect samet) ki ek hi seema; khaali = har kadam 15 sec (ghante wala sync)
+async function fetchCalendar(url: string, totalMs?: number) {
   let current = url;
+  const overall = totalMs ? AbortSignal.timeout(totalMs) : null;
   for (let i = 0; i < 4; i++) {
     await assertPublicUrl(current);
-    const res = await fetch(current, { headers: { "User-Agent": "AADANT28-Hotel/1.0" }, signal: AbortSignal.timeout(15000), cache: "no-store", redirect: "manual" });
+    const res = await fetch(current, { headers: { "User-Agent": "AADANT28-Hotel/1.0" }, signal: overall ?? AbortSignal.timeout(15000), cache: "no-store", redirect: "manual" });
     const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
     if (!next) return res;
     current = new URL(next, current).toString();
@@ -84,11 +86,13 @@ async function fetchCalendar(url: string) {
 const ALERT_AFTER_FAILS = 3;
 
 // Ek import link sync — sirf jo badla wahi likho (har ghante chalta hai), jo hat gaye unhe hatao
-export async function syncImport(importId: string) {
+// quickMs — Accept ke waqt ka jaldi wala check: itne ms mein jawab na aaye toh chhod do, aur fail ko link ki
+// kharabi mat gino (failCount / lastError / owner alert sirf ghante wale sync se)
+export async function syncImport(importId: string, opts: { quickMs?: number } = {}) {
   const imp = await db.roomCalendarImport.findUnique({ where: { id: importId } });
   if (!imp) return { ok: false, error: "Not found" };
   try {
-    const res = await fetchCalendar(imp.url);
+    const res = await fetchCalendar(imp.url, opts.quickMs);
     if (!res.ok) throw new Error(`The link answered ${res.status}`);
     const text = (await res.text()).slice(0, 2_000_000);
     if (!text.includes("BEGIN:VCALENDAR")) throw new Error("This is not a calendar (.ics) link");
@@ -118,6 +122,7 @@ export async function syncImport(importId: string) {
     return { ok: true, count: events.length, changed: changed.length + gone.length };
   } catch (error) {
     const msg = error instanceof Error ? error.message.slice(0, 200) : "Sync failed";
+    if (opts.quickMs) return { ok: false, error: msg };
     const upd = await db.roomCalendarImport.update({ where: { id: imp.id }, data: { lastSyncAt: new Date(), lastError: msg, failCount: { increment: 1 } } });
     // Theek hone tak ek hi alert — teesri baar fail hone pe
     if (upd.failCount === ALERT_AFTER_FAILS) {
@@ -131,4 +136,24 @@ export async function syncImport(importId: string) {
     }
     return { ok: false, error: msg };
   }
+}
+
+// Accept dabate hi — is room ke OTA calendar abhi dobara padho, taaki ghante bhar purani jaankari pe room na de dein.
+// Jo link abhi-abhi (2 min mein) theek sync hua use dobara nahi. Wapas: jin sites ka calendar is waqt nahi padh paaye (naam).
+const FRESH_MS = 2 * 60_000;
+const QUICK_MS = 6000;
+
+export async function refreshRoomCalendars(roomId: string, outletId: string) {
+  const imports = await db.roomCalendarImport.findMany({ where: { roomId, outletId }, select: { id: true, name: true, lastSyncAt: true, lastError: true } });
+  const now = Date.now();
+  const stale = imports.filter((i) => !i.lastSyncAt || !!i.lastError || now - i.lastSyncAt.getTime() > FRESH_MS);
+  if (!stale.length) return [];
+  // DNS jaisi cheez atak jaaye toh bhi Accept na ruke — upar se ek aur seema
+  const giveUp = new Promise<null>((resolve) => setTimeout(() => resolve(null), QUICK_MS + 1500));
+  const results = await Promise.all(
+    stale.map((i) =>
+      Promise.race([syncImport(i.id, { quickMs: QUICK_MS }).catch(() => null), giveUp]).then((r) => ({ name: i.name, ok: !!r?.ok }))
+    )
+  );
+  return [...new Set(results.filter((r) => !r.ok).map((r) => r.name))];
 }

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { dateKey, nightsBetween } from "@/lib/hotel";
-import { createAdvanceOrder, getPaySettings, payOptions, upiInfo, verifyAdvance } from "@/lib/hotel/pay";
+import { createAdvanceOrder, getPaySettings, markAdvancePaid, payOptions, settleAdvance, upiInfo, verifyAdvance } from "@/lib/hotel/pay";
 
 // Customer ka status page (bina login) — token hi pehchaan hai. Advance yahin se: UPI / Cash / Razorpay
 type Params = { params: Promise<{ token: string }> };
@@ -24,8 +24,12 @@ async function load(token: string) {
 export async function GET(_request: Request, { params }: Params) {
   try {
     const { token } = await params;
-    const r = await load(token);
+    let r = await load(token);
     if (!r) return jsonError("Booking request not found", 404);
+    // Paisa de diya par page band ho gaya tha — hotel ke Razorpay se pooch lo (minute mein ek baar)
+    if (r.status === "ACCEPTED" && r.razorpayOrderId && (r.advanceStatus === "PENDING" || r.advanceStatus === "CLAIMED") && (await settleAdvance(r.id))) {
+      r = (await load(token)) ?? r;
+    }
 
     const [type, booking, settings] = await Promise.all([
       db.roomType.findUnique({ where: { id: r.roomTypeId }, select: { name: true } }),
@@ -111,6 +115,10 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     if (r.status !== "ACCEPTED" || !r.bookingId) return jsonError("Your booking is not confirmed yet", 400);
+    // Hamare apne check ne isi payment ko pehle hi "received" kar diya — guest ko galti nahi, safalta dikhe
+    if (body.action === "razorpay-verify" && r.advanceStatus === "PAID" && r.razorpayPaymentId === body.razorpayPaymentId) {
+      return NextResponse.json({ success: true });
+    }
     if (r.advanceStatus === "PAID") return jsonError("Advance is already paid", 400);
     if (r.advanceStatus === "NONE") return jsonError("No advance is needed for this booking", 400);
     const settings = await getPaySettings(r.restaurantId);
@@ -131,6 +139,8 @@ export async function POST(request: Request, { params }: Params) {
     if (!options.razorpay || !settings) return jsonError("Online payment is not available. Please choose another way.", 400);
 
     if (body.action === "razorpay-order") {
+      // Pehle wale order ka paisa aa chuka ho (UPI app mein der se pura hua) toh dobara mat lo
+      if (r.razorpayOrderId && (await settleAdvance(r.id, { force: true }))) return jsonError("Advance is already paid", 400);
       const booking = await db.booking.findUnique({ where: { id: r.bookingId }, select: { bookingNumber: true } });
       const order = await createAdvanceOrder(settings, amount, `adv_${r.id.slice(0, 30)}`, {
         requestId: r.id,
@@ -148,18 +158,8 @@ export async function POST(request: Request, { params }: Params) {
     if (!verifyAdvance(settings, body.razorpayOrderId, body.razorpayPaymentId, body.razorpaySignature)) {
       return jsonError("Payment could not be verified. If money was deducted, please show the receipt at the reception.", 400);
     }
-    await db.$transaction(async (tx) => {
-      // Do baar verify aaye toh bhi ek hi entry
-      const { count } = await tx.bookingRequest.updateMany({
-        where: { id: r.id, advanceStatus: { not: "PAID" } },
-        data: { advanceStatus: "PAID", advanceMethod: "RAZORPAY", razorpayPaymentId: body.razorpayPaymentId, advancePaidAt: new Date() },
-      });
-      if (count) {
-        await tx.bookingPayment.create({
-          data: { bookingId: r.bookingId!, amount, method: "ONLINE", note: `Advance (Razorpay ${body.razorpayPaymentId})` },
-        });
-      }
-    });
+    // Do baar verify aaye toh bhi ek hi entry
+    await markAdvancePaid(r.id, r.bookingId, amount, body.razorpayPaymentId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Public request action error:", error);

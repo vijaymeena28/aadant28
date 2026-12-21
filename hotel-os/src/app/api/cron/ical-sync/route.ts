@@ -3,8 +3,9 @@ import { safeEqual } from "@/lib/safe-equal";
 import { db } from "@/lib/db";
 import { syncImport } from "@/lib/hotel/ical";
 import { checkOtaCounts } from "@/lib/hotel/ota-counts";
+import { settlePendingAdvances } from "@/lib/hotel/pay";
 
-// Saare OTA calendar links sync — cron-job.org se har ghante; Vercel roz ek baar (backup).
+// Saare OTA calendar links sync (+ Razorpay advance ka nishaan) — cron-job.org se har ghante; Vercel roz ek baar (backup).
 // Ek saath kuch links, aur samay ki seema — jo bach gaye woh agli baar pehle (sabse purana sync pehle).
 // Auth: "Authorization: Bearer <CRON_SECRET>" ya ?secret=
 export const maxDuration = 60;
@@ -18,6 +19,12 @@ export async function GET(request: Request) {
   if (!secret || !safeEqual(given, secret)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   try {
     const started = Date.now();
+    // Razorpay advance — paisa aa gaya par guest ka page band ho gaya tha: har ghante hotel ke Razorpay se pooch kar "received".
+    // Sabse pehle aur thodi der (8 sec tak) — calendar sync lamba chale toh bhi ye chhoote nahi
+    const advances = await settlePendingAdvances(started + 8_000).catch((e) => {
+      console.error("Advance settle sweep error:", e);
+      return { checked: 0, settled: 0 };
+    });
     const list = await db.roomCalendarImport.findMany({ orderBy: { lastSyncAt: { sort: "asc", nulls: "first" } }, take: 300, select: { id: true } });
     let ok = 0;
     let failed = 0;
@@ -43,7 +50,7 @@ export async function GET(request: Request) {
         .then(() => counts++)
         .catch((e) => console.error("OTA room count check error:", e));
     }
-    return NextResponse.json({ success: true, data: { total: list.length, ok, failed, changed, skipped: list.length - ok - failed, roomCounts: counts } });
+    return NextResponse.json({ success: true, data: { total: list.length, ok, failed, changed, skipped: list.length - ok - failed, roomCounts: counts, advances } });
   } catch (error) {
     console.error("iCal sync cron error:", error);
     return NextResponse.json({ success: false, error: "Failed" }, { status: 500 });
