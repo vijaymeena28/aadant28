@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Copy, KeyRound, Power } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { ClientsList, CommissionList, PayoutList, TotalsCards, card, fmtDate, inr, sectionTitle, type SalesReport } from "@/components/sales/report-view";
+import { isPartnerType, partnerLabel } from "@/lib/sales-types";
 import { AgentForm, EMPTY_AGENT, LoginDetails, agentPayload, type AgentFormValue } from "../agent-form";
 
 type Detail = SalesReport & { plans: { id: string; label: string }[] };
@@ -21,6 +22,7 @@ const toForm = (a: SalesReport["agent"]): AgentFormValue => ({
   name: a.name,
   email: a.email,
   phone: a.phone ?? "",
+  type: isPartnerType(a.type) ? a.type : "SALES_PARTNER",
   firstPercent: String(a.firstPercent),
   renewPercent: String(a.renewPercent),
   monthlyMonths: String(a.monthlyMonths),
@@ -166,11 +168,17 @@ export default function AdminSalesPerson() {
           <div>
             <h1 className="text-2xl font-bold text-[#0B2545] flex items-center gap-2">
               {a.name}
+              <span className={`text-xs font-semibold rounded-full px-2 py-0.5 ${a.type === "CITY_PARTNER" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{partnerLabel(a.type)}</span>
               <span className={`text-xs font-semibold rounded-full px-2 py-0.5 ${a.isActive ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-600"}`}>{a.isActive ? "Active" : "Off"}</span>
             </h1>
             <p className="text-sm text-gray-500">
-              {a.phone} · {a.email} · joined {fmtDate(a.createdAt)}
+              {a.phone} · {a.email}
+              {a.city ? ` · ${a.city}` : ""} · joined {fmtDate(a.createdAt)}
               {a.mustChangePassword ? " · has not set own password yet" : ""}
+            </p>
+            <p className="text-sm text-gray-500">
+              Month {d.period.number} ({fmtDate(d.period.start)} to {fmtDate(d.period.end)}): <b className="text-gray-900">{d.period.sales} of {d.period.target} sales</b>
+              {a.termsAgreedAt ? ` · agreed to the terms on ${fmtDate(a.termsAgreedAt)}` : ""}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

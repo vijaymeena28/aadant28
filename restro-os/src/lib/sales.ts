@@ -1,8 +1,10 @@
-import { randomInt } from "crypto";
+import { createHash, randomBytes, randomInt } from "crypto";
 import { NextResponse } from "next/server";
 import type { BusinessType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getSession, sessionIsCurrent } from "@/lib/auth";
+import { getSalesTerms } from "@/lib/sales-terms";
+import { cleanCity, isPartnerType, type PartnerType } from "@/lib/sales-types";
 
 // ===========================================================================
 // SALES TEAM — sales person ka login, uske naam ka trial code, aur client ki payment pe commission.
@@ -58,6 +60,59 @@ export async function newAgentCode(name: string) {
 }
 
 export const tempPassword = () => pick(PASS_CHARS, 10);
+
+// ---------------------------------------------------------------------------
+// Join link — token sirf link mein, database mein uska sha256. Ek baar chalta hai, 24 ghante.
+
+export const INVITE_HOURS = 24;
+export const newInviteToken = () => randomBytes(24).toString("base64url");
+export const inviteTokenHash = (token: string) => createHash("sha256").update(`sales-invite:${token}`).digest("hex");
+
+// Link abhi bhara ja sakta hai ya nahi — warna sales person ko dikhane wala message
+export function inviteProblem(invite: { status: string; expiresAt: Date } | null): string | null {
+  if (!invite || invite.status === "CANCELLED") return "This link is not valid. Please ask the AADANT28 team for a new link.";
+  if (invite.status === "SUBMITTED") return "You have already sent this form. The AADANT28 team will check it and contact you.";
+  if (invite.status === "ACCEPTED") return "Your account is already approved. Please log in on the sales login page.";
+  if (invite.status === "REJECTED") return "This request was not approved. Please contact the AADANT28 team.";
+  if (invite.expiresAt < new Date()) return "This link has expired. Please ask the AADANT28 team for a new link.";
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Ek city mein ek hi chalu City Sales Partner — us city ka chalu partner (naam), warna null
+
+export async function cityPartnerIn(city: string, exceptAgentId?: string) {
+  const name = cleanCity(city);
+  if (!name) return null;
+  const other = await db.salesAgent.findFirst({
+    where: {
+      type: "CITY_PARTNER",
+      isActive: true,
+      city: { equals: name, mode: "insensitive" },
+      ...(exceptAgentId ? { id: { not: exceptAgentId } } : {}),
+    },
+    select: { user: { select: { name: true } } },
+  });
+  return other ? other.user.name : null;
+}
+
+// Appointment ki tareekh se gine mahine (terms: "Months are counted from your date of appointment")
+function addMonthsClamped(d: Date, months: number) {
+  const x = new Date(d);
+  const day = x.getUTCDate();
+  x.setUTCDate(1);
+  x.setUTCMonth(x.getUTCMonth() + months);
+  const last = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate();
+  x.setUTCDate(Math.min(day, last));
+  return x;
+}
+
+// Abhi kaun sa mahina chal raha hai (1 = pehla), kab se kab tak
+export function appointmentMonth(joined: Date, now = new Date()) {
+  let n = 0;
+  while (n < 1200 && addMonthsClamped(joined, n + 1) <= now) n++;
+  return { number: n + 1, start: addMonthsClamped(joined, n), end: addMonthsClamped(joined, n + 1) };
+}
 
 // ---------------------------------------------------------------------------
 // Commission — naye paid payments ka hisaab likho (pehle se likhe nahi chhoote / badalte)
@@ -236,12 +291,27 @@ export async function agentReport(agentId: string) {
   const paidOut = round2(agent.payouts.reduce((n, p) => n + num(p.amount), 0));
   const monthStart = istMonthStart(now);
 
+  // Terms (admin ki likhi) + is mahine ka target — sale = client ki pehli payment
+  const type: PartnerType = isPartnerType(agent.type) ? agent.type : "SALES_PARTNER";
+  const terms = (await getSalesTerms())[type];
+  const month = appointmentMonth(agent.createdAt, now);
+  const period = {
+    number: month.number,
+    start: month.start,
+    // Aakhri din (agla mahina shuru hone se ek din pehle)
+    end: new Date(month.end.getTime() - 86400000),
+    sales: agent.commissions.filter((c) => c.kind === "FIRST" && c.paidAt >= month.start && c.paidAt < month.end).length,
+    target: month.number === 1 ? terms.firstTarget : terms.monthlyTarget,
+  };
+
   return {
     agent: {
       id: agent.id,
       name: agent.user.name,
       email: agent.user.email,
       phone: agent.user.phone,
+      type,
+      termsAgreedAt: agent.termsAgreedAt,
       firstPercent: num(agent.firstPercent),
       renewPercent: num(agent.renewPercent),
       monthlyMonths: agent.monthlyMonths,
@@ -267,6 +337,8 @@ export async function agentReport(agentId: string) {
       paidOut,
       balance: round2(earned - paidOut),
     },
+    terms,
+    period,
     codes: agent.trialCodes.map((c) => ({
       id: c.id,
       code: c.code,

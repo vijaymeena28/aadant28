@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, KeyRound } from "lucide-react";
-import { ClientsList, CommissionList, DetailsList, PayoutList, RulesText, TotalsCards, card, fmtDate, sectionTitle, type SalesReport } from "@/components/sales/report-view";
+import { ClientsList, CommissionList, DetailsList, PayoutList, RulesText, TermsCard, TotalsCards, card, fmtDate, sectionTitle, type SalesReport } from "@/components/sales/report-view";
 
 const input = "w-full h-11 px-3 border border-gray-300 rounded-lg text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]";
 
@@ -85,7 +85,12 @@ export default function SalesHome() {
       </section>
 
       <section className={card}>
-        <h2 className={`${sectionTitle} mb-2`}>How your commission works</h2>
+        <h2 className={`${sectionTitle} mb-3`}>Your terms</h2>
+        <TermsCard r={r} />
+      </section>
+
+      <section className={card}>
+        <h2 className={`${sectionTitle} mb-2`}>How your commission is counted now</h2>
         <RulesText a={r.agent} />
       </section>
 

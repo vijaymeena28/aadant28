@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PARTNER_TYPES } from "@/lib/sales-types";
 
 // Sales person ke form — naya banate waqt aur badalte waqt ek jaisi jaanch
 
@@ -21,7 +22,11 @@ export const agentRulesSchema = z.object({
   yearlyPayments: z.coerce.number().int().min(1).max(20).default(2),
 });
 
+// City Sales Partner ya Sales Partner (purana form bina type ke = Sales Partner)
+export const partnerTypeSchema = z.enum(PARTNER_TYPES, { message: "Please choose City Sales Partner or Sales Partner" });
+
 export const agentDetailsSchema = z.object({
+  type: partnerTypeSchema.default("SALES_PARTNER"),
   city: opt(80),
   address: opt(300),
   pan: z

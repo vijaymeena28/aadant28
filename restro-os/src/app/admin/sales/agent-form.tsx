@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { WhatsAppIcon } from "@/components/landing/SocialButtons";
+import { PARTNER_LABEL, PARTNER_TYPES, type PartnerType } from "@/lib/sales-types";
 
 // Sales person ka form — naya banate waqt aur badalte waqt ek jaisa
 
@@ -10,6 +11,7 @@ export interface AgentFormValue {
   name: string;
   email: string;
   phone: string;
+  type: PartnerType;
   firstPercent: string;
   renewPercent: string;
   monthlyMonths: string;
@@ -31,6 +33,7 @@ export const EMPTY_AGENT: AgentFormValue = {
   name: "",
   email: "",
   phone: "",
+  type: "SALES_PARTNER",
   firstPercent: "",
   renewPercent: "",
   monthlyMonths: "12",
@@ -53,6 +56,7 @@ export function agentPayload(f: AgentFormValue) {
     name: f.name,
     email: f.email,
     phone: f.phone,
+    type: f.type,
     firstPercent: f.firstPercent,
     renewPercent: f.renewPercent.trim() === "" ? undefined : f.renewPercent,
     monthlyMonths: f.monthlyMonths,
@@ -86,6 +90,25 @@ export function AgentForm({
   const half = Number(f.firstPercent) > 0 ? Math.round((Number(f.firstPercent) / 2) * 100) / 100 : null;
   return (
     <div className="grid gap-5">
+      <fieldset className="grid sm:grid-cols-3 gap-3">
+        <legend className="text-sm font-bold text-[#0B2545] mb-2">Type</legend>
+        <label className={label}>
+          Sales person type *
+          <select value={f.type} onChange={(e) => set({ type: e.target.value as PartnerType })} className={input}>
+            {PARTNER_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {PARTNER_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={label}>
+          City {f.type === "CITY_PARTNER" ? "*" : <span className="font-normal text-xs text-gray-500">(optional)</span>}
+          <input required={f.type === "CITY_PARTNER"} maxLength={80} value={f.city} onChange={(e) => set({ city: e.target.value })} className={input} />
+        </label>
+        <p className="sm:col-span-3 text-xs text-gray-500">Only one City Sales Partner can be active in a city. There is no such limit for Sales Partners.</p>
+      </fieldset>
+
       <fieldset className="grid sm:grid-cols-3 gap-3">
         <legend className="text-sm font-bold text-[#0B2545] mb-2">Login</legend>
         <label className={label}>
@@ -149,11 +172,7 @@ export function AgentForm({
 
       <fieldset className="grid sm:grid-cols-3 gap-3">
         <legend className="text-sm font-bold text-[#0B2545] mb-2">Details and payment</legend>
-        <label className={label}>
-          City / area
-          <input maxLength={80} value={f.city} onChange={(e) => set({ city: e.target.value })} className={input} />
-        </label>
-        <label className={`${label} sm:col-span-2`}>
+        <label className={`${label} sm:col-span-3`}>
           Address
           <input maxLength={300} value={f.address} onChange={(e) => set({ address: e.target.value })} className={input} />
         </label>
@@ -187,15 +206,16 @@ export function AgentForm({
 }
 
 // Naya account / naya password — ek hi baar dikhta hai; copy ya WhatsApp karke sales person ko bhejo
-export function LoginDetails({ title, name, email, phone, password, code }: { title: string; name: string; email: string; phone?: string | null; password: string; code?: string }) {
+// password nahi = join link se aaya (password usne khud banaya)
+export function LoginDetails({ title, name, email, phone, password, code }: { title: string; name: string; email: string; phone?: string | null; password?: string; code?: string }) {
   const text = () =>
     [
       `Hello ${name}, your AADANT28 sales account is ready.`,
       `Login: ${window.location.origin}/sales/login`,
       `Email: ${email}`,
-      `Password: ${password}`,
+      password ? `Password: ${password}` : "Password: the one you chose in the form",
       code ? `Your trial code: ${code}` : "",
-      "Please change the password after you log in.",
+      password ? "Please change the password after you log in." : "",
     ]
       .filter(Boolean)
       .join("\n");
@@ -210,16 +230,20 @@ export function LoginDetails({ title, name, email, phone, password, code }: { ti
   return (
     <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-5">
       <p className="font-bold text-emerald-900">{title}</p>
-      <p className="text-sm text-emerald-900/80 mb-3">This password is shown only now. Send it to the sales person.</p>
+      <p className="text-sm text-emerald-900/80 mb-3">
+        {password ? "This password is shown only now. Send it to the sales person." : "They log in with the email and password they filled in the form. Send them the code."}
+      </p>
       <dl className="grid sm:grid-cols-2 gap-2 text-sm">
         <div>
           <dt className="text-gray-500">Email (login ID)</dt>
           <dd className="font-semibold break-all">{email}</dd>
         </div>
-        <div>
-          <dt className="text-gray-500">Password</dt>
-          <dd className="font-mono font-semibold text-lg">{password}</dd>
-        </div>
+        {password && (
+          <div>
+            <dt className="text-gray-500">Password</dt>
+            <dd className="font-mono font-semibold text-lg">{password}</dd>
+          </div>
+        )}
         {code && (
           <div>
             <dt className="text-gray-500">Trial code</dt>

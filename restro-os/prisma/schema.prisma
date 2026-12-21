@@ -801,15 +801,19 @@ model TrialCode {
 // ===========================================
 
 model SalesAgent {
-  id                 String   @id @default(uuid())
-  userId             String   @unique
+  id                 String    @id @default(uuid())
+  userId             String    @unique
+  // CITY_PARTNER (ek city mein ek hi) ya SALES_PARTNER
+  type               String    @default("SALES_PARTNER")
+  // Join link se aaya — form mein terms pe "I agree" kab kiya
+  termsAgreedAt      DateTime?
   // Deal — pehli payment pe %, renewal pe %
-  firstPercent       Decimal  @db.Decimal(5, 2)
-  renewPercent       Decimal  @db.Decimal(5, 2)
+  firstPercent       Decimal   @db.Decimal(5, 2)
+  renewPercent       Decimal   @db.Decimal(5, 2)
   // Saal se chhota plan (monthly) — client ki pehli payment se itne mahine tak commission
-  monthlyMonths      Int      @default(12)
+  monthlyMonths      Int       @default(12)
   // Saal ya bada plan (yearly) — kul itni payments tak commission
-  yearlyPayments     Int      @default(2)
+  yearlyPayments     Int       @default(2)
   city               String?
   address            String?
   pan                String?
@@ -820,11 +824,11 @@ model SalesAgent {
   upiId              String?
   note               String?
   // Admin ka diya temporary password — pehli baar login pe badalna zaroori
-  mustChangePassword Boolean  @default(true)
-  isActive           Boolean  @default(true)
+  mustChangePassword Boolean   @default(true)
+  isActive           Boolean   @default(true)
   createdBy          String
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   user        User              @relation(fields: [userId], references: [id])
   trialCodes  TrialCode[]
@@ -832,6 +836,43 @@ model SalesAgent {
   payouts     SalesPayout[]
 
   @@map("sales_agents")
+}
+
+// Join link — admin naam + mobile + type ke saath link banata hai (ek baar, 24 ghante). Sales person form bharta hai
+// (email, password, city, PAN / bank) → status SUBMITTED → admin Accept kare tabhi User + SalesAgent + code banta hai.
+// Reject pe password / PAN / bank yahan se hata dete hain.
+model SalesInvite {
+  id            String    @id @default(uuid())
+  // Link ka token database mein nahi — sirf uska sha256
+  tokenHash     String    @unique
+  type          String
+  name          String
+  phone         String
+  expiresAt     DateTime
+  // SENT → SUBMITTED → ACCEPTED / REJECTED; CANCELLED = admin ne link band kiya
+  status        String    @default("SENT")
+  email         String?
+  passwordHash  String?
+  city          String?
+  address       String?
+  pan           String?
+  bankName      String?
+  bankAccount   String?
+  bankIfsc      String?
+  upiId         String?
+  // Form bharte waqt jo terms dikhi thi (saboot) aur kab maani
+  termsAgreed   String?   @db.Text
+  termsAgreedAt DateTime?
+  submittedAt   DateTime?
+  decidedAt     DateTime?
+  decidedBy     String?
+  // Accept ke baad bana sales person
+  agentId       String?
+  createdBy     String
+  createdAt     DateTime  @default(now())
+
+  @@index([status])
+  @@map("sales_invites")
 }
 
 // Har client payment ka commission — payment ke waqt ka % yahin likha rehta hai (baad mein % badle toh purana nahi badalta).

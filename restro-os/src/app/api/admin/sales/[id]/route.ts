@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { forgetMembership, jsonError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin";
 import { logAdmin } from "@/lib/admin-log";
-import { PRODUCT_LABEL, agentReport, newAgentCode, syncCommissions, tempPassword } from "@/lib/sales";
+import { PRODUCT_LABEL, agentReport, cityPartnerIn, newAgentCode, syncCommissions, tempPassword } from "@/lib/sales";
+import { cleanCity } from "@/lib/sales-types";
 import { agentDetailsSchema, agentRulesSchema, nameSchema, phoneSchema } from "../schemas";
 
 type Params = { params: Promise<{ id: string }> };
@@ -98,6 +99,12 @@ export async function PATCH(request: Request, { params }: Params) {
         if (body.email !== agent.user.email && (await db.user.findUnique({ where: { email: body.email }, select: { id: true } }))) {
           return jsonError("This email already has an AADANT28 account. Please use another email.", 400);
         }
+        const city = cleanCity(body.city);
+        if (body.type === "CITY_PARTNER") {
+          if (!city) return jsonError("Please enter the city of the City Sales Partner", 400);
+          const taken = agent.isActive ? await cityPartnerIn(city, id) : null;
+          if (taken) return jsonError(`${city} already has a City Sales Partner (${taken}). Only one is allowed in a city.`, 400);
+        }
         // Ab tak ki payments ka commission purani deal se likh do — naya % sirf aage ki payments pe
         await syncCommissions(id);
         await db.$transaction([
@@ -105,11 +112,12 @@ export async function PATCH(request: Request, { params }: Params) {
           db.salesAgent.update({
             where: { id },
             data: {
+              type: body.type,
               firstPercent: body.firstPercent,
               renewPercent: body.renewPercent ?? Math.round((body.firstPercent / 2) * 100) / 100,
               monthlyMonths: body.monthlyMonths,
               yearlyPayments: body.yearlyPayments,
-              city: body.city || null,
+              city: city || null,
               address: body.address || null,
               pan: body.pan || null,
               bankName: body.bankName || null,
@@ -122,13 +130,18 @@ export async function PATCH(request: Request, { params }: Params) {
         ]);
         await log("SALES_EDIT", {
           name: body.name, email: body.email, phone: body.phone, firstPercent: body.firstPercent, renewPercent: body.renewPercent ?? null,
-          monthlyMonths: body.monthlyMonths, yearlyPayments: body.yearlyPayments, city: body.city || null,
+          monthlyMonths: body.monthlyMonths, yearlyPayments: body.yearlyPayments, type: body.type, city: city || null,
           bankOrPanChanged: (body.pan || null) !== agent.pan || (body.bankAccount || null) !== agent.bankAccount || (body.bankIfsc || null) !== agent.bankIfsc || (body.upiId || null) !== agent.upiId,
         });
         return ok("Saved");
       }
 
       case "setActive": {
+        // Dobara chalu — us city mein is beech koi aur City Sales Partner na ban gaya ho
+        if (body.isActive && agent.type === "CITY_PARTNER" && agent.city) {
+          const taken = await cityPartnerIn(agent.city, id);
+          if (taken) return jsonError(`${agent.city} now has another City Sales Partner (${taken}). Turn that one off first, or change the type here.`, 400);
+        }
         // Band = login band; uske code bhi nahi chalte (trial.ts sales person dekhta hai) — purana hisaab rehta hai
         await db.$transaction([
           db.salesAgent.update({ where: { id }, data: { isActive: body.isActive } }),

@@ -1,6 +1,7 @@
 "use client";
 
 import { Phone, Trash2 } from "lucide-react";
+import { partnerLabel, type PartnerTerms } from "@/lib/sales-types";
 
 // Sales person ki report — Sales page (sales person) aur Admin → Sales Team (admin) dono pe ek jaisi
 
@@ -10,6 +11,8 @@ export interface SalesReport {
     name: string;
     email: string;
     phone: string | null;
+    type: string;
+    termsAgreedAt: string | null;
     firstPercent: number;
     renewPercent: number;
     monthlyMonths: number;
@@ -27,6 +30,9 @@ export interface SalesReport {
     createdAt: string;
   };
   totals: { clients: number; clientsThisMonth: number; paidClients: number; earned: number; earnedThisMonth: number; paidOut: number; balance: number };
+  // Admin ki likhi terms (is type ki) + appointment se gina chalu mahina: kitni sale, kitna target
+  terms: PartnerTerms;
+  period: { number: number; start: string; end: string; sales: number; target: number };
   codes: { id: string; code: string; days: number; maxUses: number | null; usedCount: number; expiresAt: string | null; isActive: boolean; enabled: boolean; plan: string; note: string | null; createdAt: string }[];
   clients: {
     userId: string;
@@ -80,6 +86,99 @@ export function TotalsCards({ r }: { r: SalesReport }) {
 }
 
 // Deal ka seedha matlab
+// Likhi hui terms — "- " se shuru line = point, baaki line = heading
+export function TermsText({ text }: { text: string }) {
+  const blocks: { heading: string | null; points: string[] }[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^[-•*]\s+/.test(line)) {
+      if (!blocks.length) blocks.push({ heading: null, points: [] });
+      blocks[blocks.length - 1].points.push(line.replace(/^[-•*]\s+/, ""));
+    } else blocks.push({ heading: line, points: [] });
+  }
+  if (!blocks.length) return null;
+  return (
+    <div className="grid gap-3 text-sm text-gray-600">
+      {blocks.map((b, i) => (
+        <div key={i}>
+          {b.heading && <p className="font-semibold text-gray-900">{b.heading}</p>}
+          {b.points.length > 0 && (
+            <ul className="mt-1 space-y-1 list-disc pl-5">
+              {b.points.map((p, j) => (
+                <li key={j}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Commission plan — terms ke ank se bani table (PDF jaisi)
+export function TermsPlan({ t }: { t: PartnerTerms }) {
+  const rows: [string, string, number][] = [
+    ["First month", `Complete ${t.firstTarget} sale${t.firstTarget === 1 ? "" : "s"}`, t.firstPercent],
+    ["Every month after that", `${t.monthlyTarget} or more sales in the month`, t.targetPercent],
+    ["", `Fewer than ${t.monthlyTarget} sales in the month`, t.belowPercent],
+    ["Consistent partner", `${t.monthlyTarget} or more sales for 3 months in a row`, t.topPercent],
+  ];
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-gray-500 border-b">
+            <th className="py-2 pr-3 font-medium">Stage</th>
+            <th className="py-2 pr-3 font-medium">Target</th>
+            <th className="py-2 pl-2 font-medium text-right whitespace-nowrap">Rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([stage, target, p], i) => (
+            <tr key={i} className="border-b last:border-0">
+              <td className="py-2 pr-3 font-medium text-gray-900">{stage}</td>
+              <td className="py-2 pr-3 text-gray-600">{target}</td>
+              <td className="py-2 pl-2 text-right font-bold text-[#1558B0] whitespace-nowrap">{pct(p)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Sales person ki terms — type, city, abhi ka %, is mahine ka target, commission plan aur baaki terms
+export function TermsCard({ r }: { r: SalesReport }) {
+  const a = r.agent;
+  const p = r.period;
+  const facts: [string, string][] = [
+    ["You are a", partnerLabel(a.type)],
+    ["City", a.city || "—"],
+    ["Your rate now", `${pct(a.firstPercent)} first payment · ${pct(a.renewPercent)} renewal`],
+    [`Month ${p.number} (${fmtDate(p.start)} to ${fmtDate(p.end)})`, `${p.sales} of ${p.target} sales`],
+  ];
+  return (
+    <div className="grid gap-4">
+      <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+        {facts.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-3 border-b border-dashed py-1.5">
+            <dt className="text-gray-500">{k}</dt>
+            <dd className="font-semibold text-gray-900 text-right">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <div>
+        <p className="font-semibold text-gray-900 mb-1">Commission plan</p>
+        <TermsPlan t={r.terms} />
+        <p className="text-xs text-gray-500 mt-2">Your rate for a month is set by the AADANT28 team from your sales. A sale is a client&apos;s first payment.</p>
+      </div>
+      <TermsText text={r.terms.text} />
+      {a.termsAgreedAt && <p className="text-xs text-gray-500">You agreed to the terms on {fmtDate(a.termsAgreedAt)}. The AADANT28 team may update them.</p>}
+    </div>
+  );
+}
+
 export function RulesText({ a }: { a: SalesReport["agent"] }) {
   return (
     <ul className="text-sm text-gray-600 space-y-1 list-disc pl-5">
@@ -229,6 +328,7 @@ export function DetailsList({ a }: { a: SalesReport["agent"] }) {
     ["Name", a.name],
     ["Email", a.email],
     ["Mobile", a.phone],
+    ["Type", partnerLabel(a.type)],
     ["City / area", a.city],
     ["Address", a.address],
     ["PAN", a.pan],
