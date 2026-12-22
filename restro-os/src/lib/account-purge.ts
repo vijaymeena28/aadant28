@@ -78,6 +78,7 @@ export async function purgeClosedAccounts(limit = 20) {
           await tx.hotelWhatsApp.deleteMany({ where });
           await tx.paymentSettings.deleteMany({ where });
           await tx.sitePhoto.deleteMany({ where });
+          await tx.siteCheckout.deleteMany({ where });
           await tx.businessSite.deleteMany({ where });
           await tx.staffMember.deleteMany({ where });
           await tx.supplier.updateMany({ where, data: { phone: null } });

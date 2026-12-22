@@ -121,6 +121,20 @@ export async function createRazorpayOrder(params: {
   return { keyId, razorpayOrderId: rzpOrder.id, amountPaise, platformFee };
 }
 
+// Razorpay se seedha poochho — is Razorpay order ka paisa "captured" hua? (customer ka page band ho gaya ho tab bhi).
+// Mila aur rakam wahi hai toh payment id, warna null. 5 second mein jawab na aaye toh null (agli baar dobara).
+export async function fetchCapturedPayment(mode: OrderPaymentMode, s: PaymentSettingsRow, razorpayOrderId: string, amount: number) {
+  if (mode === "RAZORPAY_OWN" ? !(s.razorpayKeyId && s.razorpayKeySecretEnc) : mode !== "RAZORPAY_PLATFORM" || !platformReady()) return null;
+  const { keyId, keySecret } = razorpayCreds(mode, s);
+  const client = new Razorpay({ key_id: keyId, key_secret: keySecret });
+  const list = await Promise.race([
+    client.orders.fetchPayments(razorpayOrderId),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+  ]);
+  const paid = list?.items.find((p) => p.status === "captured" && Number(p.amount) === toPaise(amount));
+  return paid?.id ?? null;
+}
+
 export function verifyCheckoutSignature(
   mode: OrderPaymentMode,
   settings: PaymentSettingsRow,

@@ -6,7 +6,9 @@ import { blobConfigured } from "@/lib/menu-images";
 import { listOutlets } from "@/lib/outlets";
 import { sitePreview } from "@/lib/site-preview";
 import { refreshSite, sitePath } from "@/lib/my-site";
-import { SITE_ABOUT_MAX, SITE_MAX_PHOTOS, SITE_TAGLINE_MAX, SITE_TIMINGS_MAX, isMapUrl, isOwnSitePhoto, siteNameProblem, suggestSiteName } from "@/lib/my-site-rules";
+import { SITE_ABOUT_MAX, SITE_MAX_PHOTOS, SITE_TAGLINE_MAX, SITE_TIMINGS_MAX, isMapUrl, isOwnSitePhoto, isSiteTheme, siteNameProblem, siteThemeKey, suggestSiteName, TABLE_DEPOSIT_MAX } from "@/lib/my-site-rules";
+import { getPaymentSettings } from "@/lib/payments";
+import { onlineMode } from "@/lib/site-checkout";
 
 // "My Website" screen — restaurant ki apni site ki jaankari. Abhi sirf preview wale restaurants (lib/site-preview.ts).
 const NOT_ON = "Your website is not available on this account yet.";
@@ -41,6 +43,13 @@ export async function GET(request: Request) {
         mapUrl: site?.mapUrl ?? "",
         coverUrl: site?.coverUrl ?? null,
         tableBooking: site?.tableBooking ?? true,
+        theme: siteThemeKey(site?.theme),
+        takeaway: site?.takeaway ?? false,
+        payAtPickup: site?.payAtPickup ?? false,
+        tableDeposit: Number(site?.tableDeposit ?? 0),
+        tableDepositMax: TABLE_DEPOSIT_MAX,
+        // Online payment juda hai? (Dashboard → Payments mein apna Razorpay)
+        payReady: !!onlineMode(await getPaymentSettings(ctx.restaurantId)),
         photos,
         // Site ka pata — "<origin>/site/" + name
         linkBase: `${origin(request)}${sitePath("")}`,
@@ -66,6 +75,12 @@ const schema = z.object({
   mapUrl: z.string().trim().max(500),
   coverUrl: z.string().max(500).nullable(),
   tableBooking: z.boolean(),
+  // Site ka rang — purana khula page ye na bheje toh jo hai wahi rahe
+  theme: z.string().max(20).optional(),
+  // Parcel order + table ki booking rakam — purana khula page na bheje toh jo hai wahi rahe
+  takeaway: z.boolean().optional(),
+  payAtPickup: z.boolean().optional(),
+  tableDeposit: z.number().min(0).max(TABLE_DEPOSIT_MAX, `The booking amount can be at most ₹${TABLE_DEPOSIT_MAX}`).optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -93,7 +108,11 @@ export async function PATCH(request: Request) {
       if (taken && taken.restaurantId !== ctx.restaurantId) return jsonError("This name is already taken. Please choose another one.", 409);
     }
 
-    const data = { name: d.name, published: d.published, tagline: d.tagline || null, about: d.about || null, timings: d.timings || null, mapUrl: d.mapUrl || null, coverUrl: d.coverUrl, tableBooking: d.tableBooking };
+    const data = { name: d.name, published: d.published, tagline: d.tagline || null, about: d.about || null, timings: d.timings || null, mapUrl: d.mapUrl || null, coverUrl: d.coverUrl, tableBooking: d.tableBooking, ...(isSiteTheme(d.theme) ? { theme: d.theme } : {}),
+      ...(d.takeaway !== undefined ? { takeaway: d.takeaway } : {}),
+      ...(d.payAtPickup !== undefined ? { payAtPickup: d.payAtPickup } : {}),
+      ...(d.tableDeposit !== undefined ? { tableDeposit: Math.round(d.tableDeposit) } : {}),
+    };
     try {
       await db.businessSite.upsert({ where: { restaurantId: ctx.restaurantId }, create: { restaurantId: ctx.restaurantId, ...data }, update: data });
     } catch (error) {

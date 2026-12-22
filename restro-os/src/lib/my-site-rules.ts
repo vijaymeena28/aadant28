@@ -11,6 +11,11 @@ export const SITE_TIMINGS_MAX = 80;
 export const BOOK_MAX_GUESTS = 20;
 export const BOOK_MAX_DAYS_AHEAD = 60;
 export const BOOK_NOTE_MAX = 200;
+// Parcel (takeaway) order — kitni der mein lene aayenge (minute), aur note
+export const TAKEAWAY_PICKUP = ["ASAP", "30", "45", "60", "90"] as const;
+export const TAKEAWAY_NOTE_MAX = 200;
+// Table ki booking rakam — zyada se zyada
+export const TABLE_DEPOSIT_MAX = 5000;
 // Request ka nishaan (reservations.status / createdBy)
 export const WEBSITE_REQUEST = "REQUESTED";
 export const WEBSITE_SOURCE = "website";
@@ -66,4 +71,33 @@ export function isMapUrl(url: string) {
   } catch {
     return false;
   }
+}
+
+// Site ke rang (theme) — owner "My Website" mein chunta hai. Rang CSS variables ban ke page pe lagte hain (--s-*).
+// accent pe safed text padha jaaye (4.5:1 se upar) — naya rang jodo toh ye dekh lena. Dono apps mein same list rakho.
+export const SITE_THEMES = {
+  saffron: { label: "Saffron", ink: "#2A1810", deep: "#1A0E08", accent: "#C2410C", accent2: "#9A3412", glow: "#FDBA74", soft: "#FBF4EC", line: "#EADBC8" },
+  royal: { label: "Royal blue", ink: "#0B2545", deep: "#07182E", accent: "#1E5FBF", accent2: "#174C9A", glow: "#9CC4F5", soft: "#F2F6FC", line: "#D7E3F4" },
+  forest: { label: "Forest", ink: "#11261D", deep: "#0A1811", accent: "#1F6B4A", accent2: "#17543A", glow: "#A3D9BC", soft: "#F1F7F3", line: "#D3E5DA" },
+  wine: { label: "Wine", ink: "#2B0F1A", deep: "#1B0910", accent: "#9F1239", accent2: "#7F0E2D", glow: "#F9A8B8", soft: "#FCF3F5", line: "#F0D5DC" },
+  lagoon: { label: "Lagoon", ink: "#0B2A2E", deep: "#061B1E", accent: "#0F766E", accent2: "#0B5C56", glow: "#8ADBD1", soft: "#EFF8F7", line: "#CFE7E4" },
+  onyx: { label: "Black & gold", ink: "#141210", deep: "#0A0908", accent: "#8A6714", accent2: "#6E520F", glow: "#E6C877", soft: "#F8F5EE", line: "#E7DFCB" },
+} as const;
+export type SiteThemeKey = keyof typeof SITE_THEMES;
+export const SITE_THEME_KEYS = Object.keys(SITE_THEMES) as SiteThemeKey[];
+export const SITE_THEME_DEFAULT: SiteThemeKey = "saffron";
+
+export function isSiteTheme(k: unknown): k is SiteThemeKey {
+  return typeof k === "string" && Object.prototype.hasOwnProperty.call(SITE_THEMES, k);
+}
+
+// Galat / khaali ho toh app ka default
+export function siteThemeKey(k: unknown): SiteThemeKey {
+  return isSiteTheme(k) ? k : SITE_THEME_DEFAULT;
+}
+
+// Page ke <main style={...}> ke liye
+export function siteThemeVars(key: string | null | undefined): Record<string, string> {
+  const t = SITE_THEMES[siteThemeKey(key)];
+  return { "--s-ink": t.ink, "--s-deep": t.deep, "--s-accent": t.accent, "--s-accent2": t.accent2, "--s-glow": t.glow, "--s-soft": t.soft, "--s-line": t.line };
 }

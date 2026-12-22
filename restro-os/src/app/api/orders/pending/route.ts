@@ -5,6 +5,7 @@ import { canAccess } from "@/lib/permissions";
 import { getRoundInfo } from "@/lib/order-rounds";
 import { checkKitchenDelays } from "@/lib/kitchen-delay";
 import { afterResponse } from "@/lib/after-response";
+import { sweepCheckouts } from "@/lib/site-checkout";
 
 // GET — Bina response wale orders — har dashboard page 5 sec mein poll karta hai.
 // data = IDs (ghanti ke liye), orders = chhoti details (naye order ka popup: table, items, payment ka tareeka)
@@ -59,6 +60,8 @@ export async function GET() {
 
     // Der wale orders ka notification — response ke baad, polling dheemi na ho
     afterResponse(() => checkKitchenDelays(ctx.restaurantId));
+    // Website ka order jiska customer payment ke baad page band kar gaya — Razorpay se pooch ke order bana do
+    afterResponse(() => sweepCheckouts(ctx.restaurantId));
 
     return NextResponse.json({
       success: true,

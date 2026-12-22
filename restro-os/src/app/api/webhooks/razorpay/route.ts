@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { handlePaymentEvent, verifyWebhookSignature } from "@/lib/payments";
+import { siteCheckoutEvent } from "@/lib/site-checkout";
 import { refreshLinkedAccountStatus } from "@/lib/linked-account";
 import { activateSubscriptionByOrder } from "@/lib/subscription-payments";
 import { markQrOrderPaid } from "@/lib/qr-orders";
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
   try {
     const event = JSON.parse(raw);
     await handlePaymentEvent(event, null); // null = platform webhook: sirf RAZORPAY_PLATFORM payments
+    // Restaurant ki website ka order / table booking (pehle payment, phir order)
+    await siteCheckoutEvent(event, null);
 
     // AADANT28 subscription payment — sirf isi (platform) webhook se, restaurant ke webhook se nahi
     if (event.event === "payment.captured" || event.event === "order.paid") {

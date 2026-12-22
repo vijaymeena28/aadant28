@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAuth, jsonError } from "@/lib/api";
 import { encrypt } from "@/lib/crypto";
+import { refreshSite } from "@/lib/my-site";
 import { getPaymentSettings, platformFeePercent, platformReady, type PaymentSettingsRow } from "@/lib/payments";
 
 function publicView(s: PaymentSettingsRow) {
@@ -124,6 +125,9 @@ export async function PATCH(request: Request) {
       create: { restaurantId: ctx.restaurantId, ...data },
     });
 
+    // Website par "Order online" / booking rakam isi par tika hai — site ka cache turant naya
+    const site = await db.businessSite.findUnique({ where: { restaurantId: auth.ctx.restaurantId }, select: { name: true } }).catch(() => null);
+    if (site) refreshSite(site.name);
     return NextResponse.json({ success: true, data: publicView(saved) });
   } catch (error) {
     console.error("Update payment settings error:", error);

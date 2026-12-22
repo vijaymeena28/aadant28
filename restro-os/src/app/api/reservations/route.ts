@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { afterResponse } from "@/lib/after-response";
+import { sweepCheckouts } from "@/lib/site-checkout";
 import { requireAuth, jsonError } from "@/lib/api";
 import { todayKey } from "@/lib/time";
 import { WEBSITE_REQUEST } from "@/lib/my-site-rules";
@@ -31,6 +33,9 @@ export async function GET(request: Request) {
     const key = param && /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : todayKey();
     const { start, end } = istDay(key);
     const today = istDay(todayKey());
+
+    // Website ki table booking jiska customer payment ke baad page band kar gaya — Razorpay se pooch ke booking bana do
+    afterResponse(() => sweepCheckouts(ctx.restaurantId));
 
     const [reservations, requests, waitlist, areas, active, restaurant] = await Promise.all([
       db.reservation.findMany({

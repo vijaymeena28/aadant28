@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { getPaymentSettings } from "@/lib/payments";
+import { CheckoutError, onlineMode, startCheckout } from "@/lib/site-checkout";
 import { jsonError } from "@/lib/api";
 import { afterResponse } from "@/lib/after-response";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
@@ -54,6 +56,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
     const waiting = await db.reservation.count({ where: { outletId: site.outletId, status: WEBSITE_REQUEST, phone: d.phone, time: { gte: new Date() } } });
     if (waiting >= 2) return jsonError("You already have requests waiting. The restaurant will contact you soon.", 409);
 
+    // Booking rakam (owner ne rakhi ho aur online payment chalu ho) — payment hote hi table pakki, request nahi
+    const [row, settings] = await Promise.all([
+      db.businessSite.findUnique({ where: { restaurantId: site.restaurantId }, select: { tableDeposit: true } }),
+      getPaymentSettings(site.restaurantId),
+    ]);
+    const deposit = Number(row?.tableDeposit ?? 0);
+    const online = onlineMode(settings);
+    if (deposit > 0 && online) {
+      const r = await db.restaurant.findUnique({ where: { id: site.restaurantId }, select: { name: true } });
+      const started = await startCheckout({
+        restaurantId: site.restaurantId,
+        outletId: site.outletId,
+        businessName: r?.name ?? "",
+        kind: "TABLE",
+        mode: online,
+        amount: deposit,
+        name: d.name,
+        phone: d.phone,
+        payload: { time: time.toISOString(), guests: d.guests, note: d.note || null },
+      });
+      return NextResponse.json({ success: true, data: { checkoutId: started.id, amount: deposit, razorpay: started.razorpay } });
+    }
+
     await db.reservation.create({
       data: {
         restaurantId: site.restaurantId,
@@ -80,6 +105,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
     );
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof CheckoutError) return jsonError(error.message, 502);
     console.error("Site table request error:", error);
     return jsonError("Something went wrong. Please call the restaurant.", 500);
   }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { decrypt } from "@/lib/crypto";
 import { handlePaymentEvent, verifyWebhookSignature } from "@/lib/payments";
+import { siteCheckoutEvent } from "@/lib/site-checkout";
 
 // Owner ke apne Razorpay account ka webhook (RAZORPAY_OWN payments)
 // Owner apne Razorpay Dashboard mein ye URL + webhook secret daalta hai (Payments settings page pe dikhta hai)
@@ -19,7 +20,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
   }
 
   try {
-    await handlePaymentEvent(JSON.parse(raw), restaurantId); // sirf isi restaurant ke apne Razorpay payments
+    const event = JSON.parse(raw);
+    await handlePaymentEvent(event, restaurantId); // sirf isi restaurant ke apne Razorpay payments
+    // Restaurant ki website ka order / table booking (pehle payment, phir order)
+    await siteCheckoutEvent(event, restaurantId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Restaurant webhook error:", error);

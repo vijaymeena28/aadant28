@@ -71,3 +71,66 @@ svg.lucide {
   from { opacity: 0; transform: translateY(-8px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
+
+/* Business ki apni website (/site/<name>) — fonts layout.tsx se, rang page ke --s-* variables se */
+.site-root {
+  font-family: var(--font-site-body), system-ui, sans-serif;
+}
+.site-display {
+  font-family: var(--font-site-display), Georgia, "Times New Roman", serif;
+  font-optical-sizing: auto;
+}
+@keyframes site-kenburns {
+  from { transform: scale(1.1); }
+  to { transform: scale(1); }
+}
+@keyframes site-rise {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+.site-kenburns {
+  animation: site-kenburns 16s ease-out both;
+}
+.site-rise {
+  animation: site-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+/* Scroll pe halka sa upar aana — class "site-js" tabhi lagti hai jab JS chal raha ho (bina JS sab dikhta hai) */
+.site-js .site-reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--d, 0ms);
+}
+.site-js .site-reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+/* Upar ki patti — hero ke upar paardarshi, scroll pe safed */
+.site-header {
+  color: #fff;
+  transition: background-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
+}
+.site-header[data-scrolled="true"] {
+  color: #0f172a;
+  background-color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.08), 0 8px 24px -16px rgba(15, 23, 42, 0.25);
+}
+.site-scroll-x {
+  scrollbar-width: none;
+}
+.site-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-kenburns,
+  .site-rise {
+    animation: none;
+  }
+  .site-js .site-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

@@ -8,10 +8,11 @@ import { todayKey } from "@/lib/time";
 
 export const ORDER_TYPES = ["TAKEAWAY", "DELIVERY"] as const;
 export type TakeawayType = (typeof ORDER_TYPES)[number];
-export const ORDER_SOURCES = ["WALK_IN", "PHONE", "ZOMATO", "SWIGGY", "OTHER"] as const;
+// WEBSITE = restaurant ki apni website ka parcel order (lib/site-checkout.ts)
+export const ORDER_SOURCES = ["WALK_IN", "PHONE", "ZOMATO", "SWIGGY", "WEBSITE", "OTHER"] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
 
-export const SOURCE_LABEL: Record<string, string> = { WALK_IN: "Walk-in", PHONE: "Phone", ZOMATO: "Zomato", SWIGGY: "Swiggy", OTHER: "Other" };
+export const SOURCE_LABEL: Record<string, string> = { WALK_IN: "Walk-in", PHONE: "Phone", ZOMATO: "Zomato", SWIGGY: "Swiggy", WEBSITE: "Website", OTHER: "Other" };
 export const TYPE_LABEL: Record<string, string> = { DINE_IN: "Dine-in", TAKEAWAY: "Parcel", DELIVERY: "Delivery" };
 
 // Token ka naam — Zomato/Swiggy ho toh unka naam (kitchen ko pata rahe), warna Parcel / Delivery

@@ -8,7 +8,7 @@ import { Camera, Copy, ExternalLink, ImageIcon, Star, Trash2 } from "lucide-reac
 import { confirmDialog } from "@/components/dialogs";
 import { PageSkeleton } from "../page-skeleton";
 import { MAX_SOURCE_BYTES, isAllowedImage, resizeToFit } from "@/lib/image-resize";
-import { SITE_ABOUT_MAX, SITE_CAPTION_MAX, SITE_TAGLINE_MAX, SITE_TIMINGS_MAX, siteNameProblem } from "@/lib/my-site-rules";
+import { SITE_ABOUT_MAX, SITE_CAPTION_MAX, SITE_TAGLINE_MAX, SITE_THEMES, SITE_THEME_KEYS, SITE_TIMINGS_MAX, siteNameProblem, type SiteThemeKey } from "@/lib/my-site-rules";
 
 // My Website — restaurant ki apni site (aadant28.in/site/<name>). Naam, logo, address, menu apne aap; yahan sirf site ki
 // apni jaankari aur photos. Abhi sirf preview wale restaurants ko dikhta hai (lib/site-preview.ts).
@@ -26,7 +26,14 @@ interface Site {
   timings: string;
   mapUrl: string;
   coverUrl: string | null;
+  theme: SiteThemeKey;
   tableBooking: boolean;
+  takeaway: boolean;
+  payAtPickup: boolean;
+  tableDeposit: number;
+  tableDepositMax: number;
+  // Online payment (Razorpay) Payments screen mein juda hai ya nahi
+  payReady: boolean;
   photos: Photo[];
   linkBase: string;
   maxPhotos: number;
@@ -88,6 +95,10 @@ export default function WebsitePage() {
       mapUrl: s.mapUrl,
       coverUrl: s.coverUrl,
       tableBooking: s.tableBooking,
+      theme: s.theme,
+      takeaway: s.takeaway,
+      payAtPickup: s.payAtPickup,
+      tableDeposit: Number(s.tableDeposit) || 0,
     });
     setSaving(false);
     if (!r.ok) return toast.error(r.error);
@@ -219,6 +230,29 @@ export default function WebsitePage() {
           </p>
         </div>
 
+        <fieldset className="bg-white rounded-xl border p-4 sm:p-5">
+          <legend className="sr-only">Website colours</legend>
+          <h2 className="font-semibold text-gray-900">Website colours</h2>
+          <p className="text-xs text-gray-500">Choose the look of your website. Save to apply it.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {SITE_THEME_KEYS.map((k) => {
+              const t = SITE_THEMES[k];
+              const on = s.theme === k;
+              return (
+                <label key={k} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-2.5 text-sm font-medium text-gray-800 transition ${on ? "border-[#1E6FD9] bg-[#F6FAFF] ring-1 ring-[#1E6FD9]" : "border-gray-300 hover:bg-gray-50"}`}>
+                  <input type="radio" name="site-theme" value={k} checked={on} onChange={() => setS({ ...s, theme: k })} className="sr-only" />
+                  <span className="flex h-9 w-14 shrink-0 overflow-hidden rounded-md ring-1 ring-black/10" aria-hidden="true">
+                    <span className="flex-[2]" style={{ backgroundColor: t.ink }} />
+                    <span className="flex-1" style={{ backgroundColor: t.accent }} />
+                    <span className="flex-1" style={{ backgroundColor: t.soft }} />
+                  </span>
+                  <span className="min-w-0 truncate">{t.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
         <div className="bg-white rounded-xl border p-4 sm:p-5">
           <label className="flex items-start gap-3 cursor-pointer">
             <input type="checkbox" checked={s.tableBooking} onChange={(e) => setS({ ...s, tableBooking: e.target.checked })} className="w-5 h-5 mt-0.5 accent-[#1E6FD9]" />
@@ -230,6 +264,67 @@ export default function WebsitePage() {
               </span>
             </span>
           </label>
+          {s.tableBooking && (
+            <div className="mt-4 border-t pt-4">
+              <label htmlFor="site-deposit" className="block font-semibold text-gray-900">Booking amount (optional)</label>
+              <p className="text-xs text-gray-500">
+                Keep 0 for free requests. If you set an amount, the guest pays it online and the table is booked at once, without your confirmation. The amount is not cut from the bill by itself, it shows on the reservation.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <span className="text-sm font-semibold text-gray-700">₹</span>
+                <input
+                  id="site-deposit"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={s.tableDepositMax}
+                  step={1}
+                  value={s.tableDeposit === 0 ? "" : s.tableDeposit}
+                  placeholder="0"
+                  onChange={(e) => setS({ ...s, tableDeposit: Math.max(0, Math.min(s.tableDepositMax, Math.floor(Number(e.target.value) || 0))) })}
+                  className={`${input} max-w-[10rem]`}
+                />
+              </div>
+              {s.tableDeposit > 0 && !s.payReady && (
+                <p role="alert" className="mt-2 text-xs font-medium text-amber-800">Online payment is not connected, so guests will still send a free request. Connect Razorpay in Payments first.</p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl border p-4 sm:p-5">
+          <h2 className="font-semibold text-gray-900">Online orders (takeaway)</h2>
+          <p className="text-xs text-gray-500">Guests order from your menu on the website and collect it themselves. No home delivery.</p>
+          <div className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 ${s.payReady ? "border-green-200 bg-green-50" : "border-amber-200 bg-amber-50"}`}>
+            <p className="text-sm text-gray-800">
+              <span className="font-semibold">{s.payReady ? "Online payment: connected" : "Online payment: not connected"}</span>
+              <span className="block text-xs text-gray-600">
+                {s.payReady ? "The money goes straight to your own Razorpay account." : "Add your Razorpay Key ID and Secret in Payments. The money goes straight to your own account."}
+              </span>
+            </p>
+            <Link href="/dashboard/payments" className={btnSoft}>{s.payReady ? "Open Payments" : "Connect Razorpay"}</Link>
+          </div>
+          <label className="mt-4 flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" checked={s.takeaway} onChange={(e) => setS({ ...s, takeaway: e.target.checked })} className="w-5 h-5 mt-0.5 accent-[#1E6FD9]" />
+            <span>
+              <span className="block font-semibold text-gray-900">Take parcel orders on my website</span>
+              <span className="block text-xs text-gray-500">
+                A paid order comes to <Link href="/dashboard/orders" className="text-[#1E6FD9] font-medium">Orders</Link> and the kitchen as a parcel order marked &ldquo;Website&rdquo;.
+              </span>
+            </span>
+          </label>
+          {s.takeaway && (
+            <label className="mt-4 flex items-start gap-3 cursor-pointer">
+              <input type="checkbox" checked={s.payAtPickup} onChange={(e) => setS({ ...s, payAtPickup: e.target.checked })} className="w-5 h-5 mt-0.5 accent-[#1E6FD9]" />
+              <span>
+                <span className="block font-semibold text-gray-900">Also allow &ldquo;Pay at pickup&rdquo;</span>
+                <span className="block text-xs text-gray-500">The order comes without payment. Keep this off if you worry about fake orders.</span>
+              </span>
+            </label>
+          )}
+          {s.takeaway && !s.payReady && !s.payAtPickup && (
+            <p role="alert" className="mt-3 text-xs font-medium text-amber-800">Orders will not show on your website yet: connect online payment, or allow &ldquo;Pay at pickup&rdquo;.</p>
+          )}
         </div>
 
         <div className="bg-white rounded-xl border p-4 sm:p-5 space-y-3">

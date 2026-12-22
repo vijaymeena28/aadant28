@@ -6,6 +6,8 @@ import { restaurantHasAccess } from "@/lib/subscription";
 import { listOutlets } from "@/lib/outlets";
 import { sitePreview } from "@/lib/site-preview";
 import { isOwnSitePhoto } from "@/lib/my-site-rules";
+import { getPaymentSettings } from "@/lib/payments";
+import { onlineMode } from "@/lib/site-checkout";
 
 // Restaurant ki apni website — aadant28.in/site/<name>. Jaankari "My Website" screen se (business_sites, site_photos);
 // naam / logo / address / menu restaurant ke data se apne aap. Abhi sirf preview wale restaurants (lib/site-preview.ts).
@@ -42,8 +44,9 @@ async function loadSite(name: string) {
   const main = (await listOutlets(r.id))[0];
   if (!main) return null;
 
-  const [outlet, photos] = await Promise.all([
+  const [outlet, pay, photos] = await Promise.all([
     db.outlet.findUnique({ where: { id: main.id }, select: { address: true, city: true, phone: true } }),
+    getPaymentSettings(r.id),
     db.sitePhoto.findMany({ where: { restaurantId: r.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { url: true, caption: true } }),
   ]);
 
@@ -58,6 +61,14 @@ async function loadSite(name: string) {
     coverUrl: site.coverUrl,
     timings: site.timings,
     tableBooking: site.tableBooking,
+    theme: site.theme,
+    // Payment — restaurant ke Payments settings se (Razorpay juda hai ya nahi). Order ke waqt server dobara jaanchta hai.
+    payOnline: !!onlineMode(pay),
+    payAtPickup: site.payAtPickup,
+    // Parcel order tabhi jab koi payment ka tareeka ho
+    takeaway: site.takeaway && (!!onlineMode(pay) || site.payAtPickup),
+    // Booking rakam tabhi jab online payment chalu ho; nahi toh purana request wala tareeka
+    tableDeposit: onlineMode(pay) ? Number(site.tableDeposit) : 0,
     business: {
       name: r.name,
       logo: r.logo,

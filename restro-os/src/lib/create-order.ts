@@ -133,7 +133,7 @@ export async function priceItems(outletId: string, items: OrderItemInput[], taxP
   return { orderItems, subtotal, discount, offerName, tax, total: round2(subtotal - discount + tax) };
 }
 
-type PricedOrder = Awaited<ReturnType<typeof priceItems>>;
+export type PricedOrder = Awaited<ReturnType<typeof priceItems>>;
 
 // Transaction mein sab — customer, session, order number, order, kitchen side-effects
 export async function insertOrder(params: {
