@@ -13,6 +13,8 @@ import { checkGuestCards, decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/gue
 import { deleteIdPhotoBlobs, storeIdPhotos } from "@/lib/hotel/id-photo-store";
 import { otherGuestSchema } from "@/lib/hotel/other-guests";
 import { MEAL_LABEL, MEAL_PLANS, planRate, plansOf } from "@/lib/hotel/meal-plans";
+import { instantSetup, startInstant } from "@/lib/hotel/instant";
+import { HOLD_MINUTES } from "@/lib/hotel/hold";
 
 // Booking QR / room ka QR (bina login) — GET: hotel + room types + in dates pe khaali rooms; POST: booking request
 type Params = { params: Promise<{ token: string }> };
@@ -44,9 +46,11 @@ export async function GET(request: Request, { params }: Params) {
     const checkOut = parseDateKey(url.searchParams.get("checkOut")) ?? addDays(checkIn, 1);
     const dateError = checkDates(checkIn, checkOut);
 
-    const [types, free] = await Promise.all([
+    const [types, free, instant] = await Promise.all([
       db.roomType.findMany({ where: { outletId: outlet.id, isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
       dateError ? Promise.resolve([]) : freeRooms(outlet.id, checkIn, checkOut),
+      // Website ka "Book now": advance dete hi booking pakki (owner ne chalu kiya ho) — lib/hotel/instant.ts
+      entry.room ? null : instantSetup(outlet.restaurantId, entry.qrId),
     ]);
     // Har type ka raat-raat rate (normal / weekend / tyohar)
     const calendars = new Map<string, number[]>();
@@ -72,6 +76,7 @@ export async function GET(request: Request, { params }: Params) {
         checkIn: dateKey(checkIn),
         checkOut: dateKey(checkOut),
         dateError,
+        instant: instant ? { percent: instant.percent, policy: instant.policy, holdMinutes: HOLD_MINUTES } : null,
         roomTypes: types.map((t) => {
           const nightsRates = calendars.get(t.id) ?? [];
           // Dikhane ke liye — in dates ka ek raat ka average
@@ -201,12 +206,27 @@ export async function POST(request: Request, { params }: Params) {
           estimate: est.total,
           idDocuments: { create: stored },
         },
-        select: { token: true },
+        select: { token: true, id: true, restaurantId: true, outletId: true, roomTypeId: true, roomId: true, checkIn: true, checkOut: true, guestName: true },
       })
       .catch(async (err) => {
         await deleteIdPhotoBlobs(stored.map((x) => x.blobUrl));
         throw err;
       });
+
+    // Website se "pay karke book": room 15 minute rok lo aur payment shuru — booking paisa aate hi (staff ke Accept ke bina).
+    // Hold na ho paaye (bahut request ek saath / Razorpay band) toh ye request purane tareeke se hotel ke paas jaati hai.
+    const instant = await instantSetup(outlet.restaurantId, entry.qrId);
+    let notice: string | undefined;
+    if (instant) {
+      const started = await startInstant({ ...req, estimate: est.total }, instant);
+      if (started.ok) return NextResponse.json({ success: true, data: { token: req.token, pay: true } });
+      if (started.reason === "NO_ROOM") {
+        await db.bookingRequest.delete({ where: { id: req.id } }).catch(() => {});
+        await deleteIdPhotoBlobs(stored.map((x) => x.blobUrl));
+        return jsonError(`No ${type.name} room is free on these dates any more. Please choose other dates or another room type.`, 409);
+      }
+      notice = "Online payment is not available right now. Your request has been sent to the hotel and they will confirm it.";
+    }
     // Front desk ke phone pe — app band ho tab bhi
     await notifyHotel(
       outlet.restaurantId,
@@ -215,7 +235,7 @@ export async function POST(request: Request, { params }: Params) {
       outlet.id
     ).catch(() => {});
 
-    return NextResponse.json({ success: true, data: { token: req.token } });
+    return NextResponse.json({ success: true, data: { token: req.token, notice } });
   } catch (error) {
     console.error("Public booking request error:", error);
     return jsonError("Something went wrong. Please try again.", 500);

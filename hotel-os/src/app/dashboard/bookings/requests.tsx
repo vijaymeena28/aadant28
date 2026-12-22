@@ -117,7 +117,13 @@ export function RequestsTab() {
         <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">{dayHeading(g.day)} · {g.rows.length} request{g.rows.length === 1 ? "" : "s"}</p>
         <div className="bg-white rounded-xl border border-gray-200 divide-y">
           {g.rows.map((r) => {
-            const adv = r.status === "ACCEPTED" ? advLabel(r) : null;
+            // Website par advance de diya par room nahi ruka tha — room dena hai ya refund
+            const adv =
+              r.status === "ACCEPTED"
+                ? advLabel(r)
+                : r.status === "PENDING" && r.advanceStatus === "PAID"
+                  ? { text: `Paid ${inr(r.advanceAmount)} online on the website, but no room was held. Give a room or refund.`, cls: "text-red-600 font-semibold" }
+                  : null;
             return (
               <button key={r.id} onClick={() => setOpenId(r.id)} className="w-full text-left flex flex-wrap sm:flex-nowrap items-center gap-3 p-4 hover:bg-gray-50">
                 <div className="min-w-0 flex-1">
@@ -301,6 +307,11 @@ function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => v
           {/* Accept / Reject */}
           {d.status === "PENDING" && (
             <div className="border-t pt-4 space-y-3">
+              {d.advanceStatus === "PAID" && (
+                <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                  This guest already paid <b>{inr(d.advanceAmount)}</b> online on your website, but no room was held for them. Accept to give a room (the payment is added to the booking), or reject and refund the amount from your Razorpay account.
+                </p>
+              )}
               {d.freeRooms.length === 0 ? (
                 <p className="text-red-600">No room is free on these dates. Reject the request or change another booking first.</p>
               ) : (
@@ -325,10 +336,12 @@ function RequestModal({ id, onClose, onChanged }: { id: string; onClose: () => v
                       Rate / night (₹)
                       <input type="number" min={0} className={`${input} mt-1`} value={rate} onChange={(e) => setRate(e.target.value)} />
                     </label>
-                    <label className="block font-medium text-gray-700">
-                      Advance to ask (₹)
-                      <input type="number" min={0} className={`${input} mt-1`} value={advance} onChange={(e) => setAdvance(e.target.value)} placeholder="0 = no advance" />
-                    </label>
+                    {d.advanceStatus !== "PAID" && (
+                      <label className="block font-medium text-gray-700">
+                        Advance to ask (₹)
+                        <input type="number" min={0} className={`${input} mt-1`} value={advance} onChange={(e) => setAdvance(e.target.value)} placeholder="0 = no advance" />
+                      </label>
+                    )}
                   </div>
                   <p className="text-xs text-gray-500">The guest sees the confirmation and the advance on their phone right away.</p>
                 </>

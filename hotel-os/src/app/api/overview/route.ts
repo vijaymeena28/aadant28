@@ -32,7 +32,7 @@ export async function GET() {
         hotelReport(o.id, { from: monthFrom, to: key }),
         db.booking.count({ where: { outletId: o.id, status: "RESERVED", checkIn: { lte: now } } }),
         db.booking.count({ where: { outletId: o.id, status: "CHECKED_IN", checkOut: { lte: now } } }),
-        db.bookingRequest.count({ where: { outletId: o.id, status: "PENDING" } }),
+        db.bookingRequest.count({ where: { outletId: o.id, status: "PENDING", holdUntil: null } }),
         db.serviceRequest.count({ where: { outletId: o.id, status: { in: ["NEW", "ACCEPTED"] } } }),
         db.maintenanceTicket.count({ where: { outletId: o.id, status: { in: ["OPEN", "IN_PROGRESS"] } } }),
       ]);

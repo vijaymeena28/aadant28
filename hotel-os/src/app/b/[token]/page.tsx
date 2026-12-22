@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { BedDouble, Camera, Clock, MapPin, Minus, Phone, Plus, Users, X } from "lucide-react";
+import { BedDouble, Camera, Clock, MapPin, Minus, Phone, Plus, ShieldCheck, Users, X } from "lucide-react";
 import { ID_TYPES, addDaysKey, inr, input, shortDate } from "@/lib/hotel/ui";
 import { idPhotoDataUrl } from "@/lib/hotel/photo";
 import { MAX_ID_PHOTOS } from "@/lib/hotel/id-photos";
 import { MEAL_LABEL, type MealPlan } from "@/lib/hotel/meal-plans";
 import { NO_TAX, roomTax, type TaxSettings } from "@/lib/hotel/tax";
+import { advanceFor } from "@/lib/hotel/site-rules";
 import { RoomPortal } from "./room-portal";
 
 // Booking QR (reception) scan karke customer khud booking request bhejta hai (bina login).
@@ -37,6 +38,8 @@ interface Info {
   dateError: string | null;
   room: { id: string; number: string; roomTypeId: string; occupied: boolean } | null;
   roomTypes: RoomTypeInfo[];
+  // Hotel ki website se: advance dete hi booking pakki (owner ne chalu kiya ho) — warna null
+  instant?: { percent: number; policy: string | null; holdMinutes: number } | null;
 }
 
 const label = "block text-sm font-medium text-gray-700";
@@ -82,6 +85,21 @@ export default function GuestBookingPage() {
   // Kis guest ki photo abhi padh rahe hain
   const [photoBusy, setPhotoBusy] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  // Website ke "Book this room" se aaya room type (?type=) — list aate hi ek baar chuno
+  const [wantType, setWantType] = useState("");
+
+  // Website ki tareekh wali patti se: ?checkIn=&checkOut=&type= (galat ho toh server apni default tareekh dega)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const ci = q.get("checkIn") ?? "";
+    const co = q.get("checkOut") ?? "";
+    if (day.test(ci) && day.test(co) && co > ci) {
+      setCheckIn(ci);
+      setCheckOut(co);
+    }
+    setWantType(q.get("type") ?? "");
+  }, []);
 
   // Dates badle → khaali rooms aur daam dobara
   useEffect(() => {
@@ -105,6 +123,11 @@ export default function GuestBookingPage() {
   }, [token, checkIn, checkOut]);
 
   const type = info?.roomTypes.find((t) => t.id === typeId);
+  useEffect(() => {
+    if (!wantType || !info) return;
+    if (info.roomTypes.some((t) => t.id === wantType)) setTypeId(wantType);
+    setWantType("");
+  }, [wantType, info]);
   // Chuna hua room ab khaali nahi (dates badli) — hata do
   useEffect(() => {
     if (roomId && type && !type.freeRooms.some((r) => r.id === roomId)) setRoomId("");
@@ -202,7 +225,8 @@ export default function GuestBookingPage() {
         setSending(false);
         return;
       }
-      router.push(`/s/${j.data.token}`);
+      if (j.data.notice) toast.message(j.data.notice, { duration: 9000 });
+      router.push(`/s/${j.data.token}${j.data.pay ? "?pay=1" : ""}`);
     } catch {
       toast.error("Could not send. Check your internet and try again.");
       setSending(false);
@@ -258,6 +282,8 @@ export default function GuestBookingPage() {
         return { taxPercent: t.taxPercent, servicePercent: t.servicePercent, total: t.roomTotal };
       })()
     : null;
+  // Website booking mein abhi dene wali rakam (server yahi dobara ginta hai) — null = saada request
+  const payNow = info.instant && stay && !info.dateError ? advanceFor(stay.total, info.instant.percent) : null;
 
   return (
     <main className="min-h-screen bg-[#F6FAFF] pb-28">
@@ -511,6 +537,20 @@ export default function GuestBookingPage() {
           </a>
         </p>
 
+        {/* Website booking: advance dete hi room pakka */}
+        {payNow !== null && (
+          <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900" id="instant-info">
+            <p className="font-semibold flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" /> Pay {inr(payNow)} now and your room is confirmed
+            </p>
+            <p className="mt-1 text-emerald-800">
+              {stay && payNow < stay.total ? `The rest (${inr(Math.round((stay.total - payNow) * 100) / 100)}) is paid at the hotel. ` : ""}
+              We hold the room for {info.instant!.holdMinutes} minutes while you pay.
+            </p>
+            {info.instant!.policy && <p className="mt-2 text-xs text-emerald-800 whitespace-pre-line">{info.instant!.policy}</p>}
+          </section>
+        )}
+
         {h.phone && (
           <p className="text-center text-sm text-gray-500">
             Need help? <a href={`tel:${h.phone}`} className="text-[#1558B0] font-medium inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" aria-hidden="true" /> Call the reception</a>
@@ -537,7 +577,7 @@ export default function GuestBookingPage() {
             </div>
             <button disabled={sending || !type || !!info.dateError}
               className="h-12 px-5 rounded-xl bg-[#1E6FD9] hover:bg-[#1558B0] disabled:bg-[#9CC4F0] text-white font-semibold shrink-0">
-              {sending ? "Sending…" : "Send request"}
+              {sending ? (payNow !== null ? "Holding your room…" : "Sending…") : payNow !== null ? `Pay ${inr(payNow)} & book` : "Send request"}
             </button>
           </div>
         </div>

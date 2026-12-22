@@ -112,6 +112,18 @@ export async function settleAdvance(requestId: string, opts: { force?: boolean }
   }
 }
 
+// Hotel ke Razorpay se: is order ka paisa pakka ("captured") aaya? Aaya toh payment id. (Website se "pay karke book" — lib/hotel/instant.ts)
+export async function capturedPayment(s: HotelPaySettings, razorpayOrderId: string, amount: number) {
+  if (!s.razorpayKeyId || !s.razorpayKeySecretEnc) return null;
+  const { keyId, keySecret } = creds(s);
+  const client = new Razorpay({ key_id: keyId, key_secret: keySecret });
+  const list = await Promise.race([
+    client.orders.fetchPayments(razorpayOrderId),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ASK_TIMEOUT_MS)),
+  ]);
+  return list?.items.find((p) => p.status === "captured" && Number(p.amount) === Math.round(amount * 100))?.id ?? null;
+}
+
 // Ghante wala kaam — pichhle kuch din ke aise advance jinka paisa shayad aa chuka hai par nishaan nahi laga
 export async function settlePendingAdvances(untilMs: number) {
   const since = new Date(Date.now() - 7 * 24 * 60 * 60_000);

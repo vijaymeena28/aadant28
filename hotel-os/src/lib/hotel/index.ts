@@ -4,6 +4,7 @@ import { z } from "zod";
 import { todayKey } from "@/lib/time";
 import { extrasTax, readBreakup, roomTax, type SavedBreakup, type TaxSettings } from "@/lib/hotel/tax";
 import { hourlyClashForNights } from "@/lib/hotel/hourly-clash";
+import { holdClash } from "@/lib/hotel/hold";
 
 // Hotel ka saara hisaab — raat ginna, GST slab, room lock, overlap check, bill
 
@@ -71,7 +72,9 @@ export async function findClash(
   checkOut: Date,
   excludeBookingId?: string,
   // OTA guest ka check-in — usi OTA booking se clash nahi
-  excludeBlockId?: string
+  excludeBlockId?: string,
+  // Website guest ka apna hold (payment ke baad usi ki booking ban rahi hai)
+  excludeHoldRequestId?: string
 ) {
   const own = await tx.booking.findFirst({
     where: {
@@ -93,6 +96,9 @@ export async function findClash(
     const src = await tx.roomCalendarImport.findUnique({ where: { id: ext.importId }, select: { name: true } });
     return { bookingNumber: src?.name ?? "Other site", checkIn: ext.start, checkOut: ext.end, guest: { name: ext.summary || "booked outside" } };
   }
+  // Website guest payment kar raha hai — room 15 minute ke liye ruka hai (lib/hotel/hold.ts)
+  const held = await holdClash(tx, roomId, checkIn, checkOut, excludeHoldRequestId);
+  if (held) return held;
   // Ghante wala guest (hourly stay) — in dino ke samay mein isi room mein
   return hourlyClashForNights(tx, roomId, checkIn, checkOut);
 }

@@ -1789,6 +1789,9 @@ model BookingRequest {
   razorpayOrderId   String?       @unique
   razorpayPaymentId String?
   advancePaidAt     DateTime?
+  // Website se "pay karke book": payment hone tak room (roomId) is samay tak ruka hai — status PENDING + ye samay aage ka
+  // = room kisi aur ko nahi milta (findClash / freeRooms). Samay nikla aur paisa nahi aaya = room apne aap khula.
+  holdUntil         DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1798,6 +1801,7 @@ model BookingRequest {
   idDocuments GuestDocument[]
 
   @@index([outletId, status])
+  @@index([roomId, holdUntil])
   @@map("booking_requests")
 }
 
@@ -3072,10 +3076,56 @@ model BusinessSite {
   timings      String?
   // Restaurant site — "Book a table" form dikhe (request Reservations screen mein "Website requests")
   tableBooking Boolean  @default(true)
+  // Site ka rang (theme) — lib ke SITE_THEMES ki key; khaali = app ka apna default
+  theme        String?
+  // Restaurant site — menu se parcel (takeaway) order; payment restaurant ke apne Razorpay se (Dashboard → Payments)
+  takeaway     Boolean  @default(false)
+  // Parcel order bina online payment ke bhi (lene aane par paisa) — nakli order ka khatra, isliye alag switch
+  payAtPickup  Boolean  @default(false)
+  // "Book a table" ki booking rakam — 0 = request (restaurant Confirm kare); 0 se upar = payment hote hi table pakki
+  tableDeposit Decimal  @default(0) @db.Decimal(10, 2)
+  // Hotel site: guest online advance de toh booking turant pakki (staff ke Accept ke bina) — lib/hotel/instant.ts
+  instantBooking Boolean @default(false)
+  // Kitna advance — room ke andaaze ka itna pratishat (25 / 50 / 100)
+  advancePercent Int     @default(100)
+  // Guest ko payment se pehle dikhne wali cancel / refund ki shart
+  cancelPolicy   String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@map("business_sites")
+}
+
+// Website se aaya payment wala kaam — parcel order ya table ki booking rakam. Pehle payment, phir asli order / booking
+// banti hai (adhoora payment koi khula token ya booking nahi chhodta). Code: restro-os/src/lib/site-checkout.ts
+model SiteCheckout {
+  id                String    @id @default(uuid())
+  restaurantId      String
+  outletId          String
+  // TAKEAWAY / TABLE
+  kind              String
+  // CREATED (payment baaki) → PAID (paisa aaya) → WORKING (order ban raha) → DONE; FAILED (order nahi ban paya, staff dekhe)
+  status            String    @default("CREATED")
+  // RAZORPAY_OWN / RAZORPAY_PLATFORM / COUNTER (lene aane par)
+  mode              String
+  amount            Decimal   @db.Decimal(12, 2)
+  customerName      String
+  customerPhone     String
+  // Cart ka daam (priceItems ka nateeja) + pickup ka samay, ya table ki tareekh / guests
+  payload           Json
+  razorpayOrderId   String?   @unique
+  razorpayPaymentId String?
+  paidAt            DateTime?
+  // Razorpay se aakhri baar kab poocha (har baar nahi)
+  checkedAt         DateTime?
+  // Bana hua order / booking
+  orderId           String?   @unique
+  reservationId     String?   @unique
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([restaurantId, status, createdAt])
+  @@map("site_checkouts")
 }
 
 // Site ki photos (Vercel Blob, folder site/<restaurantId>/) — gallery, ya kisi room type ki

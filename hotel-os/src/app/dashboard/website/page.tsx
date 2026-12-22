@@ -9,7 +9,7 @@ import { confirmDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { MAX_SOURCE_BYTES, isAllowedImage, resizeToFit } from "@/lib/image-resize";
 import { api, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
-import { SITE_ABOUT_MAX, SITE_CAPTION_MAX, SITE_TAGLINE_MAX, siteNameProblem } from "@/lib/hotel/site-rules";
+import { SITE_ABOUT_MAX, SITE_CAPTION_MAX, SITE_TAGLINE_MAX, SITE_THEMES, SITE_THEME_KEYS, siteNameProblem, type SiteThemeKey } from "@/lib/hotel/site-rules";
 
 // My Website — hotel ki apni site (aadant28.in/hotel/site/<name>). Naam, logo, rooms, rate apne aap; yahan sirf site ki
 // apni jaankari aur photos. Abhi sirf preview wale hotels ko dikhta hai.
@@ -27,6 +27,15 @@ interface Site {
   about: string;
   mapUrl: string;
   coverUrl: string | null;
+  theme: SiteThemeKey;
+  instantBooking: boolean;
+  advancePercent: number;
+  advancePercents: number[];
+  cancelPolicy: string;
+  cancelPolicyMax: number;
+  holdMinutes: number;
+  // Hotel ka apna Razorpay (Payments screen) juda hai ya nahi
+  payReady: boolean;
   photos: Photo[];
   roomTypes: { id: string; name: string }[];
   linkBase: string;
@@ -70,6 +79,10 @@ export default function WebsitePage() {
       about: s.about,
       mapUrl: s.mapUrl,
       coverUrl: s.coverUrl,
+      theme: s.theme,
+      instantBooking: s.instantBooking,
+      advancePercent: s.advancePercent,
+      cancelPolicy: s.cancelPolicy,
     });
     setSaving(false);
     if (!r.ok) return toast.error(r.error);
@@ -195,6 +208,84 @@ export default function WebsitePage() {
             <Link href="/dashboard/rooms" className="text-[#1E6FD9] font-medium">Rooms &amp; rates</Link>.
             {s.properties > 1 && s.mainProperty ? ` Your website shows your main property (${s.mainProperty}).` : ""}
           </p>
+        </div>
+
+        <fieldset className="bg-white rounded-xl border p-4 sm:p-5">
+          <legend className="sr-only">Website colours</legend>
+          <h2 className="font-semibold text-gray-900">Website colours</h2>
+          <p className="text-xs text-gray-500">Choose the look of your website. Save to apply it.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {SITE_THEME_KEYS.map((k) => {
+              const t = SITE_THEMES[k];
+              const on = s.theme === k;
+              return (
+                <label key={k} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-2.5 text-sm font-medium text-gray-800 transition ${on ? "border-[#1E6FD9] bg-[#F6FAFF] ring-1 ring-[#1E6FD9]" : "border-gray-300 hover:bg-gray-50"}`}>
+                  <input type="radio" name="site-theme" value={k} checked={on} onChange={() => setS({ ...s, theme: k })} className="sr-only" />
+                  <span className="flex h-9 w-14 shrink-0 overflow-hidden rounded-md ring-1 ring-black/10" aria-hidden="true">
+                    <span className="flex-[2]" style={{ backgroundColor: t.ink }} />
+                    <span className="flex-1" style={{ backgroundColor: t.accent }} />
+                    <span className="flex-1" style={{ backgroundColor: t.soft }} />
+                  </span>
+                  <span className="min-w-0 truncate">{t.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="bg-white rounded-xl border p-4 sm:p-5">
+          <h2 className="font-semibold text-gray-900">Online booking with payment</h2>
+          <p className="text-xs text-gray-500">The guest pays an advance on your website and the room is booked at once, without waiting for you to accept.</p>
+          <div className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 ${s.payReady ? "border-green-200 bg-green-50" : "border-amber-200 bg-amber-50"}`}>
+            <p className="text-sm text-gray-800">
+              <span className="font-semibold">{s.payReady ? "Online payment: connected" : "Online payment: not connected"}</span>
+              <span className="block text-xs text-gray-600">
+                {s.payReady ? "The money goes straight to your own Razorpay account." : "Add your Razorpay Key ID and Secret in Payments. The money goes straight to your own account."}
+              </span>
+            </p>
+            <Link href="/dashboard/payments" className={btnSoft}>{s.payReady ? "Open Payments" : "Connect Razorpay"}</Link>
+          </div>
+          <label className="mt-4 flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" checked={s.instantBooking} onChange={(e) => setS({ ...s, instantBooking: e.target.checked })} className="w-5 h-5 mt-0.5 accent-[#1E6FD9]" />
+            <span>
+              <span className="block font-semibold text-gray-900">Confirm a booking at once when the guest pays</span>
+              <span className="block text-xs text-gray-500">
+                While the guest pays, the room is held for {s.holdMinutes} minutes so nobody else gets it. If the payment does not come, the room frees up by itself. Off = guests send a request and you accept it, as now.
+              </span>
+            </span>
+          </label>
+          {s.instantBooking && (
+            <div className="mt-4 space-y-4 border-t pt-4">
+              <fieldset>
+                <legend className="block text-sm font-semibold text-gray-900">Advance the guest pays</legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {s.advancePercents.map((p) => (
+                    <label key={p} className={`cursor-pointer rounded-lg border px-4 py-2 text-sm font-medium ${s.advancePercent === p ? "border-[#1E6FD9] bg-blue-50 text-[#1558B0]" : "border-gray-300 text-gray-700"}`}>
+                      <input type="radio" name="advance-percent" value={p} checked={s.advancePercent === p} onChange={() => setS({ ...s, advancePercent: p })} className="sr-only" />
+                      {p === 100 ? "Full amount" : `${p}% of the room cost`}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div>
+                <label htmlFor="site-policy" className="block text-sm font-semibold text-gray-900">Cancellation and refund note (optional)</label>
+                <p className="text-xs text-gray-500">Guests see this before they pay. Refunds are done by you, from your Razorpay account.</p>
+                <textarea
+                  id="site-policy"
+                  rows={2}
+                  maxLength={s.cancelPolicyMax}
+                  value={s.cancelPolicy}
+                  onChange={(e) => setS({ ...s, cancelPolicy: e.target.value })}
+                  placeholder="Free cancellation up to 2 days before check-in. After that the advance is not refunded."
+                  className={`${input} mt-2`}
+                />
+              </div>
+              <p className="text-xs text-gray-600">
+                Rooms sold on Booking.com, MakeMyTrip and other sites are read fresh before a room is held. If one of those sites is late in showing its own booking, the same room can still be sold twice, so keep your room counts there up to date.
+              </p>
+              {!s.payReady && <p role="alert" className="text-xs font-medium text-amber-800">Online payment is not connected, so guests will still send a request. Connect Razorpay in Payments first.</p>}
+            </div>
+          )}
         </div>
 
         <div className="bg-white rounded-xl border p-4 sm:p-5 space-y-3">

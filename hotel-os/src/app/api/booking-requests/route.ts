@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { dateKey } from "@/lib/hotel";
 import { purgeSoon } from "@/lib/hotel/retention";
 import { createdIn, readRange } from "@/lib/hotel/date-range";
 import { settleAdvance } from "@/lib/hotel/pay";
+import { sweepInstant } from "@/lib/hotel/instant";
 
 // QR se aayi booking requests. ?count=1 — sirf ginti (sidebar badge / alert)
 export async function GET(request: Request) {
@@ -15,8 +16,12 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     purgeSoon();
 
+    // Website se "pay karke book" — paisa aaya par guest ka page band: hotel ke Razorpay se pooch lo (30 second mein ek baar)
+    after(() => sweepInstant(ctx.outletId));
+
+    // Jo request abhi payment par hai (room ruka hai, holdUntil) woh staff ke kaam ki nahi — paisa aate hi booking khud banti hai
     const pending = await db.bookingRequest.findMany({
-      where: { outletId: ctx.outletId, status: "PENDING" },
+      where: { outletId: ctx.outletId, status: "PENDING", holdUntil: null },
       select: { id: true },
       orderBy: { createdAt: "desc" },
     });
@@ -30,7 +35,7 @@ export async function GET(request: Request) {
     const when = createdIn(readRange(url));
     const where =
       view === "open"
-        ? { outletId: ctx.outletId, ...when, OR: [{ status: "PENDING" as const }, { status: "ACCEPTED" as const, advanceStatus: { in: ["PENDING" as const, "CLAIMED" as const] } }] }
+        ? { outletId: ctx.outletId, ...when, OR: [{ status: "PENDING" as const, holdUntil: null }, { status: "ACCEPTED" as const, advanceStatus: { in: ["PENDING" as const, "CLAIMED" as const] } }] }
         : { outletId: ctx.outletId, ...when, OR: [{ status: { in: ["REJECTED" as const, "CANCELLED" as const] } }, { status: "ACCEPTED" as const, advanceStatus: { in: ["NONE" as const, "PAID" as const] } }] };
     let rows = await db.bookingRequest.findMany({ where, orderBy: { createdAt: "desc" }, take: 100 });
     // Guest ne Razorpay pe paisa diya par uska page band ho gaya — hotel ke Razorpay se pooch lo (har request minute mein ek baar)

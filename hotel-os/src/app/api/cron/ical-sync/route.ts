@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { syncImport } from "@/lib/hotel/ical";
 import { checkOtaCounts } from "@/lib/hotel/ota-counts";
 import { settlePendingAdvances } from "@/lib/hotel/pay";
+import { cronInstant } from "@/lib/hotel/instant";
 
 // Saare OTA calendar links sync (+ Razorpay advance ka nishaan) — cron-job.org se har ghante; Vercel roz ek baar (backup).
 // Ek saath kuch links, aur samay ki seema — jo bach gaye woh agli baar pehle (sabse purana sync pehle).
@@ -24,6 +25,11 @@ export async function GET(request: Request) {
     const advances = await settlePendingAdvances(started + 8_000).catch((e) => {
       console.error("Advance settle sweep error:", e);
       return { checked: 0, settled: 0 };
+    });
+    // Website se "pay karke book" — adhoore payment ek baar aur dekho, purani bina paise wali request band (6 sec tak)
+    const instant = await cronInstant(Date.now() + 6_000).catch((e) => {
+      console.error("Instant booking sweep error:", e);
+      return { checked: 0, booked: 0, closed: 0 };
     });
     const list = await db.roomCalendarImport.findMany({ orderBy: { lastSyncAt: { sort: "asc", nulls: "first" } }, take: 300, select: { id: true } });
     let ok = 0;
@@ -50,7 +56,7 @@ export async function GET(request: Request) {
         .then(() => counts++)
         .catch((e) => console.error("OTA room count check error:", e));
     }
-    return NextResponse.json({ success: true, data: { total: list.length, ok, failed, changed, skipped: list.length - ok - failed, roomCounts: counts, advances } });
+    return NextResponse.json({ success: true, data: { total: list.length, ok, failed, changed, skipped: list.length - ok - failed, roomCounts: counts, advances, instant } });
   } catch (error) {
     console.error("iCal sync cron error:", error);
     return NextResponse.json({ success: false, error: "Failed" }, { status: 500 });

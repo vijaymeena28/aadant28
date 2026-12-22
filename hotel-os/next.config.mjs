@@ -6,7 +6,8 @@ const CSP = [
   "img-src 'self' data: blob: https://*.vercel-storage.com https://i.ytimg.com https://*.razorpay.com https://www.facebook.com",
   "font-src 'self' data:",
   "connect-src 'self' https://*.razorpay.com https://vercel.com https://*.vercel-storage.com https://connect.facebook.net https://www.facebook.com",
-  "frame-src https://*.razorpay.com https://www.youtube-nocookie.com https://www.youtube.com",
+  // google.com = business ki apni website (/site/<name>) ke "Find us" ka naksha
+  "frame-src https://*.razorpay.com https://www.youtube-nocookie.com https://www.youtube.com https://www.google.com",
   "media-src 'self' blob: data:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

@@ -6,7 +6,8 @@ import { restaurantHasAccess } from "@/lib/subscription";
 import { listOutlets } from "@/lib/outlets";
 import { hotelPreview } from "@/lib/hotel/preview";
 import { newToken } from "@/lib/hotel/requests";
-import { isOwnSitePhoto } from "@/lib/hotel/site-rules";
+import { advancePercentOf, isOwnSitePhoto } from "@/lib/hotel/site-rules";
+import { getPaySettings, payOptions } from "@/lib/hotel/pay";
 
 // Hotel ki apni website — aadant28.in/hotel/site/<name>. Jaankari "My Website" screen se (business_sites, site_photos);
 // naam / logo / room types / rate hotel ke data se apne aap. Abhi sirf preview wale hotels (lib/hotel/preview.ts).
@@ -77,7 +78,10 @@ async function loadSite(name: string) {
     about: site.about,
     mapUrl: site.mapUrl,
     coverUrl: site.coverUrl,
+    theme: site.theme,
     bookToken: qr?.token ?? null,
+    // "Pay karke book" chalu (owner ka switch + Razorpay juda) — advance ka pratishat
+    instant: site.instantBooking && !!qr && payOptions(await getPaySettings(hotel.id)).razorpay ? { percent: advancePercentOf(site.advancePercent) } : null,
     hotel: {
       name: hotel.name,
       logo: hotel.logo,

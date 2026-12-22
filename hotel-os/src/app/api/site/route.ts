@@ -7,7 +7,9 @@ import { listOutlets } from "@/lib/outlets";
 import { hotelPreview } from "@/lib/hotel/preview";
 import { appOrigin } from "@/lib/hotel/requests";
 import { ensureWebsiteQr, refreshSite, sitePath } from "@/lib/hotel/site";
-import { SITE_ABOUT_MAX, SITE_MAX_PHOTOS, SITE_TAGLINE_MAX, isMapUrl, isOwnSitePhoto, siteNameProblem, suggestSiteName } from "@/lib/hotel/site-rules";
+import { ADVANCE_PERCENTS, CANCEL_POLICY_MAX, SITE_ABOUT_MAX, SITE_MAX_PHOTOS, SITE_TAGLINE_MAX, advancePercentOf, isMapUrl, isOwnSitePhoto, isSiteTheme, siteNameProblem, siteThemeKey, suggestSiteName } from "@/lib/hotel/site-rules";
+import { getPaySettings, payOptions } from "@/lib/hotel/pay";
+import { HOLD_MINUTES } from "@/lib/hotel/hold";
 
 // "My Website" screen — hotel ki apni site ki jaankari. Abhi sirf preview wale hotels (lib/hotel/preview.ts).
 const NOT_ON = "Your website is not available on this account yet.";
@@ -37,6 +39,16 @@ export async function GET(request: Request) {
         about: site?.about ?? "",
         mapUrl: site?.mapUrl ?? "",
         coverUrl: site?.coverUrl ?? null,
+        theme: siteThemeKey(site?.theme),
+        // "Pay karke book" — guest advance de toh booking turant pakki (lib/hotel/instant.ts)
+        instantBooking: site?.instantBooking ?? false,
+        advancePercent: advancePercentOf(site?.advancePercent),
+        advancePercents: ADVANCE_PERCENTS,
+        cancelPolicy: site?.cancelPolicy ?? "",
+        cancelPolicyMax: CANCEL_POLICY_MAX,
+        holdMinutes: HOLD_MINUTES,
+        // Hotel ka apna Razorpay (Payments screen) juda hai ya nahi
+        payReady: payOptions(await getPaySettings(ctx.restaurantId)).razorpay,
         photos,
         roomTypes: types,
         // Site ka pata — "<origin>/hotel/site/" + name
@@ -61,6 +73,11 @@ const schema = z.object({
   about: z.string().trim().max(SITE_ABOUT_MAX, `About can be at most ${SITE_ABOUT_MAX} letters`),
   mapUrl: z.string().trim().max(500),
   coverUrl: z.string().max(500).nullable(),
+  // Site ka rang — purana khula page ye na bheje toh jo hai wahi rahe
+  theme: z.string().max(20).optional(),
+  instantBooking: z.boolean().optional(),
+  advancePercent: z.number().optional(),
+  cancelPolicy: z.string().trim().max(CANCEL_POLICY_MAX, `The cancellation note can be at most ${CANCEL_POLICY_MAX} letters`).optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -90,7 +107,11 @@ export async function PATCH(request: Request) {
     // Publish — "Book now" ka booking QR (label "Website") taiyar
     const bookingQrId = d.published ? await ensureWebsiteQr(ctx.restaurantId, current?.bookingQrId ?? null) : current?.bookingQrId ?? null;
 
-    const data = { name: d.name, published: d.published, tagline: d.tagline || null, about: d.about || null, mapUrl: d.mapUrl || null, coverUrl: d.coverUrl, bookingQrId };
+    const data = { name: d.name, published: d.published, tagline: d.tagline || null, about: d.about || null, mapUrl: d.mapUrl || null, coverUrl: d.coverUrl, bookingQrId, ...(isSiteTheme(d.theme) ? { theme: d.theme } : {}),
+      ...(d.instantBooking !== undefined ? { instantBooking: d.instantBooking } : {}),
+      ...(d.advancePercent !== undefined ? { advancePercent: advancePercentOf(d.advancePercent) } : {}),
+      ...(d.cancelPolicy !== undefined ? { cancelPolicy: d.cancelPolicy || null } : {}),
+    };
     try {
       await db.businessSite.upsert({ where: { restaurantId: ctx.restaurantId }, create: { restaurantId: ctx.restaurantId, ...data }, update: data });
     } catch (error) {

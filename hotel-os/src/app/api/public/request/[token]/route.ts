@@ -5,6 +5,7 @@ import { jsonError } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { dateKey, nightsBetween } from "@/lib/hotel";
 import { createAdvanceOrder, getPaySettings, markAdvancePaid, payOptions, settleAdvance, upiInfo, verifyAdvance } from "@/lib/hotel/pay";
+import { confirmInstant, instantOrder, settleInstant } from "@/lib/hotel/instant";
 
 // Customer ka status page (bina login) — token hi pehchaan hai. Advance yahin se: UPI / Cash / Razorpay
 type Params = { params: Promise<{ token: string }> };
@@ -30,6 +31,10 @@ export async function GET(_request: Request, { params }: Params) {
     if (r.status === "ACCEPTED" && r.razorpayOrderId && (r.advanceStatus === "PENDING" || r.advanceStatus === "CLAIMED") && (await settleAdvance(r.id))) {
       r = (await load(token)) ?? r;
     }
+    // Website se "pay karke book": paisa de diya par page band ho gaya tha — Razorpay se pooch kar booking bana do
+    if (r.status === "PENDING" && r.holdUntil && r.razorpayOrderId && r.advanceStatus !== "PAID" && (await settleInstant(r.id))) {
+      r = (await load(token)) ?? r;
+    }
 
     const [type, booking, settings] = await Promise.all([
       db.roomType.findUnique({ where: { id: r.roomTypeId }, select: { name: true } }),
@@ -43,12 +48,21 @@ export async function GET(_request: Request, { params }: Params) {
     const amount = Number(r.advanceAmount);
     const due = r.status === "ACCEPTED" && (r.advanceStatus === "PENDING" || r.advanceStatus === "CLAIMED");
     const options = payOptions(settings);
+    // "Pay karke book" ka haal — room ruka hai (payment baaki) / hold nikal gaya
+    const holding = r.status === "PENDING" && !!r.holdUntil && r.advanceStatus !== "PAID";
+    const site = holding || (r.status === "CANCELLED" && r.holdUntil) ? await db.businessSite.findUnique({ where: { restaurantId: r.restaurantId }, select: { name: true, published: true, cancelPolicy: true } }) : null;
 
     return NextResponse.json({
       success: true,
       data: {
         status: r.status,
         rejectReason: r.rejectReason,
+        instant: holding
+          ? { amount, heldUntil: r.holdUntil!.toISOString(), expired: r.holdUntil!.getTime() <= Date.now(), policy: site?.cancelPolicy ?? null }
+          : null,
+        // Paisa aa gaya par room nahi ruka tha — hotel room dega ya refund karega
+        paidWaiting: r.status === "PENDING" && r.advanceStatus === "PAID",
+        siteUrl: site?.published ? `/hotel/site/${site.name}` : null,
         hotel: {
           name: h.name,
           logo: h.logo,
@@ -86,6 +100,8 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("upi-paid") }),
   z.object({ action: z.literal("cash") }),
   z.object({ action: z.literal("razorpay-order") }),
+  // Website se "pay karke book" — ruke hue room ka payment box
+  z.object({ action: z.literal("instant-order") }),
   z.object({
     action: z.literal("razorpay-verify"),
     razorpayOrderId: z.string().min(1),
@@ -106,6 +122,30 @@ export async function POST(request: Request, { params }: Params) {
 
     const r = await load(token);
     if (!r) return jsonError("Booking request not found", 404);
+
+    // ───── Website se "pay karke book" (room ruka hai, booking paisa aate hi) ─────
+    const instant = r.status === "PENDING" && !!r.holdUntil;
+    if (body.action === "instant-order") {
+      const order = instant ? await instantOrder(r) : null;
+      if (!order) return jsonError("The hold on your room has ended. Please book again.", 400);
+      return NextResponse.json({ success: true, data: { ...order, name: r.outlet.restaurant.name, prefill: { name: r.guestName, contact: r.guestPhone } } });
+    }
+    if (body.action === "razorpay-verify" && (instant || (r.status === "CANCELLED" && r.holdUntil)) && !r.bookingId) {
+      if (!r.razorpayOrderId || body.razorpayOrderId !== r.razorpayOrderId) return jsonError("Payment does not match this booking", 400);
+      const s = await getPaySettings(r.restaurantId);
+      if (!s?.razorpayKeySecretEnc || !verifyAdvance(s, body.razorpayOrderId, body.razorpayPaymentId, body.razorpaySignature)) {
+        return jsonError("Payment could not be verified. If money was deducted, please call the hotel.", 400);
+      }
+      const state = await confirmInstant(r.id, body.razorpayPaymentId);
+      return NextResponse.json({ success: true, data: { state } });
+    }
+    // Payment chal raha ho sakta hai — beech mein cancel nahi (room 15 minute mein apne aap chhoot jaata hai)
+    if (body.action === "cancel" && instant && r.razorpayOrderId && r.advanceStatus !== "PAID" && r.holdUntil!.getTime() > Date.now()) {
+      return jsonError("Your room is held while you pay. If you do not pay, the hold ends by itself.", 400);
+    }
+    if (body.action === "cancel" && r.status === "PENDING" && r.advanceStatus === "PAID") {
+      return jsonError("Your payment has reached the hotel. Please call the hotel to cancel and get a refund.", 400);
+    }
 
     if (body.action === "cancel") {
       // Sirf jab tak hotel ne jawab nahi diya — confirm ke baad reception se

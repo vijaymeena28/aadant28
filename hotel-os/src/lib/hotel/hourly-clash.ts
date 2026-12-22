@@ -150,5 +150,15 @@ export async function hourlyBusy(
     const w = nightWindow(e.start, e.end, times);
     if (w.start < o.end && w.end > o.start) put(e.roomId, "Booked on another site");
   }
+
+  // 4) Website guest payment kar raha hai — room 15 minute ke liye ruka hai (lib/hotel/hold.ts)
+  const holds = await tx.bookingRequest.findMany({
+    where: { roomId: { in: o.roomIds }, status: "PENDING", holdUntil: { gt: now }, checkIn: { lte: lastDay }, checkOut: { gte: firstDay } },
+    select: { roomId: true, checkIn: true, checkOut: true },
+  });
+  for (const h of holds) {
+    const w = nightWindow(h.checkIn, h.checkOut, times);
+    if (h.roomId && w.start < o.end && w.end > o.start) put(h.roomId, "Held for a website guest (paying now)");
+  }
   return busy;
 }

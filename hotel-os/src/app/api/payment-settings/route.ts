@@ -1,3 +1,4 @@
+import { refreshSite } from "@/lib/hotel/site";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -90,6 +91,9 @@ export async function PATCH(request: Request) {
     await db.auditLog.create({
       data: { userId: ctx.userId, restaurantId: ctx.restaurantId, action: "PAYMENT_SETTINGS", entity: "PaymentSettings", details: { razorpayChanged: touchesRazorpay } },
     });
+    // Website par "pay karke book" isi par tika hai — site ka cache turant naya
+    const site = await db.businessSite.findUnique({ where: { restaurantId: ctx.restaurantId }, select: { name: true } }).catch(() => null);
+    if (site) refreshSite(site.name);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Save payment settings error:", error);

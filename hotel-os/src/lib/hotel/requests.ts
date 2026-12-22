@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { ACTIVE_BOOKING, BLOCK_BUSY, money } from "@/lib/hotel";
 import { TAX_SELECT, roomTax, type TaxSettings } from "@/lib/hotel/tax";
+import { heldRoomIds } from "@/lib/hotel/hold";
 
 // QR se customer booking — token, khaali rooms, andaaze ka hisaab
 
@@ -31,7 +32,7 @@ export async function resolveEntry(token: string) {
     where: { token, isActive: true, outlet: LIVE_OUTLET },
     include: { outlet: { include: { restaurant: HOTEL_SELECT } } },
   });
-  if (qr) return { outlet: qr.outlet, label: qr.label, room: null };
+  if (qr) return { outlet: qr.outlet, label: qr.label, room: null, qrId: qr.id as string | null };
 
   const room = await db.room.findFirst({
     where: { qrToken: token, isActive: true, outlet: LIVE_OUTLET },
@@ -44,12 +45,13 @@ export async function resolveEntry(token: string) {
       outlet: room.outlet,
       label: `Room ${room.number}`,
       room: { id: room.id, number: room.number, roomTypeId: room.roomTypeId, occupied: !!stay },
+      qrId: null,
     };
   }
 
   // Pehle wala akela QR (outlet pe token) — chhapa hua ho toh chalta rahe
   const outlet = await db.outlet.findFirst({ where: { bookingQrToken: token, ...LIVE_OUTLET }, include: { restaurant: HOTEL_SELECT } });
-  return outlet ? { outlet, label: "Reception", room: null } : null;
+  return outlet ? { outlet, label: "Reception", room: null, qrId: null } : null;
 }
 
 // In dates pe har room ka khaali/nahi (maintenance wale nahi dikhte)
@@ -66,7 +68,9 @@ export async function freeRooms(outletId: string, checkIn: Date, checkOut: Date,
   ]);
   // OTA (iCal) se aayi bookings bhi
   const external = await db0.externalBlock.findMany({ where: { start: { lt: checkOut }, end: { gt: checkIn }, roomId: { in: rooms.map((r) => r.id) }, ...BLOCK_BUSY }, select: { roomId: true } });
-  const busy = new Set([...clashes.map((c) => c.roomId), ...external.map((e) => e.roomId)]);
+  // Website guest ke payment ke liye ruke rooms
+  const held = await heldRoomIds(db0 as Prisma.TransactionClient, rooms.map((r) => r.id), checkIn, checkOut);
+  const busy = new Set([...clashes.map((c) => c.roomId), ...external.map((e) => e.roomId), ...held]);
   return rooms
     .filter((r) => !busy.has(r.id))
     .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));

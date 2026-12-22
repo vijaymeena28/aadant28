@@ -130,7 +130,9 @@ export async function PATCH(request: Request, { params }: Params) {
           where: { id: r.id },
           data: { status: "REJECTED", rejectReason: body.reason || null, decidedById: ctx.userId, decidedAt: new Date() },
         });
-        return { message: "Request rejected" };
+        // Website par advance de chuka guest (room nahi ruka tha) — paisa hotel ke Razorpay mein hai, wapas karna hotel ka kaam
+        const paid = r.advanceStatus === "PAID" && !!r.razorpayPaymentId;
+        return { message: paid ? `Request rejected. Please refund ₹${Number(r.advanceAmount).toFixed(0)} to the guest from your Razorpay account.` : "Request rejected" };
       }
 
       if (body.action === "advance-received") {
@@ -188,6 +190,8 @@ export async function PATCH(request: Request, { params }: Params) {
       const mealRate = planRate(room.roomType, plan);
       if (mealRate == null) throw new HotelError(`${room.roomType.name} no longer offers ${MEAL_LABEL[plan]}. Add the meal rate in Rooms & rates, or give a room type that has it.`);
 
+      // Website par guest advance de chuka hai par room nahi ruka tha (lib/hotel/instant.ts) — wahi paisa is booking mein
+      const prepaid = r.advanceStatus === "PAID" && !!r.razorpayPaymentId;
       const seq = await nextSeq(tx, `booking:${ctx.outletId}`);
       const booking = await tx.booking.create({
         data: {
@@ -223,10 +227,15 @@ export async function PATCH(request: Request, { params }: Params) {
           roomTypeId: room.roomTypeId,
           decidedById: ctx.userId,
           decidedAt: new Date(),
-          advanceAmount: body.advanceAmount,
-          advanceStatus: body.advanceAmount > 0 ? "PENDING" : "NONE",
+          advanceAmount: prepaid ? r.advanceAmount : body.advanceAmount,
+          advanceStatus: prepaid ? "PAID" : body.advanceAmount > 0 ? "PENDING" : "NONE",
         },
       });
+      if (prepaid) {
+        await tx.bookingPayment.create({
+          data: { bookingId: booking.id, amount: r.advanceAmount, method: "ONLINE", note: `Advance (Razorpay ${r.razorpayPaymentId})`, createdById: ctx.userId },
+        });
+      }
       if (!rateOk) await askDiscount(tx, ctx, booking.id, "RATE", wantedRate, typeRate);
       return {
         message:

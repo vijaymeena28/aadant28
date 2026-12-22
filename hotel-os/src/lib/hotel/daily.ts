@@ -21,7 +21,7 @@ export async function dailySummary(outletId: string) {
     hotelReport(outletId, { from: key, to: key }),
     db.booking.count({ where: { outletId, status: "RESERVED", checkIn: tomorrow } }),
     db.booking.count({ where: { outletId, status: "CHECKED_IN", checkOut: tomorrow } }),
-    db.bookingRequest.count({ where: { outletId, status: "PENDING" } }),
+    db.bookingRequest.count({ where: { outletId, status: "PENDING", holdUntil: null } }),
     db.serviceRequest.count({ where: { outletId, status: { in: ["NEW", "ACCEPTED"] } } }),
     // Aaj (ya pehle) aana tha, aaya nahi — no-show ho sakta hai
     db.booking.findMany({ where: { outletId, status: "RESERVED", checkIn: { lte: now } }, select: { guest: { select: { name: true } }, room: { select: { number: true } } }, take: 50 }),
