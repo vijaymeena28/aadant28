@@ -345,7 +345,7 @@ export async function cancelGame(sessionId: string, outletId: string, isOwner: b
 // payers — kaun dega (jaise haarne wala; doubles mein dono chuno toh barabar baant ke har ek ke naam alag payment).
 // Khaali = jin players ka hisaab hua wahi (group). name = player ka naam (khaali tha toh ab bhar do).
 // method CREDIT = udhaar: payment UNPAID, payer ke naam pe; owner baad mein "Collected" kare. Udhaar pe payer zaroori.
-export async function settleGame(params: {
+type SettleParams = {
   sessionId: string;
   outletId: string;
   playerIds: string[] | "ALL";
@@ -354,106 +354,111 @@ export async function settleGame(params: {
   discount?: number;
   staffId?: string;
   payers?: { playerId: string; name?: string }[];
-}) {
+};
+
+export async function settleGame(params: SettleParams) {
+  return db.$transaction((tx) => settleInTx(tx, params));
+}
+
+// settleGame ka asli kaam — doosre transaction ke andar se bhi (jaise "abhi tak ka bill")
+async function settleInTx(tx: Prisma.TransactionClient, params: SettleParams) {
   const { sessionId, outletId, method, via } = params;
   if (method === "CREDIT" && via === "QR") throw new GameError("Credit can only be given by the staff");
   if (method === "CREDIT" && !params.payers?.length) throw new GameError("Choose who will pay later");
-  return db.$transaction(async (tx) => {
-    const game = await loadForUpdate(tx, sessionId, outletId);
-    if (game.status !== "RUNNING") {
-      throw new GameError(game.status === "PENDING" ? "This game has not started yet" : "Nothing left to pay on this game");
-    }
-    const now = new Date();
-    const unpaid = game.players.filter((p) => !p.paymentId);
-    const targets = params.playerIds === "ALL" ? unpaid : unpaid.filter((p) => (params.playerIds as string[]).includes(p.id));
-    if (targets.length === 0) throw new GameError("Choose the players who are paying");
+  const game = await loadForUpdate(tx, sessionId, outletId);
+  if (game.status !== "RUNNING") {
+    throw new GameError(game.status === "PENDING" ? "This game has not started yet" : "Nothing left to pay on this game");
+  }
+  const now = new Date();
+  const unpaid = game.players.filter((p) => !p.paymentId);
+  const targets = params.playerIds === "ALL" ? unpaid : unpaid.filter((p) => (params.playerIds as string[]).includes(p.id));
+  if (targets.length === 0) throw new GameError("Choose the players who are paying");
 
-    // Timer roko, minute/paisa jamao
-    const amounts = new Map(game.players.map((p) => [p.id, num(p.amount)]));
-    const frozen = await freezePlayers(tx, game, targets.map((p) => p.id), now);
-    frozen.forEach((v, k) => amounts.set(k, v));
+  // Timer roko, minute/paisa jamao
+  const amounts = new Map(game.players.map((p) => [p.id, num(p.amount)]));
+  const frozen = await freezePlayers(tx, game, targets.map((p) => p.id), now);
+  frozen.forEach((v, k) => amounts.set(k, v));
 
-    const isFinal = targets.length === unpaid.length;
-    // Aakhri payment — har player ka hissa rupaye mein round hua tha; poore game ka jod table ke asli rate ke barabar karo
-    // (jaise ₹380 ko 6 mein baanto toh 63×6 = 378 — baaki ₹2 aakhri player pe)
-    if (isFinal) {
-      const exact =
-        game.mode === "FRAME"
-          ? num(game.frameRate)
-          : [...playerShares(game.players, pricingOf(game), now.getTime()).values()].reduce((a, sh) => a + sh.amount, 0);
-      const diff = Math.round(exact) - [...amounts.values()].reduce((a, n) => a + n, 0);
-      const last = targets[targets.length - 1];
-      if (diff !== 0 && amounts.get(last.id)! + diff >= 0) {
-        amounts.set(last.id, amounts.get(last.id)! + diff);
-        await tx.gamePlayer.update({ where: { id: last.id }, data: { amount: amounts.get(last.id)! } });
-      }
+  const isFinal = targets.length === unpaid.length;
+  // Aakhri payment — har player ka hissa rupaye mein round hua tha; poore game ka jod table ke asli rate ke barabar karo
+  // (jaise ₹380 ko 6 mein baanto toh 63×6 = 378 — baaki ₹2 aakhri player pe)
+  if (isFinal) {
+    const exact =
+      game.mode === "FRAME"
+        ? num(game.frameRate)
+        : [...playerShares(game.players, pricingOf(game), now.getTime()).values()].reduce((a, sh) => a + sh.amount, 0);
+    const diff = Math.round(exact) - [...amounts.values()].reduce((a, n) => a + n, 0);
+    const last = targets[targets.length - 1];
+    if (diff !== 0 && amounts.get(last.id)! + diff >= 0) {
+      amounts.set(last.id, amounts.get(last.id)! + diff);
+      await tx.gamePlayer.update({ where: { id: last.id }, data: { amount: amounts.get(last.id)! } });
     }
-    const play = targets.reduce((a, p) => a + amounts.get(p.id)!, 0);
-    // Aakhri payment — sab players ka jod minimum se kam ho toh baaki yahin
-    const allPlay = [...amounts.values()].reduce((a, n) => a + n, 0);
-    const topUp = isFinal ? minTopUp(allPlay, num(game.minCharge)) : 0;
-    const gross = round2(play + topUp);
-    const discount = Math.min(Math.max(0, round2(params.discount ?? 0)), gross);
-    const { tax, total } = withTax(round2(gross - discount), num(game.taxPercent));
-    const status = via === "QR" ? "PENDING" : method === "CREDIT" ? "UNPAID" : "PAID";
+  }
+  const play = targets.reduce((a, p) => a + amounts.get(p.id)!, 0);
+  // Aakhri payment — sab players ka jod minimum se kam ho toh baaki yahin
+  const allPlay = [...amounts.values()].reduce((a, n) => a + n, 0);
+  const topUp = isFinal ? minTopUp(allPlay, num(game.minCharge)) : 0;
+  const gross = round2(play + topUp);
+  const discount = Math.min(Math.max(0, round2(params.discount ?? 0)), gross);
+  const { tax, total } = withTax(round2(gross - discount), num(game.taxPercent));
+  const status = via === "QR" ? "PENDING" : method === "CREDIT" ? "UNPAID" : "PAID";
 
-    // Kaun dega — game ke player hi; naam bhara ho toh player ka naam bhi wahi (bill / history pe sahi naam)
-    const payers: { id: string; name: string }[] = [];
-    for (const pr of params.payers ?? []) {
-      const pl = game.players.find((x) => x.id === pr.playerId);
-      if (!pl) throw new GameError("Player not found", 404);
-      if (payers.some((x) => x.id === pl.id)) continue;
-      const typed = pr.name?.trim().slice(0, 40);
-      if (typed && typed !== pl.name) await tx.gamePlayer.update({ where: { id: pl.id }, data: { name: typed } });
-      payers.push({ id: pl.id, name: typed || pl.name || "Player" });
-    }
-    if (method === "CREDIT" && payers.some((x) => /^Player \d+$/.test(x.name))) {
-      throw new GameError("Enter the name of the person who will pay later");
-    }
+  // Kaun dega — game ke player hi; naam bhara ho toh player ka naam bhi wahi (bill / history pe sahi naam)
+  const payers: { id: string; name: string }[] = [];
+  for (const pr of params.payers ?? []) {
+    const pl = game.players.find((x) => x.id === pr.playerId);
+    if (!pl) throw new GameError("Player not found", 404);
+    if (payers.some((x) => x.id === pl.id)) continue;
+    const typed = pr.name?.trim().slice(0, 40);
+    if (typed && typed !== pl.name) await tx.gamePlayer.update({ where: { id: pl.id }, data: { name: typed } });
+    payers.push({ id: pl.id, name: typed || pl.name || "Player" });
+  }
+  if (method === "CREDIT" && payers.some((x) => /^Player \d+$/.test(x.name))) {
+    throw new GameError("Enter the name of the person who will pay later");
+  }
 
-    // Ek payer ho ya koi nahi = ek payment; doubles (2+ payers) = har ek ka barabar hissa, alag payment
-    const parts = Math.max(1, payers.length);
-    const split = (n: number) => {
-      if (Number.isInteger(n)) return splitEven(n, parts);
-      const each = Math.floor((n / parts) * 100) / 100;
-      return Array.from({ length: parts }, (_, i) => (i === parts - 1 ? round2(n - each * (parts - 1)) : each));
-    };
-    const [plays, topUps, discounts, taxes, totals] = [play, topUp, discount, tax, total].map(split);
-    const kind = isFinal && targets.length === game.players.length ? "FULL" : "PLAYERS";
-    const paymentIds: string[] = [];
-    for (let i = 0; i < parts; i++) {
-      const payer = payers[i];
-      // Payer ki row uske apne payment se judti hai; baaki players pehle payment se
-      const linked = targets.filter((p) => (payer ? p.id === payer.id : false) || (i === 0 && !payers.some((x) => x.id === p.id)));
-      const row = await tx.gamePayment.create({
-        data: {
-          sessionId,
-          outletId,
-          kind,
-          payerName: payer?.name ?? null,
-          playAmount: plays[i],
-          minTopUp: topUps[i],
-          discount: discounts[i],
-          tax: taxes[i],
-          amount: totals[i],
-          method,
-          status,
-          requestedVia: via,
-          confirmedById: status === "PAID" ? params.staffId ?? null : null,
-          paidAt: status === "PAID" ? now : null,
-          players: { connect: linked.map((p) => ({ id: p.id })) },
-        },
-      });
-      paymentIds.push(row.id);
-    }
+  // Ek payer ho ya koi nahi = ek payment; doubles (2+ payers) = har ek ka barabar hissa, alag payment
+  const parts = Math.max(1, payers.length);
+  const split = (n: number) => {
+    if (Number.isInteger(n)) return splitEven(n, parts);
+    const each = Math.floor((n / parts) * 100) / 100;
+    return Array.from({ length: parts }, (_, i) => (i === parts - 1 ? round2(n - each * (parts - 1)) : each));
+  };
+  const [plays, topUps, discounts, taxes, totals] = [play, topUp, discount, tax, total].map(split);
+  const kind = isFinal && targets.length === game.players.length ? "FULL" : "PLAYERS";
+  const paymentIds: string[] = [];
+  for (let i = 0; i < parts; i++) {
+    const payer = payers[i];
+    // Payer ki row uske apne payment se judti hai; baaki players pehle payment se
+    const linked = targets.filter((p) => (payer ? p.id === payer.id : false) || (i === 0 && !payers.some((x) => x.id === p.id)));
+    const row = await tx.gamePayment.create({
+      data: {
+        sessionId,
+        outletId,
+        kind,
+        payerName: payer?.name ?? null,
+        playAmount: plays[i],
+        minTopUp: topUps[i],
+        discount: discounts[i],
+        tax: taxes[i],
+        amount: totals[i],
+        method,
+        status,
+        requestedVia: via,
+        confirmedById: status === "PAID" ? params.staffId ?? null : null,
+        paidAt: status === "PAID" ? now : null,
+        players: { connect: linked.map((p) => ({ id: p.id })) },
+      },
+    });
+    paymentIds.push(row.id);
+  }
 
-    if (isFinal) {
-      const pendingLeft = status === "PENDING" || game.payments.some((p) => p.status === "PENDING");
-      await tx.gameSession.update({ where: { id: sessionId }, data: { status: pendingLeft ? "BILLING" : "CLOSED", endedAt: now } });
-    }
-    const updated = await tx.gameSession.findUniqueOrThrow({ where: { id: sessionId }, include: gameInclude });
-    return { game: updated, paymentId: paymentIds[0], amount: total };
-  });
+  if (isFinal) {
+    const pendingLeft = status === "PENDING" || game.payments.some((p) => p.status === "PENDING");
+    await tx.gameSession.update({ where: { id: sessionId }, data: { status: pendingLeft ? "BILLING" : "CLOSED", endedAt: now } });
+  }
+  const updated = await tx.gameSession.findUniqueOrThrow({ where: { id: sessionId }, include: gameInclude });
+  return { game: updated, paymentId: paymentIds[0], amount: total };
 }
 
 // Owner ka OK baaki wala aakhri payment nipat gaya toh BILLING → CLOSED
@@ -471,11 +476,13 @@ async function loadPayment(tx: Prisma.TransactionClient, paymentId: string, outl
   return { game, row: game.payments.find((p) => p.id === paymentId)! };
 }
 
-// Owner ne paisa le liya — QR wala (PENDING) ya baad mein mila (UNPAID). Method badal bhi sakta hai.
-export async function confirmPayment(paymentId: string, outletId: string, staffId: string, method?: GamePayMethod) {
+// Paisa mil gaya — QR wala (PENDING: game tables wala koi bhi staff) ya baad mein mila udhaar (UNPAID: sirf owner).
+// Method badal bhi sakta hai.
+export async function confirmPayment(paymentId: string, outletId: string, staffId: string, method: GamePayMethod | undefined, canCollectUnpaid: boolean) {
   return db.$transaction(async (tx) => {
     const { game, row } = await loadPayment(tx, paymentId, outletId);
     if (row.status !== "PENDING" && row.status !== "UNPAID") throw new GameError("This payment is already done");
+    if (row.status === "UNPAID" && !canCollectUnpaid) throw new GameError("Only the owner can collect unpaid / credit money", 403);
     // Udhaar ka paisa aaya — kis tareeke se aaya (bataya nahi toh cash)
     const paidBy = method ?? (row.method === "CREDIT" ? "CASH" : undefined);
     await tx.gamePayment.update({
@@ -484,6 +491,57 @@ export async function confirmPayment(paymentId: string, outletId: string, staffI
     });
     await closeBilling(tx, game, paymentId);
     return tx.gameSession.findUniqueOrThrow({ where: { id: game.id }, include: gameInclude });
+  });
+}
+
+// QR payment ka "abhi tak ka bill" — customer ne band karke Pay dabaya, par staff der se aaya.
+// Jaise customer ke players ruke hi nahi: un ka paisa abhi tak ka (minimum, GST, rounding sab settle jaisa).
+// Sirf time wali table (FRAME nahi), aur table pe naya game shuru na hua ho. null = dikhana nahi.
+export function previewTillNow(game: GameRow, paymentId: string, now = new Date()) {
+  if (game.mode === "FRAME") return null;
+  const row = game.payments.find((p) => p.id === paymentId);
+  if (!row || row.status !== "PENDING" || row.players.length === 0) return null;
+  const ids = new Set(row.players.map((p) => p.id));
+  const players = game.players.map((p) => (ids.has(p.id) ? { ...p, leftAt: null, paymentId: null, amount: null } : p));
+  const shares = playerShares(players, pricingOf(game), now.getTime());
+  const amounts = new Map(players.map((p) => [p.id, ids.has(p.id) ? Math.round(shares.get(p.id)!.amount) : num(p.amount)]));
+  const targets = players.filter((p) => ids.has(p.id));
+  const isFinal = players.every((p) => ids.has(p.id) || p.paymentId);
+  if (isFinal) {
+    const exact = [...shares.values()].reduce((a, sh) => a + sh.amount, 0);
+    const diff = Math.round(exact) - [...amounts.values()].reduce((a, n) => a + n, 0);
+    const last = targets[targets.length - 1];
+    if (diff !== 0 && amounts.get(last.id)! + diff >= 0) amounts.set(last.id, amounts.get(last.id)! + diff);
+  }
+  const play = targets.reduce((a, p) => a + amounts.get(p.id)!, 0);
+  const allPlay = [...amounts.values()].reduce((a, n) => a + n, 0);
+  const topUp = isFinal ? minTopUp(allPlay, num(game.minCharge)) : 0;
+  const { total } = withTax(round2(play + topUp), num(game.taxPercent));
+  return { amount: total, extraMinutes: msToMinutes(now.getTime() - row.createdAt.getTime()) };
+}
+
+// "Abhi tak ka bill" lo — customer ka QR payment hatao, unke timer us waqt tak chalne do (beech ka time bhi),
+// phir staff ka payment (PAID) usi tareeke (cash/UPI) se. Table pe naya game shuru ho chuka ho toh nahi.
+export async function confirmTillNow(paymentId: string, outletId: string, staffId: string) {
+  return db.$transaction(async (tx) => {
+    const { game, row } = await loadPayment(tx, paymentId, outletId);
+    if (row.status !== "PENDING") throw new GameError("This payment is already done");
+    if (game.mode === "FRAME") throw new GameError("This table is charged per frame, not by time");
+    if (game.status === "BILLING") {
+      if (await activeGame(game.tableId, tx)) throw new GameError("A new game has started on this table — accept the customer's amount instead", 409);
+    } else if (game.status !== "RUNNING") {
+      throw new GameError("This game has ended");
+    }
+    const ids = row.players.map((p) => p.id);
+    if (ids.length === 0) throw new GameError("Players not found", 404);
+    await tx.gamePlayer.updateMany({ where: { paymentId: row.id }, data: { paymentId: null, leftAt: null, minutes: null, amount: null } });
+    await tx.gamePayment.update({ where: { id: row.id }, data: { status: "CANCELLED" } });
+    if (game.status === "BILLING") {
+      await tx.gameSession.update({ where: { id: game.id }, data: { status: "RUNNING", endedAt: null } });
+    }
+    const method: GamePayMethod = row.method === "UPI" || row.method === "CARD" ? row.method : "CASH";
+    const r = await settleInTx(tx, { sessionId: game.id, outletId, playerIds: ids, method, via: "STAFF", staffId });
+    return { ...r, before: num(row.amount), extraMinutes: msToMinutes(Date.now() - row.createdAt.getTime()) };
   });
 }
 

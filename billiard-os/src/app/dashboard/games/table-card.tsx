@@ -140,7 +140,7 @@ export function TableCard({
                   {p.label}
                   {!simple && <span className="text-xs text-gray-500"> · {durationLabel(p.minutes)}</span>}
                   {p.paymentStatus === "PAID" && <span className="text-xs text-emerald-700"> · paid</span>}
-                  {p.paymentStatus === "PENDING" && <span className="text-xs text-amber-700"> · owner OK pending</span>}
+                  {p.paymentStatus === "PENDING" && <span className="text-xs text-amber-700"> · OK pending</span>}
                   {p.paymentStatus === "UNPAID" && <span className="text-xs text-red-600"> · unpaid</span>}
                   {!p.running && !p.paymentId && <span className="text-xs text-amber-700"> · pay later</span>}
                 </span>
@@ -161,11 +161,11 @@ export function TableCard({
             </Link>
           )}
 
-          {/* QR payment ka OK owner upar "Payments to confirm" mein deta hai */}
+          {/* QR payment ka OK upar "Payments to confirm" mein (game tables wala koi bhi staff) */}
           {pending.length > 0 && (
             <p className="text-xs text-amber-800 bg-amber-50 rounded-lg p-2 mb-3 flex items-center gap-1.5">
               <Hourglass className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              {inr(pending.reduce((a, p) => a + p.amount, 0))} paid from QR — waiting for the owner&apos;s OK
+              {inr(pending.reduce((a, p) => a + p.amount, 0))} paid from QR — waiting for OK under &quot;Payments to confirm&quot;
             </p>
           )}
 

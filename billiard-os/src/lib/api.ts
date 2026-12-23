@@ -19,6 +19,8 @@ export interface AuthContext {
   outletIsMain: boolean;
   // Staff ko ek hi branch di gayi ho toh true — branch badal nahi sakta
   outletLocked: boolean;
+  // Billiard: QR se aaya game payment accept kar sakta hai — owner hamesha, staff jisko owner ne tick diya
+  gamePay: boolean;
 }
 
 // Membership lookup ka chhota cache — dashboard har 5 sec poll karta hai, har baar DB query zaroori nahi.
@@ -27,6 +29,7 @@ type Membership = {
   role: string;
   isActive: boolean;
   outletId: string | null;
+  access: string[];
   user: { isActive: boolean; email: string; isSaasAdmin: boolean; sessionVersion: number };
   restaurant: { businessType: string };
 };
@@ -44,6 +47,7 @@ export async function getMembership(userId: string, restaurantId: string) {
       role: true,
       isActive: true,
       outletId: true,
+      access: true,
       user: { select: { isActive: true, email: true, isSaasAdmin: true, sessionVersion: true } },
       restaurant: { select: { businessType: true } },
     },
@@ -64,6 +68,12 @@ export function forgetMembership(userId: string) {
 
 // Har staff API isse shuru karo — login + restaurant + role check
 // Role DB se aata hai (30 sec cache), taaki staff ko hataate hi access band ho jaaye
+// Staff ke access list mein ye ho toh QR game payment le sakta hai (owner Staff page pe tick karta hai)
+export const GAME_PAY_ACCESS = "gamepay";
+export function canTakeGamePay(role: string, access: string[] | null | undefined) {
+  return role === "OWNER" || (!!access?.includes(GAME_PAY_ACCESS) && canAccess(role, "games"));
+}
+
 export async function requireAuth(
   section: Section
 ): Promise<{ ctx: AuthContext; error?: never } | { ctx?: never; error: NextResponse }> {
@@ -102,6 +112,7 @@ export async function requireAuth(
       outletId: outlet.id,
       outletIsMain: outlet.isMain,
       outletLocked: !!membership.outletId,
+      gamePay: canTakeGamePay(membership.role, membership.access),
     },
   };
 }

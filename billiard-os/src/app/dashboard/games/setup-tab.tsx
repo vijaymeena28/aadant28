@@ -232,13 +232,6 @@ export function SetupTab({ onSaved }: { onSaved: () => void }) {
             </div>
           </>
         )}
-        <label className="flex items-start gap-3 cursor-pointer">
-          <input type="checkbox" checked={data.settings.needsApproval} onChange={(e) => saveSettings(e.target.checked, data.settings.taxPercent)} className="w-4 h-4 mt-1" />
-          <span>
-            <span className="font-medium text-gray-900">Staff starts the timer</span>
-            <span className="block text-sm text-gray-500">When a customer starts a game from the QR, the timer waits until staff taps “Start timer”. Stops people starting games from outside.</span>
-          </span>
-        </label>
         <div>
           <label htmlFor="game-gst" className="font-medium text-gray-900">GST on game charges (%)</label>
           <p className="text-sm text-gray-500 mb-2">0 if your rates already include GST or you are not registered.</p>
@@ -248,7 +241,8 @@ export function SetupTab({ onSaved }: { onSaved: () => void }) {
               onClick={() => {
                 const n = parseFloat(tax) || 0;
                 if (n < 0 || n > 28) return toast.error("GST must be between 0 and 28");
-                saveSettings(data.settings.needsApproval, n);
+                // Approval ab nahi (QR se game turant chalta hai) — hamesha false
+                saveSettings(false, n);
               }}
               className="h-10 px-4 rounded-lg border text-sm font-semibold hover:bg-gray-50"
             >

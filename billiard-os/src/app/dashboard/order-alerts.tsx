@@ -1,7 +1,7 @@
 "use client";
 
 import { toast } from "sonner";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useOrderAlert } from "@/lib/use-order-alert";
@@ -24,11 +24,16 @@ export function OrderAlerts() {
   const [canConfirm, setCanConfirm] = useState(false);
   // Customer ne QR se Waiter / Paani / Bill maanga
   const [calls, setCalls] = useState<TableCallAlert[]>([]);
+  // Billiard: QR payment / approval wala game — jab tak accept na ho, ghanti lagatar
+  const [gameAlerts, setGameAlerts] = useState<string[]>([]);
+  // Billiard: QR se shuru hue game — naya dikhe toh ek baar ghanti (pehli load pe jo pehle se the, unpe nahi)
+  const seenStarts = useRef<Set<string> | null>(null);
+  const [newStart, setNewStart] = useState(0);
   const [pushOn, setPushOn] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [canPush, setCanPush] = useState(false);
   // Ghanti — naye orders aur khuli table calls dono pe
-  const { soundOn, enableSound, disableSound } = useOrderAlert([...pendingIds, ...calls.map((c) => c.id)]);
+  const { soundOn, enableSound, disableSound, ringOnce } = useOrderAlert([...pendingIds, ...calls.map((c) => c.id), ...gameAlerts]);
   // Naya order / table call bolkar — kitchen ke liye
   const [loaded, setLoaded] = useState(false);
   const voice = useVoiceAlerts(pendingOrders.filter((o) => o.status === "NEW"), calls, loaded);
@@ -55,6 +60,13 @@ export function OrderAlerts() {
         setPendingOrders(data.orders || []);
         setCanConfirm(!!data.canConfirm);
         setCalls(data.calls || []);
+        setGameAlerts(data.gameAlerts || []);
+        const starts: string[] = data.gameStarts || [];
+        if (seenStarts.current === null) seenStarts.current = new Set(starts);
+        else if (starts.some((id) => !seenStarts.current!.has(id))) {
+          starts.forEach((id) => seenStarts.current!.add(id));
+          setNewStart((n) => n + 1);
+        }
         setLoaded(true);
         // Sidebar ke "Live Orders" badge ke liye ginti (alag request nahi)
         window.dispatchEvent(new CustomEvent("restroos:pending", { detail: data.data.length }));
@@ -80,6 +92,11 @@ export function OrderAlerts() {
 
   // Chhupe tab mein bhi chalta hai (dheere) — naye order ki ring na chhoote
   usePolling(fetchPending, 5000, { hiddenMs: 15000 });
+
+  // QR se naya game — ek baar ghanti
+  useEffect(() => {
+    if (newStart > 0) ringOnce();
+  }, [newStart, ringOnce]);
 
   useEffect(() => {
     window.addEventListener(ORDERS_CHANGED_EVENT, fetchPending);
@@ -112,6 +129,7 @@ export function OrderAlerts() {
   };
 
   const onOrdersPage = pathname === "/dashboard/orders" || pathname === "/dashboard/kot";
+  const onGamesPage = pathname === "/dashboard/games";
   const staleSec = Math.round((Date.now() - lastOkAt) / 1000);
   const staleText = staleSec < 90 ? `${staleSec}s` : `${Math.round(staleSec / 60)} min`;
 
@@ -136,6 +154,12 @@ export function OrderAlerts() {
           className="px-4 py-3 bg-red-600 text-white font-bold rounded-xl shadow-lg animate-pulse text-sm sm:text-base"
         >
           <Bell className="w-4 h-4" aria-hidden="true" /> {pendingIds.length} order{pendingIds.length > 1 ? "s" : ""}<span className="hidden sm:inline"> need attention</span> — view →
+        </Link>
+      )}
+      {/* Ghanti game ki wajah se baj rahi ho toh doosre page pe bhi pata chale kahan jaana hai */}
+      {gameAlerts.length > 0 && !onGamesPage && (
+        <Link href="/dashboard/games" className="px-4 py-3 bg-amber-500 text-black font-bold rounded-xl shadow-lg animate-pulse text-sm sm:text-base">
+          <Bell className="w-4 h-4 inline" aria-hidden="true" /> {gameAlerts.length} game request{gameAlerts.length > 1 ? "s" : ""} — view →
         </Link>
       )}
       <div className="flex gap-2">

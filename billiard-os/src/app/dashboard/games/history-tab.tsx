@@ -127,7 +127,7 @@ export function HistoryTab() {
                       <p className="font-semibold text-gray-900">
                         {g.tableLabel} · #{g.number}
                         {g.status === "CANCELLED" && <span className="ml-2 text-xs font-semibold text-red-600">Cancelled</span>}
-                        {g.status === "BILLING" && <span className="ml-2 text-xs font-semibold text-amber-700">Owner OK pending</span>}
+                        {g.status === "BILLING" && <span className="ml-2 text-xs font-semibold text-amber-700">OK pending</span>}
                         {g.payments.some((p) => p.status === "UNPAID") && <span className="ml-2 text-xs font-semibold text-red-600">{g.payments.some((p) => p.method === "CREDIT" && p.status === "UNPAID") ? "Credit" : "Unpaid"}</span>}
                       </p>
                       <p className="text-xs text-gray-500">

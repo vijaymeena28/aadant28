@@ -21,12 +21,15 @@ export interface Due {
   tableLabel: string;
   players: string[];
   playerIds: string[];
+  // QR payment — abhi tak ke time ka bill (customer ke band karne ke baad ka time bhi); null = nahi dikhana
+  tillNow?: { amount: number; extraMinutes: number } | null;
 }
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 
-// QR se aaye payment — table turant free ho jaati hai, owner yahin paisa accept karta hai (staff sirf dekhta hai)
-export function DuesPanel({ dues, isOwner, onChange }: { dues: Due[]; isOwner: boolean; onChange: () => void }) {
+// QR se aaye payment — table turant free ho jaati hai; game tables wala koi bhi staff/owner yahin paisa accept karta hai.
+// Udhaar (Unpaid) ka Collected / Write off sirf owner.
+export function DuesPanel({ dues, isOwner, canTakePay, onChange }: { dues: Due[]; isOwner: boolean; canTakePay: boolean; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
   const [methodFor, setMethodFor] = useState<Record<string, string>>({});
   if (dues.length === 0) return null;
@@ -75,7 +78,9 @@ export function DuesPanel({ dues, isOwner, onChange }: { dues: Due[]; isOwner: b
             <Hourglass className="w-4 h-4" aria-hidden="true" /> Payments to confirm ({waiting.length})
           </h2>
           <p className="text-xs text-amber-800 mb-3">
-            {isOwner ? "Customers paid from the table QR. Their timer is stopped. Check you got the money." : "Waiting for the owner to accept."}
+            {canTakePay
+              ? "Customers stopped and paid from the table QR. Their timer stopped at that time. Check you got the money."
+              : "Customers paid from the table QR. Waiting for someone the owner has allowed to take game payments."}
           </p>
           <ul className="space-y-2">
             {waiting.map((d) => (
@@ -84,13 +89,13 @@ export function DuesPanel({ dues, isOwner, onChange }: { dues: Due[]; isOwner: b
                   <p className="font-semibold text-gray-900">
                     {inr(d.amount)} · {GAME_PAY_LABEL[d.method] ?? d.method}
                   </p>
-                  <p className="text-xs text-gray-500">{who(d)} · {timeOf(d.createdAt)}</p>
+                  <p className="text-xs text-gray-500">{who(d)} · stopped at {timeOf(d.createdAt)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button disabled={busy} onClick={() => stillPlaying(d)} className="h-10 px-3 rounded-lg border bg-white text-sm font-semibold disabled:opacity-50">
                     Still playing
                   </button>
-                {isOwner && (
+                  {canTakePay && (
                   <div className="flex gap-2">
                     <button disabled={busy} onClick={() => run({ action: "confirm", paymentId: d.id }, "Payment accepted")} className="h-10 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-1">
                       <CircleCheck className="w-4 h-4" aria-hidden="true" /> Received
@@ -103,8 +108,26 @@ export function DuesPanel({ dues, isOwner, onChange }: { dues: Due[]; isOwner: b
                       <X className="w-4 h-4" aria-hidden="true" /> Not received
                     </button>
                   </div>
-                )}
+                  )}
                 </div>
+                {canTakePay && d.tillNow && (
+                  <div className="basis-full flex flex-wrap items-center gap-2 text-xs text-gray-600 border-t border-amber-100 pt-2">
+                    <span>
+                      Till now ({d.tillNow.extraMinutes} min more): <b className="text-gray-900">{inr(d.tillNow.amount)}</b>
+                      <span className="text-amber-700"> · +{inr(Math.round((d.tillNow.amount - d.amount) * 100) / 100)}</span>
+                    </span>
+                    <button
+                      disabled={busy}
+                      onClick={async () =>
+                        (await confirmDialog(`Take ${inr(d.tillNow!.amount)} instead of ${inr(d.amount)}? The ${d.tillNow!.extraMinutes} minutes after the customer stopped are added, and the payment is marked received.`, { confirmLabel: "Add extra time" })) &&
+                        run({ action: "confirmNow", paymentId: d.id }, "Extra time added, payment received")
+                      }
+                      className="h-8 px-2.5 rounded-lg border border-amber-300 bg-white font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                    >
+                      Add extra time
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

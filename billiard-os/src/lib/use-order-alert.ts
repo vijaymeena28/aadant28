@@ -85,5 +85,10 @@ export function useOrderAlert(pendingOrderIds: string[]) {
     };
   }, []);
 
-  return { soundOn, enableSound, disableSound };
+  // Ek baar ki ghanti (jaise QR se naya game shuru) — lagatar nahi; Sound OFF ho toh nahi
+  const ringOnce = useCallback(() => {
+    if (soundOn) play();
+  }, [soundOn, play]);
+
+  return { soundOn, enableSound, disableSound, ringOnce };
 }

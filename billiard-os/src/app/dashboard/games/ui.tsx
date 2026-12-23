@@ -28,7 +28,10 @@ export async function gameApi(body: object) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    return await res.json();
+    const data = await res.json();
+    // Ghanti (OrderAlerts) turant dobara dekhe — accept / start hote hi band ho
+    if (data?.success) window.dispatchEvent(new Event("restroos:orders-changed"));
+    return data;
   } catch {
     return { success: false, error: "Something went wrong" };
   }

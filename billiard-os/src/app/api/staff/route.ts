@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { UserRole } from "@prisma/client";
 import { db } from "@/lib/db";
 import { listOutlets } from "@/lib/outlets";
-import { requireAuth, jsonError, type AuthContext, forgetMembership } from "@/lib/api";
+import { requireAuth, jsonError, type AuthContext, forgetMembership, GAME_PAY_ACCESS, canTakeGamePay } from "@/lib/api";
 
 // Owner sab add kar sakta hai (owner chhod ke), Manager sirf neeche wale roles
 function assignableRoles(actorRole: string): UserRole[] {
@@ -55,6 +55,7 @@ export async function GET() {
           phone: m.user.phone,
           role: m.role,
           outletId: m.outletId,
+          gamePay: canTakeGamePay(m.role, m.access),
           isActive: m.isActive && m.user.isActive,
           isMe: m.userId === ctx.userId,
           createdAt: m.createdAt,
@@ -135,7 +136,11 @@ export async function PATCH(request: Request) {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const { restaurantUserId, role, isActive, password, outletId } = await request.json();
+    const { restaurantUserId, role, isActive, password, outletId, gamePay } = await request.json();
+    // Game payment ka access — sirf owner deta/hatata hai
+    if (gamePay !== undefined && (typeof gamePay !== "boolean" || ctx.role !== "OWNER")) {
+      return jsonError("Only the owner can change game payment access", 403);
+    }
 
     // Branch dena — null = sab branches
     if (outletId !== undefined && outletId !== null) {
@@ -164,10 +169,19 @@ export async function PATCH(request: Request) {
       }
     }
 
+    // access list mein "gamepay" jodo / hatao (baaki values jaisi hain)
+    const access =
+      gamePay === undefined
+        ? undefined
+        : gamePay
+          ? [...new Set([...member.access, GAME_PAY_ACCESS])]
+          : member.access.filter((a) => a !== GAME_PAY_ACCESS);
+
     await db.$transaction(async (tx) => {
       await tx.restaurantUser.update({
         where: { id: member.id },
         data: {
+          access,
           role: role ?? undefined,
           isActive: typeof isActive === "boolean" ? isActive : undefined,
           outletId: outletId === undefined ? undefined : outletId,

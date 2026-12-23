@@ -62,7 +62,8 @@ export async function GET(request: Request) {
           minCharge: Number(table.gameMinCharge),
           taxPercent: Number(table.outlet.restaurant.gameTaxPercent),
         },
-        needsApproval: table.outlet.restaurant.gameNeedsApproval,
+        // Approval band (2026-12-23) — QR scan karte hi game chalta hai, staff ko sirf ghanti
+        needsApproval: false,
         currency: table.outlet.restaurant.currency,
         upiEnabled: !!(settings.upiEnabled && settings.upiId),
         maxPlayers: MAX_PLAYERS,
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
         outletId: table.outletId,
         names: body.names,
         via: "QR",
-        needsApproval: table.outlet.restaurant.gameNeedsApproval,
+        needsApproval: false,
       });
       notify(
         game.status === "PENDING" ? `Table ${table.label} — start game?` : `Table ${table.label} — game started`,

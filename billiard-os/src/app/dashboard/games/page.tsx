@@ -16,6 +16,7 @@ interface Board {
   canSetup: boolean;
   canDiscount: boolean;
   isOwner: boolean;
+  canTakePay?: boolean;
   // Aaj ka sale dikhe? (owner ko hamesha; staff ko owner ki setting se)
   showSales: boolean;
   currency: string;
@@ -107,7 +108,7 @@ export default function GamesPage() {
           </p>
         ) : (
           <>
-            <DuesPanel dues={board.dues ?? []} isOwner={board.isOwner} onChange={load} />
+            <DuesPanel dues={board.dues ?? []} isOwner={board.isOwner} canTakePay={!!board.canTakePay} onChange={load} />
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {board.tables.map((t) => (
                 <TableCard key={t.id} table={t} now={now} canDiscount={board.canDiscount} isOwner={board.isOwner} maxPlayers={board.maxPlayers} onChange={(g) => updateGame(t.id, g)} />

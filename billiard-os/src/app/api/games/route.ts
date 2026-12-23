@@ -8,7 +8,9 @@ import {
   approveGame,
   cancelGame,
   confirmPayment,
+  confirmTillNow,
   GameError,
+  previewTillNow,
   rejectPayment,
   removePlayer,
   resumePlayer,
@@ -100,12 +102,29 @@ export async function GET() {
 
     const now = new Date();
     const gameByTable = new Map(games.map((g) => [g.tableId, sessionView(g, now)]));
+
+    // QR payment — "abhi tak ka bill" kitna banta (customer ke band karne ke baad ka time bhi). Chhote button ke liye.
+    const pendingIds = [...new Set(dues.filter((d) => d.status === "PENDING").map((d) => d.session.id))];
+    const missing = pendingIds.filter((id) => !games.some((g) => g.id === id));
+    const billing = missing.length ? await db.gameSession.findMany({ where: { id: { in: missing }, outletId: ctx.outletId }, include: gameInclude }) : [];
+    const busyTables = new Set(games.map((g) => g.tableId));
+    const tillNowOf = new Map<string, { amount: number; extraMinutes: number }>();
+    for (const d of dues) {
+      if (d.status !== "PENDING") continue;
+      const row = games.find((g) => g.id === d.session.id) ?? billing.find((g) => g.id === d.session.id);
+      // Sab ne pay bola, table free hui aur naya game chal raha hai — ab extra time nahi jod sakte
+      if (!row || (row.status === "BILLING" && busyTables.has(row.tableId))) continue;
+      const p = previewTillNow(row, d.id, now);
+      if (p && p.extraMinutes >= 1 && p.amount > Number(d.amount)) tillNowOf.set(d.id, p);
+    }
     return NextResponse.json({
       success: true,
       data: {
         canSetup: canAccess(ctx.role, "tables"),
         canDiscount: ctx.role === "OWNER" || ctx.role === "MANAGER",
         isOwner,
+        // QR payment accept kar sakta hai (owner / tick wala staff)
+        canTakePay: ctx.gamePay,
         showSales,
         currency: restaurant?.currency ?? "INR",
         needsApproval: !!restaurant?.gameNeedsApproval,
@@ -139,6 +158,7 @@ export async function GET() {
           tableLabel: d.session.table.label,
           players: d.players.map((p) => p.name ?? "Player"),
           playerIds: d.players.map((p) => p.id),
+          tillNow: tillNowOf.get(d.id) ?? null,
         })),
         today: showSales
           ? {
@@ -177,12 +197,16 @@ const schema = z.discriminatedUnion("action", [
     payers,
   }),
   z.object({ action: z.literal("confirm"), paymentId: id, method: method.optional() }),
+  // QR payment — customer ke band karne ke baad ka time bhi jodo (abhi tak ka bill)
+  z.object({ action: z.literal("confirmNow"), paymentId: id }),
   z.object({ action: z.literal("reject"), paymentId: id }),
   z.object({ action: z.literal("writeoff"), paymentId: id }),
 ]);
 
-// Paisa accept / nahi mila / chhod do — sirf owner
-const OWNER_ACTIONS = ["confirm", "reject", "writeoff"];
+// Udhaar chhod do — sirf owner. QR payment accept / nahi mila / extra time: owner + jis staff ko owner ne tick diya
+// (udhaar ka "Collected" sirf owner — confirmPayment mein check).
+const OWNER_ACTIONS = ["writeoff"];
+const PAY_ACTIONS = ["confirm", "reject", "confirmNow"];
 
 // POST — game ke saare kaam (action se)
 export async function POST(request: Request) {
@@ -197,7 +221,8 @@ export async function POST(request: Request) {
     const outletId = ctx.outletId;
     const canDiscount = ctx.role === "OWNER" || ctx.role === "MANAGER";
     const isOwner = ctx.role === "OWNER";
-    if (OWNER_ACTIONS.includes(body.action) && !isOwner) return jsonError("Only the owner can accept payments", 403);
+    if (OWNER_ACTIONS.includes(body.action) && !isOwner) return jsonError("Only the owner can write off money", 403);
+    if (PAY_ACTIONS.includes(body.action) && !ctx.gamePay) return jsonError("The owner has not given you access to take game payments", 403);
     const audit = (action: string, entity: string, entityId: string, details: Record<string, string | number | null>) =>
       db.auditLog.create({ data: { userId: ctx.userId, restaurantId: ctx.restaurantId, action, entity, entityId, details } });
 
@@ -251,8 +276,14 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, data: { game: sessionView(game), paymentId: result.paymentId } });
       }
       case "confirm":
-        game = await confirmPayment(body.paymentId, outletId, ctx.userId, body.method);
+        game = await confirmPayment(body.paymentId, outletId, ctx.userId, body.method, isOwner);
         break;
+      case "confirmNow": {
+        const r = await confirmTillNow(body.paymentId, outletId, ctx.userId);
+        game = r.game;
+        await audit("GAME_EXTRA_TIME", "GamePayment", r.paymentId, { number: game.number, before: r.before, after: r.amount, extraMinutes: r.extraMinutes });
+        break;
+      }
       case "reject":
         game = await rejectPayment(body.paymentId, outletId);
         await audit("GAME_PAYMENT_NOT_RECEIVED", "GamePayment", body.paymentId, { number: game.number });

@@ -53,6 +53,23 @@ export async function GET() {
         take: 30,
       }),
     ]);
+    // Billiard — QR payment (accept baaki) / approval wala game: ghanti lagatar; QR se naya game: ek baar ki ghanti
+    const seesGames = canAccess(ctx.role, "games");
+    const [gameDues, gameRequests, gameStarts] = seesGames
+      ? await Promise.all([
+          // QR payment ki ghanti sirf unke paas jo accept kar sakte hain (owner / tick wala staff)
+          ctx.gamePay
+            ? db.gamePayment.findMany({ where: { outletId: ctx.outletId, status: "PENDING", createdAt: { gte: since } }, select: { id: true }, take: 50 })
+            : Promise.resolve([] as { id: string }[]),
+          db.gameSession.findMany({ where: { outletId: ctx.outletId, status: "PENDING", createdAt: { gte: since } }, select: { id: true }, take: 50 }),
+          db.gameSession.findMany({
+            where: { outletId: ctx.outletId, startedVia: "QR", createdAt: { gte: new Date(Date.now() - 10 * 60_000) } },
+            select: { id: true },
+            take: 50,
+          }),
+        ])
+      : [[], [], []];
+
     const tables = calls.length
       ? await db.table.findMany({ where: { id: { in: Array.from(new Set(calls.map((c) => c.tableId))) } }, select: { id: true, label: true } })
       : [];
@@ -64,6 +81,8 @@ export async function GET() {
       success: true,
       data: orders.map((o) => o.id),
       canConfirm: canAccess(ctx.role, "billing"),
+      gameAlerts: [...gameDues, ...gameRequests].map((g) => g.id),
+      gameStarts: gameStarts.map((g) => g.id),
       orders: orders.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,

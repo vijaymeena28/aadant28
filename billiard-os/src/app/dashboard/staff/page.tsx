@@ -16,6 +16,8 @@ interface StaffMember {
   isActive: boolean;
   isMe: boolean;
   outletId?: string | null;
+  // Billiard: QR se aaya game payment le sakta hai (owner ne tick diya)
+  gamePay?: boolean;
 }
 
 const ROLE_INFO: Record<string, { label: string; desc: string; color: string }> = {
@@ -30,10 +32,11 @@ const emptyForm = { name: "", email: "", phone: "", password: "", role: "WAITER"
 
 export default function StaffPage() {
   // Pichhli baar ka data (isi tab mein) — page turant dikhe, naya peeche se aa jaata hai
-  const cached = peekCache<{ staff: StaffMember[]; assignableRoles: string[]; outlets?: { id: string; name: string }[] }>("staff");
+  const cached = peekCache<{ staff: StaffMember[]; assignableRoles: string[]; outlets?: { id: string; name: string }[]; myRole?: string }>("staff");
   const [staff, setStaff] = useState<StaffMember[]>(cached?.staff ?? []);
   const [assignable, setAssignable] = useState<string[]>(cached?.assignableRoles ?? []);
   const [loading, setLoading] = useState(!cached);
+  const [myRole, setMyRole] = useState(cached?.myRole ?? "");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -48,6 +51,15 @@ export default function StaffPage() {
       </select>
     ) : null;
 
+  // Game payment ka access — sirf owner de/hata sakta hai; game tables wale roles ko (kitchen nahi)
+  const gamePayBox = (m: StaffMember) =>
+    myRole === "OWNER" && !m.isMe && ["MANAGER", "CASHIER", "WAITER"].includes(m.role) ? (
+      <label className="inline-flex items-center gap-2 text-sm border rounded-lg px-2 h-10 cursor-pointer whitespace-nowrap">
+        <input type="checkbox" checked={!!m.gamePay} onChange={(e) => update(m.id, { gamePay: e.target.checked })} className="w-4 h-4" />
+        Can take game payments
+      </label>
+    ) : null;
+
   const fetchStaff = useCallback(async () => {
     try {
       const res = await fetch("/billiard/api/staff");
@@ -55,6 +67,7 @@ export default function StaffPage() {
       if (data.success) {
         setStaff(data.data.staff);
         setAssignable(data.data.assignableRoles);
+        setMyRole(data.data.myRole ?? "");
         setOutlets(data.data.outlets ?? []);
         putCache("staff", data.data);
       }
@@ -187,6 +200,7 @@ export default function StaffPage() {
                   {assignable.map((r) => <option key={r} value={r}>{ROLE_INFO[r].label}</option>)}
                 </select>
                 {branchSelect(m)}
+                {gamePayBox(m)}
                 </>
               ) : (
                 <span className={`text-xs px-2 py-1 rounded-full font-medium ${ROLE_INFO[m.role]?.color}`}>{ROLE_INFO[m.role]?.label || m.role}</span>
@@ -224,6 +238,7 @@ export default function StaffPage() {
                       {assignable.map((r) => <option key={r} value={r}>{ROLE_INFO[r].label}</option>)}
                     </select>
                     {branchSelect(m)}
+                    {gamePayBox(m)}
                     </div>
                   ) : (
                     <span className={`text-xs px-2 py-1 rounded-full font-medium ${ROLE_INFO[m.role]?.color}`}>{ROLE_INFO[m.role]?.label || m.role}</span>
