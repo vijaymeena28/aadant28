@@ -15,6 +15,8 @@ import { resolveOutlet, type OutletInfo } from "@/lib/outlets";
 import { Hourglass, Lock } from "lucide-react";
 import { loginIsShared } from "@/lib/sales";
 import { sitePreview } from "@/lib/site-preview";
+import { SeasonStrip } from "@/components/season-strip";
+import { getSeasonOffer } from "@/lib/plan-pricing";
 
 // AADANT28 app (PWA) — sirf owner/staff wale pages pe install ho sake
 export const metadata: Metadata = {
@@ -110,6 +112,8 @@ export default async function DashboardLayout({
   // Naya owner (register ke baad, setup ho chuka) — pehli baar Training video ka popup
   const welcomeUserId = await trainingWelcomeFor(session.userId, role, !!session.restaurantId && hasAccess);
 
+  const seasonOffer = getSeasonOffer();
+
   return (
     <div className="min-h-screen bg-gray-50">
       <DashboardSidebar
@@ -123,6 +127,8 @@ export default async function DashboardLayout({
         currentOutlet={outlet ? { id: outlet.id, name: outlet.name } : null}
       />
       <main className="md:ml-[var(--sidebar-w,17rem)] md:transition-[margin] md:duration-200 p-4 pt-20 md:p-6 pb-24 min-w-0">
+        {/* Christmas + New Year offer ki patti — sirf owner ko, offer ke dino mein */}
+        {role === "OWNER" && seasonOffer && <SeasonStrip offer={seasonOffer} />}
         {children}
       </main>
       {session.restaurantId && hasAccess && <OrderAlerts />}

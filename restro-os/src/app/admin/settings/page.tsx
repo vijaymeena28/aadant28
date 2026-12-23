@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Instagram } from "lucide-react";
 import { WhatsAppIcon } from "@/components/landing/SocialButtons";
 import { EmailTest } from "./email-test";
+import { SeasonEmail } from "./season-email";
 import { TutorialSettings } from "./tutorial-settings";
 import { ClosedAccounts } from "./closed-accounts";
 
@@ -95,6 +96,7 @@ export default function AdminSettings() {
       <TutorialSettings />
 
       <EmailTest />
+      <SeasonEmail />
 
       <ClosedAccounts />
     </div>
