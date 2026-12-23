@@ -1,0 +1,144 @@
+/* Christmas + New Year offer (home page) — raat ka aasman, ped, tohfe, patakhe, barf.
+   "Kam motion" wale phone pe sab animation band (neeche). */
+
+.offer { position: relative; overflow: hidden; color: #fff; isolation: isolate; min-height: 800px;
+  background:
+    radial-gradient(700px 420px at 50% 58%, rgba(255,201,77,.13), transparent 65%),
+    radial-gradient(900px 500px at 50% 118%, rgba(59,139,234,.5), transparent 62%),
+    linear-gradient(180deg, #040D22 0%, #081A3C 45%, #0E3168 100%); }
+.canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fw { z-index: 0; }
+.snow { z-index: 6; }
+.stars { position: absolute; inset: 0; z-index: 0; opacity: .7; animation: starTw 4s ease-in-out infinite;
+  background-image: radial-gradient(1.2px 1.2px at 12% 18%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 31% 9%, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 57% 14%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 72% 27%, #fff 50%, transparent 51%), radial-gradient(1.3px 1.3px at 88% 11%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 44% 31%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 6% 40%, #fff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 94% 38%, #fff 50%, transparent 51%); }
+@keyframes starTw { 50% { opacity: .3; } }
+
+.moon { position: absolute; z-index: 1; left: max(40px, calc(50% - 610px)); top: 84px; width: 104px; height: 104px; border-radius: 50%;
+  background: radial-gradient(circle at 36% 34%, #FFFDF2, #FFE9A8 60%, #F3CE6B); box-shadow: 0 0 60px 18px rgba(255,233,168,.35); }
+.moon::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 62% 30%, rgba(190,150,60,.25) 0 8%, transparent 9%), radial-gradient(circle at 34% 64%, rgba(190,150,60,.2) 0 11%, transparent 12%), radial-gradient(circle at 70% 70%, rgba(190,150,60,.18) 0 6%, transparent 7%); }
+
+.sleigh { position: absolute; z-index: 2; top: 92px; left: 0; width: 250px; animation: fly 17s linear infinite; filter: drop-shadow(0 6px 10px rgba(0,0,0,.4)); }
+.deer { transform-box: fill-box; transform-origin: 50% 100%; animation: gallop .5s ease-in-out infinite alternate; }
+.deer2 { animation-delay: .14s; }
+.deer3 { animation-delay: .28s; }
+@keyframes gallop { to { transform: translateY(-4px) rotate(-4deg); } }
+@keyframes fly { 0% { transform: translate(105vw, 60px) rotate(-5deg); } 50% { transform: translate(45vw, -18px) rotate(-3deg); } 100% { transform: translate(-320px, 46px) rotate(-6deg); } }
+
+.lights { position: absolute; top: 0; left: 0; right: 0; height: 46px; z-index: 5; pointer-events: none; }
+.lights svg { width: 100%; height: 100%; display: block; }
+.bulb { animation: twinkle 1.8s ease-in-out infinite; }
+@keyframes twinkle { 0%,100% { opacity: 1; filter: drop-shadow(0 0 7px currentColor); } 50% { opacity: .3; filter: none; } }
+
+/* beech ka likha hua */
+.content { position: relative; z-index: 4; width: min(620px, 100% - 32px); margin: 0 auto; padding: 74px 0 150px; text-align: center; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; letter-spacing: .02em; background: rgba(255,201,77,.13); border: 1px solid rgba(255,201,77,.55); color: #FFE7A6; animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+.pill svg { width: 18px; height: 18px; flex: none; }
+.title { margin-top: 14px; font-weight: 700; font-size: 62px; line-height: 1.02; animation: rise .7s .08s cubic-bezier(.2,.8,.2,1) both; text-shadow: 0 4px 22px rgba(0,0,0,.5); }
+.title em { font-style: normal; display: block; background: linear-gradient(100deg, #FFE7A6, #FFC94D 45%, #FF9F1C); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgba(255,190,60,.45)); text-shadow: none; }
+.sub { margin-top: 14px; font-size: 21px; font-weight: 600; color: rgba(255,255,255,.92); text-shadow: 0 2px 10px rgba(4,13,34,.9); animation: rise .7s .14s cubic-bezier(.2,.8,.2,1) both; }
+
+.priceRow { margin-top: 50px; display: flex; align-items: flex-end; justify-content: center; gap: 14px; animation: rise .7s .2s cubic-bezier(.2,.8,.2,1) both; }
+.was { font-size: 30px; font-weight: 700; color: rgba(255,255,255,.6); position: relative; padding-bottom: 10px; white-space: nowrap; }
+.was::after { content: ""; position: absolute; left: -4px; right: -4px; top: 40%; height: 3px; background: #E5383B; border-radius: 3px; transform: scaleX(0); transform-origin: left; animation: strike .5s 1.1s ease-out forwards; }
+@keyframes strike { to { transform: scaleX(1) rotate(-6deg); } }
+.nowBox { position: relative; }
+.now { font-weight: 800; font-size: 142px; line-height: .86; letter-spacing: -.05em; white-space: nowrap; display: block;
+  background: linear-gradient(105deg, #FFE9B0 0%, #FFC94D 35%, #FFFFFF 50%, #FFC94D 65%, #FFE9B0 100%); background-size: 300% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 10px 30px rgba(255,180,40,.4)); font-variant-numeric: tabular-nums; animation: shine 3.4s 2.6s ease-in-out infinite; }
+@keyframes shine { 0% { background-position: 100% 0; } 60%,100% { background-position: 0% 0; } }
+.hat { position: absolute; left: 68px; top: -62px; width: 104px; z-index: 2; transform: rotate(-14deg); transform-origin: 30% 90%; animation: hatDrop .9s 2.3s cubic-bezier(.3,1.6,.5,1) both, hatWob 2.6s 3.3s ease-in-out infinite; filter: drop-shadow(0 6px 8px rgba(0,0,0,.35)); }
+@keyframes hatDrop { from { transform: translateY(-260px) rotate(40deg); opacity: 0; } to { transform: rotate(-14deg); opacity: 1; } }
+@keyframes hatWob { 0%,100% { transform: rotate(-14deg); } 50% { transform: rotate(-9deg); } }
+.per { white-space: nowrap; font-size: 22px; font-weight: 600; color: rgba(255,255,255,.85); padding-bottom: 12px; }
+
+.save { margin-top: 16px; font-size: 18px; color: rgba(255,255,255,.92); text-shadow: 0 2px 10px rgba(4,13,34,.9); animation: rise .7s .26s cubic-bezier(.2,.8,.2,1) both; }
+.save b { color: #86EFAC; }
+.apps { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; animation: rise .7s .32s cubic-bezier(.2,.8,.2,1) both; }
+.apps span { padding: 7px 13px; border-radius: 10px; font-size: 14px; font-weight: 600; background: rgba(13,36,78,.7); border: 1px solid rgba(255,255,255,.22); }
+.cta { margin-top: 26px; animation: rise .7s .38s cubic-bezier(.2,.8,.2,1) both; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 17px 34px; border-radius: 16px; font-weight: 800; font-size: 19px; color: #3A2300; text-decoration: none; background: linear-gradient(180deg, #FFD976, #FFB01F); box-shadow: 0 14px 34px -10px rgba(255,170,30,.8), inset 0 1px 0 rgba(255,255,255,.7); animation: pulse 2.4s ease-in-out infinite; }
+.btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.btn svg { width: 24px; height: 24px; flex: none; }
+@keyframes pulse { 50% { transform: scale(1.04); } }
+.cta small { display: block; margin-top: 12px; font-size: 14px; color: rgba(255,255,255,.8); text-shadow: 0 2px 10px rgba(4,13,34,.9); }
+
+/* daayi taraf: mohar + ulti ghadi */
+.side { position: absolute; z-index: 4; right: max(10px, calc(50% - 670px)); top: 96px; width: 290px; display: grid; justify-items: center; gap: 22px; }
+.seal { position: relative; width: 262px; height: 262px; display: grid; place-items: center; animation: pop .9s .5s cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.rays { position: absolute; inset: 0; animation: spin 26s linear infinite; filter: drop-shadow(0 16px 36px rgba(255,150,20,.55)); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sealIn { position: relative; text-align: center; color: #4A2A00; transform: rotate(-8deg); }
+.pct { font-weight: 800; font-size: 96px; line-height: .82; letter-spacing: -.05em; }
+.pct sup { font-size: 42px; vertical-align: top; position: relative; top: 6px; }
+.off { font-weight: 800; font-size: 38px; letter-spacing: .04em; line-height: 1; }
+.tag { margin-top: 6px; font-weight: 700; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.ribbon { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%) rotate(-4deg); background: #E5383B; color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .08em; padding: 8px 16px; border-radius: 8px; white-space: nowrap; box-shadow: 0 10px 22px -8px rgba(229,56,59,.9); }
+.count { text-align: center; animation: rise .7s .7s cubic-bezier(.2,.8,.2,1) both; }
+.count p { font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #FFE7A6; margin-bottom: 9px; }
+.clock { display: flex; gap: 8px; justify-content: center; }
+.clock div { width: 64px; padding: 10px 0 8px; border-radius: 14px; background: rgba(13,36,78,.72); border: 1px solid rgba(255,255,255,.22); }
+.clock b { display: block; font-weight: 800; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+.clock span { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.75); }
+.mcount { display: none; }
+
+/* ped, tohfe, barf ki zameen */
+.tree { position: absolute; z-index: 3; left: max(-10px, calc(50% - 700px)); bottom: 34px; width: 340px; transform-origin: 50% 100%; animation: grow 1.1s .2s cubic-bezier(.2,1.3,.4,1) both; }
+@keyframes grow { from { transform: scale(.2); opacity: 0; } to { transform: none; opacity: 1; } }
+.star { transform-origin: 170px 40px; animation: starPulse 1.6s ease-in-out infinite; }
+@keyframes starPulse { 50% { transform: scale(1.18) rotate(8deg); filter: drop-shadow(0 0 16px #FFE27A); } }
+.orn { animation: ornGlow 2.2s ease-in-out infinite; }
+@keyframes ornGlow { 50% { filter: drop-shadow(0 0 9px currentColor) brightness(1.35); } }
+.garland { stroke-dasharray: 1 11; animation: run 1.4s linear infinite; }
+@keyframes run { to { stroke-dashoffset: -24; } }
+.gifts { position: absolute; z-index: 3; right: max(6px, calc(50% - 650px)); bottom: 46px; width: 250px; }
+.gift { transform-box: fill-box; transform-origin: 50% 100%; animation: hop 2.8s ease-in-out infinite; }
+.g2 { animation-delay: .5s; }
+.g3 { animation-delay: 1s; }
+@keyframes hop { 0%,70%,100% { transform: none; } 80% { transform: translateY(-12px) scale(1.04,.97); } 90% { transform: translateY(0) scale(.97,1.03); } }
+.ground { position: absolute; left: 0; right: 0; bottom: -1px; height: 110px; z-index: 2; }
+.front { z-index: 5; height: 60px; }
+.ground svg { width: 100%; height: 100%; display: block; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 1180px) {
+  .offer { display: flex; flex-direction: column; align-items: center; padding-top: 64px; }
+  .moon { width: 64px; height: 64px; left: 18px; top: 64px; }
+  .sleigh { width: 170px; top: 66px; }
+  .side { position: relative; right: auto; top: auto; order: 1; width: 100%; gap: 0; }
+  .seal { width: 206px; height: 206px; }
+  .pct { font-size: 76px; }
+  .pct sup { font-size: 34px; }
+  .off { font-size: 30px; }
+  .side .count { display: none; }
+  .content { order: 2; padding: 26px 0 0; }
+  .title { font-size: 40px; }
+  .sub { font-size: 18px; }
+  .priceRow { margin-top: 44px; gap: 6px; }
+  .now { font-size: 74px; }
+  .hat { width: 56px; left: 34px; top: -34px; }
+  .was { font-size: 17px; padding-bottom: 7px; }
+  .per { font-size: 15px; padding-bottom: 8px; }
+  .save { font-size: 16px; }
+  .mcount { display: block; margin-top: 22px; }
+  .scenery { order: 3; position: relative; width: 100%; height: 330px; margin-top: 34px; }
+  .tree { width: 210px; left: 4px; bottom: 30px; }
+  .gifts { width: 150px; right: 8px; bottom: 36px; }
+}
+@media (max-width: 380px) {
+  .now { font-size: 64px; }
+  .hat { width: 50px; left: 28px; top: -30px; }
+  .title { font-size: 34px; }
+}
+@media (max-width: 340px) {
+  .now { font-size: 54px; }
+  .hat { width: 44px; left: 24px; top: -27px; }
+  .was { font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offer *, .offer *::after { animation: none !important; }
+  .was::after { transform: scaleX(1) rotate(-6deg); }
+  .sleigh { transform: translate(60vw, 0); }
+}

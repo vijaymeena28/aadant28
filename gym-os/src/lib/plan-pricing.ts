@@ -9,13 +9,58 @@ const MIN_PRICE = 1;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export type OfferInfo = { listPrice: number; price: number; offerLabel: string | null; offerEndsAt: Date | null };
+// season = Christmas + New Year wala offer laga hai (us pe coupon nahi chalta)
+export type OfferInfo = { listPrice: number; price: number; offerLabel: string | null; offerEndsAt: Date | null; season?: boolean };
+
+// Christmas + New Year offer (25 Dec 2026 – 2 Jan 2027, India time): har app ka Yearly plan ₹5,555.
+// Tareekh se apne aap shuru aur band hota hai — admin ya database mein kuch nahi badalna. Kata hua price ₹11,999
+// (poora daam) dikhta hai aur % usi se banta hai. Is offer pe coupon nahi lagta (checkoutPrice dekho).
+export const SEASON_OFFER = {
+  startsAt: new Date("2026-12-25T00:00:00+05:30"),
+  endsAt: new Date("2027-01-02T23:59:59+05:30"),
+  yearlyPrice: 5555,
+  listPrice: 11999,
+  label: "Christmas + New Year",
+};
+
+// Sirf laptop pe test ke liye — live pe hamesha asli time
+function offerNow() {
+  const fake = process.env.NODE_ENV !== "production" ? process.env.SEASON_OFFER_TEST_NOW : undefined;
+  return fake ? new Date(fake) : new Date();
+}
+
+export const seasonOfferLive = (now = offerNow()) => now >= SEASON_OFFER.startsAt && now <= SEASON_OFFER.endsAt;
+
+// Home page ke bade offer ke liye — chalu ho tab hi
+export function getSeasonOffer(now = offerNow()) {
+  if (!seasonOfferLive(now)) return null;
+  const { yearlyPrice: price, listPrice, endsAt } = SEASON_OFFER;
+  return {
+    price,
+    listPrice,
+    save: listPrice - price,
+    // Neeche ki taraf gol — jitna hai usse zyada % kabhi nahi dikhate
+    percent: Math.floor(((listPrice - price) / listPrice) * 100),
+    perMonth: Math.round(price / 12),
+    endsAt: endsAt.toISOString(),
+  };
+}
+export type SeasonOffer = NonNullable<ReturnType<typeof getSeasonOffer>>;
 
 // Offer chalu hai toh offer price, warna normal price
-export function planPrice(plan: Pick<Plan, "price" | "offerPrice" | "offerLabel" | "offerEndsAt">, now = new Date()): OfferInfo {
+export function planPrice(
+  plan: Pick<Plan, "price" | "offerPrice" | "offerLabel" | "offerEndsAt" | "duration">,
+  now = offerNow(),
+): OfferInfo {
   const listPrice = Number(plan.price);
   const offer = plan.offerPrice == null ? null : Number(plan.offerPrice);
   const live = offer != null && offer < listPrice && offer >= MIN_PRICE && (!plan.offerEndsAt || plan.offerEndsAt > now);
+  const current = live ? offer : listPrice;
+  // Yearly plan + offer ke din + admin ka apna offer isse sasta na ho
+  if (plan.duration >= 360 && seasonOfferLive(now) && SEASON_OFFER.yearlyPrice < current) {
+    const s = getSeasonOffer(now)!;
+    return { listPrice: s.listPrice, price: s.price, offerLabel: `${SEASON_OFFER.label} · ${s.percent}% off`, offerEndsAt: SEASON_OFFER.endsAt, season: true };
+  }
   return live
     ? { listPrice, price: offer, offerLabel: plan.offerLabel || "Offer", offerEndsAt: plan.offerEndsAt }
     : { listPrice, price: listPrice, offerLabel: null, offerEndsAt: null };
@@ -79,7 +124,8 @@ export const couponFitsPlan = (coupon: Pick<Coupon, "planIds">, planId: string) 
 // Plan + (optional) coupon → kitna lena hai
 export function checkoutPrice(plan: Plan, coupon: Coupon | null) {
   const offer = planPrice(plan);
-  const couponOff = coupon && couponFitsPlan(coupon, plan.id) ? couponDiscount(coupon, offer.price) : 0;
+  // Christmas + New Year offer ke upar coupon nahi lagta
+  const couponOff = coupon && !offer.season && couponFitsPlan(coupon, plan.id) ? couponDiscount(coupon, offer.price) : 0;
   const amount = round2(offer.price - couponOff);
   return { ...offer, couponOff, amount, discount: round2(offer.listPrice - amount) };
 }

@@ -4,11 +4,13 @@ import { HomeLanding } from "@/components/landing/home/HomeLanding";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { FaqSection } from "@/components/landing/FaqSection";
 import { OfferBanner } from "@/components/landing/OfferBanner";
+import { SeasonOffer } from "@/components/landing/season/SeasonOffer";
 import { publicFontVars } from "@/lib/fonts";
 import { organizationJsonLd, softwareJsonLd, SITE_DESCRIPTION } from "@/lib/site";
 import { getSocialLinks } from "@/lib/site-settings";
 import { getTutorials } from "@/lib/tutorials";
 import { getPublicPlans, getWebsiteOffer } from "@/lib/plans";
+import { getSeasonOffer } from "@/lib/plan-pricing";
 
 // 5 min cache — admin plan / coupon badle toh revalidatePublicPages() turant naya banata hai
 export const revalidate = 300;
@@ -58,6 +60,10 @@ export default async function HomePage() {
     getTutorials(),
   ]);
 
+  // Christmas + New Year offer — sirf offer ke dino mein, aur jab Yearly plan pe sach mein wahi price lag raha ho
+  const season = getSeasonOffer();
+  const seasonOn = season && plans.some((p) => p.duration >= 360 && p.price === season.price);
+
   return (
     <div className={`${publicFontVars} font-[family-name:var(--font-body)] bg-white text-[#0B2545] min-h-screen`}>
       {/* Google/Bing — business ki pehchaan ("Aadant" naam bhi) */}
@@ -70,6 +76,7 @@ export default async function HomePage() {
       ]) }} />
       <LandingHeader />
       {offer && <OfferBanner offer={offer} />}
+      {seasonOn && <SeasonOffer offer={season} />}
       <main>
         <HomeLanding videos={videos} />
         <FaqSection faqs={HOME_FAQS} />
