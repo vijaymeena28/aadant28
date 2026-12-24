@@ -9,13 +9,14 @@ import { newToken } from "@/lib/hotel/requests";
 import { advancePercentOf, isOwnSitePhoto } from "@/lib/hotel/site-rules";
 import { getPaySettings, payOptions } from "@/lib/hotel/pay";
 
-// Hotel ki apni website — aadant28.in/hotel/site/<name>. Jaankari "My Website" screen se (business_sites, site_photos);
+// Hotel ki apni website — aadant28.in/<name> (restro-os middleware us pate ko yahan /hotel/site/<name> pe bhejta hai). Jaankari "My Website" screen se (business_sites, site_photos);
 // naam / logo / room types / rate hotel ke data se apne aap. Abhi sirf preview wale hotels (lib/hotel/preview.ts).
 
 export const WEBSITE_QR_LABEL = "Website";
 
 export function sitePath(name: string) {
-  return `/hotel/site/${name}`;
+  // Chhota pata (basePath ke bahar) — <Link> mein mat daalna (woh /hotel jod deta hai), sirf <a> / poora link
+  return `/${name}`;
 }
 
 const siteTag = (name: string) => `hotel-site:${name}`;

@@ -11,7 +11,7 @@ import { MAX_SOURCE_BYTES, isAllowedImage, resizeToFit } from "@/lib/image-resiz
 import { api, btnPrimary, btnSoft, input } from "@/lib/hotel/ui";
 import { SITE_ABOUT_MAX, SITE_CAPTION_MAX, SITE_TAGLINE_MAX, SITE_THEMES, SITE_THEME_KEYS, siteNameProblem, type SiteThemeKey } from "@/lib/hotel/site-rules";
 
-// My Website — hotel ki apni site (aadant28.in/hotel/site/<name>). Naam, logo, rooms, rate apne aap; yahan sirf site ki
+// My Website — hotel ki apni site (aadant28.in/<name>). Naam, logo, rooms, rate apne aap; yahan sirf site ki
 // apni jaankari aur photos. Abhi sirf preview wale hotels ko dikhta hai.
 interface Photo {
   id: string;

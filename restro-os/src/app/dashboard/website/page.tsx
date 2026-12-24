@@ -10,7 +10,7 @@ import { PageSkeleton } from "../page-skeleton";
 import { MAX_SOURCE_BYTES, isAllowedImage, resizeToFit } from "@/lib/image-resize";
 import { SITE_ABOUT_MAX, SITE_CAPTION_MAX, SITE_TAGLINE_MAX, SITE_THEMES, SITE_THEME_KEYS, SITE_TIMINGS_MAX, siteNameProblem, type SiteThemeKey } from "@/lib/my-site-rules";
 
-// My Website — restaurant ki apni site (aadant28.in/site/<name>). Naam, logo, address, menu apne aap; yahan sirf site ki
+// My Website — restaurant ki apni site (aadant28.in/<name>). Naam, logo, address, menu apne aap; yahan sirf site ki
 // apni jaankari aur photos. Abhi sirf preview wale restaurants ko dikhta hai (lib/site-preview.ts).
 interface Photo {
   id: string;

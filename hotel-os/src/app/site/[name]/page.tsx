@@ -12,7 +12,7 @@ import { Gallery } from "./gallery";
 import { SiteMotion } from "./site-motion";
 import { StayPicker } from "./stay-picker";
 
-// Hotel ki apni website — aadant28.in/hotel/site/<name>. Bina login. Data 5 minute cache (lib/hotel/site.ts).
+// Hotel ki apni website — aadant28.in/<name> (restro-os middleware yahan bhejta hai; purana /hotel/site/<name> chhote pate pe redirect). Bina login. Data 5 minute cache (lib/hotel/site.ts).
 // "Book now" wahi booking request form kholta hai jo reception ke QR se khulta hai (/hotel/b/<token>).
 // Rang owner ke chune theme se (--s-* variables), fonts layout.tsx se, halchal site-motion.tsx + globals.css se.
 type Props = { params: Promise<{ name: string }> };

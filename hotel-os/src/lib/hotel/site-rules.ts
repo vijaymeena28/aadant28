@@ -15,10 +15,21 @@ const RESERVED = new Set([
   "test", "demo", "dashboard", "terms", "privacy", "contact", "about", "pricing", "blog", "status", "security", "official",
 ]);
 
+// Site ka pata aadant28.in/<name> hai — restro-os ke apne top-level pages ke naam bhi koi site nahi le sakti.
+// restro-os/src/lib/site-routes.ts ki APP_ROUTES ki copy — wahan naam jude toh yahan bhi jodo (dono same rakho).
+export const APP_ROUTES: ReadonlySet<string> = new Set([
+  "about", "admin", "api", "bill", "billiard-software", "cafe-billing-software", "contact", "dashboard", "features", "fonts",
+  "gym-software", "hotel-software", "kot-software", "pricing", "print", "privacy", "qr-menu-ordering", "r", "refund-policy",
+  "restaurant-billing-app", "restaurant-billing-software", "restaurant-pos-software", "sales", "site", "sitemap", "robots", "terms",
+  "change-password", "forgot-password", "login", "register", "reset-password",
+  "offers",
+  "hotel", "billiard", "gym",
+]);
+
 // Galat ho toh sandesh, sahi ho toh null
 export function siteNameProblem(name: string) {
   if (!SITE_NAME_RE.test(name) || name.includes("--")) return "Use 3 to 40 small letters, numbers and single dashes (for example hotel-sunrise)";
-  if (RESERVED.has(name)) return "This name is not available. Please choose another one.";
+  if (RESERVED.has(name) || APP_ROUTES.has(name)) return "This name is not available. Please choose another one.";
   return null;
 }
 
@@ -30,7 +41,7 @@ export function suggestSiteName(hotelName: string) {
     .replace(/^-+|-+$/g, "")
     .slice(0, 40)
     .replace(/-+$/, "");
-  return s.length >= 3 ? s : `hotel-${s || "site"}`;
+  return s.length >= 3 && !RESERVED.has(s) && !APP_ROUTES.has(s) ? s : `hotel-${s || "site"}`.slice(0, 40);
 }
 
 // Site ki photo ka folder (Vercel Blob) — har hotel ka apna

@@ -10,7 +10,7 @@ import { Gallery } from "./gallery";
 import { FoodMark, MenuBrowser, type SiteDish } from "./menu-browser";
 import { SiteMotion } from "./site-motion";
 
-// Restaurant ki apni website — aadant28.in/site/<name>. Bina login. Site ka data 5 minute cache (lib/my-site.ts), menu
+// Restaurant ki apni website — aadant28.in/<name> (middleware.ts yahan bhejta hai; purana /site/<name> chhote pate pe redirect). Bina login. Site ka data 5 minute cache (lib/my-site.ts), menu
 // wahi cache jo QR menu ka hai (owner menu badle toh turant naya). "Book a table" = request, restaurant Confirm kare tab pakki.
 // Rang owner ke chune theme se (--s-* variables), fonts layout.tsx se, halchal site-motion.tsx + globals.css se.
 type Props = { params: Promise<{ name: string }> };
@@ -75,7 +75,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     // Abhi sirf test restaurant pe (preview) — Google mein na aaye. Sabke liye kholte waqt yahan index chalu karna
     robots: { index: false, follow: false },
-    openGraph: { title: b.name, description, type: "website", siteName: b.name, url: `/site/${s.name}`, images: s.coverUrl ? [s.coverUrl] : [] },
+    openGraph: { title: b.name, description, type: "website", siteName: b.name, url: `/${s.name}`, images: s.coverUrl ? [s.coverUrl] : [] },
     twitter: { card: s.coverUrl ? "summary_large_image" : "summary", title: b.name, description, images: s.coverUrl ? [s.coverUrl] : [] },
   };
 }

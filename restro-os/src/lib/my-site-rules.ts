@@ -1,3 +1,5 @@
+import { APP_ROUTES } from "@/lib/site-routes";
+
 // Restaurant ki apni website ("My Website") ke niyam — client + server dono use karte hain. Server-only import mat daalna.
 // (hotel-os mein iska jodidaar: src/lib/hotel/site-rules.ts — naam ke niyam dono mein same rakho, table ek hi hai.)
 
@@ -33,7 +35,8 @@ const RESERVED = new Set([
 // Galat ho toh sandesh, sahi ho toh null
 export function siteNameProblem(name: string) {
   if (!SITE_NAME_RE.test(name) || name.includes("--")) return "Use 3 to 40 small letters, numbers and single dashes (for example royal-rasoi)";
-  if (RESERVED.has(name)) return "This name is not available. Please choose another one.";
+  // Hamare apne pages (aadant28.in/pricing...) ke naam bhi nahi — site ka pata aadant28.in/<name> hai
+  if (RESERVED.has(name) || APP_ROUTES.has(name)) return "This name is not available. Please choose another one.";
   return null;
 }
 
@@ -45,7 +48,7 @@ export function suggestSiteName(businessName: string) {
     .replace(/^-+|-+$/g, "")
     .slice(0, 40)
     .replace(/-+$/, "");
-  return s.length >= 3 && !RESERVED.has(s) ? s : `restaurant-${s || "site"}`.slice(0, 40);
+  return s.length >= 3 && !RESERVED.has(s) && !APP_ROUTES.has(s) ? s : `restaurant-${s || "site"}`.slice(0, 40);
 }
 
 // Site ki photo ka folder (Vercel Blob) — har business ka apna

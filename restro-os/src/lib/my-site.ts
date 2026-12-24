@@ -9,12 +9,12 @@ import { isOwnSitePhoto } from "@/lib/my-site-rules";
 import { getPaymentSettings } from "@/lib/payments";
 import { onlineMode } from "@/lib/site-checkout";
 
-// Restaurant ki apni website — aadant28.in/site/<name>. Jaankari "My Website" screen se (business_sites, site_photos);
+// Restaurant ki apni website — aadant28.in/<name> (middleware.ts us pate ko /site/<name> page pe bhejta hai). Jaankari "My Website" screen se (business_sites, site_photos);
 // naam / logo / address / menu restaurant ke data se apne aap. Abhi sirf preview wale restaurants (lib/site-preview.ts).
-// (Hotel ki site hotel-os mein hai: /hotel/site/<name>, wahi do tables.)
+// (Hotel ki site hotel-os mein hai: wahi chhota pata, andar /hotel/site/<name>, wahi do tables.)
 
 export function sitePath(name: string) {
-  return `/site/${name}`;
+  return `/${name}`;
 }
 
 const siteTag = (name: string) => `my-site:${name}`;

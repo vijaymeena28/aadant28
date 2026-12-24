@@ -32,6 +32,16 @@ const nextConfig = {
   // CSS seedha HTML ke andar (alag CSS file ka wait nahi) — page jaldi dikhta hai (PageSpeed: render-blocking)
   experimental: { inlineCss: true },
 
+  // Business ki website ka purana lamba pata → chhota aadant28.in/<name> (middleware.ts wahan se sahi page pe bhejta hai).
+  // Pehle share hue link na tootein. Abhi temporary (307) — sab ke liye kholte waqt permanent kar sakte hain.
+  async redirects() {
+    const name = ":name([a-z0-9][a-z0-9-]{1,38}[a-z0-9])";
+    return [
+      { source: `/site/${name}`, destination: "/:name", permanent: false },
+      { source: `/hotel/site/${name}`, destination: "/:name", permanent: false },
+    ];
+  },
+
   // Hotel alag app (../hotel-os, basePath "/hotel") — aadant28.in/hotel/... wahan chala jaata hai.
   // Live pe HOTEL_OS_URL = hotel-os ke Vercel project ka URL; laptop pe hotel-os port 3001 pe.
   async rewrites() {

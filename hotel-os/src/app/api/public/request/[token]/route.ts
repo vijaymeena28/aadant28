@@ -6,6 +6,7 @@ import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { dateKey, nightsBetween } from "@/lib/hotel";
 import { createAdvanceOrder, getPaySettings, markAdvancePaid, payOptions, settleAdvance, upiInfo, verifyAdvance } from "@/lib/hotel/pay";
 import { confirmInstant, instantOrder, settleInstant } from "@/lib/hotel/instant";
+import { sitePath } from "@/lib/hotel/site";
 
 // Customer ka status page (bina login) — token hi pehchaan hai. Advance yahin se: UPI / Cash / Razorpay
 type Params = { params: Promise<{ token: string }> };
@@ -62,7 +63,7 @@ export async function GET(_request: Request, { params }: Params) {
           : null,
         // Paisa aa gaya par room nahi ruka tha — hotel room dega ya refund karega
         paidWaiting: r.status === "PENDING" && r.advanceStatus === "PAID",
-        siteUrl: site?.published ? `/hotel/site/${site.name}` : null,
+        siteUrl: site?.published ? sitePath(site.name) : null,
         hotel: {
           name: h.name,
           logo: h.logo,
