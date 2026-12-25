@@ -4,22 +4,19 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { blobConfigured } from "@/lib/menu-images";
 import { listOutlets } from "@/lib/outlets";
-import { hotelPreview } from "@/lib/hotel/preview";
 import { appOrigin } from "@/lib/hotel/requests";
 import { ensureWebsiteQr, refreshSite, sitePath } from "@/lib/hotel/site";
 import { ADVANCE_PERCENTS, CANCEL_POLICY_MAX, SITE_ABOUT_MAX, SITE_MAX_PHOTOS, SITE_TAGLINE_MAX, advancePercentOf, isMapUrl, isOwnSitePhoto, isSiteTheme, siteNameProblem, siteThemeKey, suggestSiteName } from "@/lib/hotel/site-rules";
 import { getPaySettings, payOptions } from "@/lib/hotel/pay";
 import { HOLD_MINUTES } from "@/lib/hotel/hold";
 
-// "My Website" screen — hotel ki apni site ki jaankari. Abhi sirf preview wale hotels (lib/hotel/preview.ts).
-const NOT_ON = "Your website is not available on this account yet.";
+// "My Website" screen — hotel ki apni site ki jaankari (har hotel ke liye).
 
 export async function GET(request: Request) {
   try {
     const auth = await requireAuth("settings");
     if (auth.error) return auth.error;
     const { ctx } = auth;
-    if (!(await hotelPreview(ctx.restaurantId))) return jsonError(NOT_ON, 404);
 
     const main = (await listOutlets(ctx.restaurantId))[0];
     const [site, hotel, photos, types] = await Promise.all([
@@ -85,7 +82,6 @@ export async function PATCH(request: Request) {
     const auth = await requireAuth("settings");
     if (auth.error) return auth.error;
     const { ctx } = auth;
-    if (!(await hotelPreview(ctx.restaurantId))) return jsonError(NOT_ON, 404);
 
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid details", 400);

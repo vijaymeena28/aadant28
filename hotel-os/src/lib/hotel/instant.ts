@@ -8,7 +8,6 @@ import { nightlyRates, sumRates, toStored } from "@/lib/hotel/rates";
 import { isMealPlan, planRate } from "@/lib/hotel/meal-plans";
 import { readOtherGuests } from "@/lib/hotel/other-guests";
 import { refreshRoomCalendars } from "@/lib/hotel/ical";
-import { hotelPreview } from "@/lib/hotel/preview";
 import { capturedPayment, createAdvanceOrder, getPaySettings, payOptions } from "@/lib/hotel/pay";
 import { advanceFor, advancePercentOf } from "@/lib/hotel/site-rules";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
@@ -33,7 +32,6 @@ export async function instantSetup(restaurantId: string, qrId: string | null): P
     select: { name: true, published: true, bookingQrId: true, instantBooking: true, advancePercent: true, cancelPolicy: true },
   });
   if (!site || !site.published || !site.instantBooking || site.bookingQrId !== qrId) return null;
-  if (!(await hotelPreview(restaurantId))) return null;
   if (!payOptions(await getPaySettings(restaurantId)).razorpay) return null;
   return { percent: advancePercentOf(site.advancePercent), policy: site.cancelPolicy, siteName: site.name };
 }
@@ -219,7 +217,6 @@ export async function settleInstant(requestId: string, opts: { force?: boolean }
   try {
     const r = await db.bookingRequest.findUnique({ where: { id: requestId }, select: { id: true, restaurantId: true, status: true, holdUntil: true, advanceStatus: true, advanceAmount: true, razorpayOrderId: true, bookingId: true } });
     if (!r || r.status !== "PENDING" || !r.holdUntil || !r.razorpayOrderId || r.bookingId || r.advanceStatus === "PAID") return null;
-    if (!(await hotelPreview(r.restaurantId))) return null;
     const s = await getPaySettings(r.restaurantId);
     if (!s) return null;
     const paymentId = await capturedPayment(s, r.razorpayOrderId, Number(r.advanceAmount));

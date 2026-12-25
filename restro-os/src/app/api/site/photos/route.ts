@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
-import { sitePreview } from "@/lib/site-preview";
 import { deleteSitePhotoFiles, refreshSite } from "@/lib/my-site";
 import { SITE_CAPTION_MAX, SITE_MAX_PHOTOS, isOwnSitePhoto } from "@/lib/my-site-rules";
 
@@ -10,7 +9,6 @@ import { SITE_CAPTION_MAX, SITE_MAX_PHOTOS, isOwnSitePhoto } from "@/lib/my-site
 async function guard() {
   const auth = await requireAuth("settings");
   if (auth.error) return { error: auth.error };
-  if (!(await sitePreview(auth.ctx.restaurantId))) return { error: jsonError("Your website is not available on this account yet.", 404) };
   return { ctx: auth.ctx };
 }
 

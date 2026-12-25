@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { requireAuth, jsonError } from "@/lib/api";
 import { blobConfigured } from "@/lib/menu-images";
-import { sitePreview } from "@/lib/site-preview";
 import { sitePhotoPrefix } from "@/lib/my-site-rules";
 
 // Website ki photo — browser se SEEDHA Vercel Blob pe (dish photo jaisa hi). Ye route sirf ek baar ka token deta hai:
@@ -12,7 +11,6 @@ export async function POST(request: Request) {
     const auth = await requireAuth("settings");
     if (auth.error) return auth.error;
     const { ctx } = auth;
-    if (!(await sitePreview(ctx.restaurantId))) return jsonError("Your website is not available on this account yet.", 404);
     if (!blobConfigured()) return jsonError("Photo storage is not set up yet (BLOB_READ_WRITE_TOKEN missing)", 503);
 
     const body = (await request.json()) as HandleUploadBody;

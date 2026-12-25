@@ -9,6 +9,7 @@ import { BookForm } from "./book-form";
 import { Gallery } from "./gallery";
 import { FoodMark, MenuBrowser, type SiteDish } from "./menu-browser";
 import { SiteMotion } from "./site-motion";
+import { SITE_URL } from "@/lib/site";
 
 // Restaurant ki apni website — aadant28.in/<name> (middleware.ts yahan bhejta hai; purana /site/<name> chhote pate pe redirect). Bina login. Site ka data 5 minute cache (lib/my-site.ts), menu
 // wahi cache jo QR menu ka hai (owner menu badle toh turant naya). "Book a table" = request, restaurant Confirm kare tab pakki.
@@ -73,8 +74,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     // Restaurant ka apna title — "| AADANT28" nahi
     title: { absolute: `${b.name}${where} — menu and table booking` },
     description,
-    // Abhi sirf test restaurant pe (preview) — Google mein na aaye. Sabke liye kholte waqt yahan index chalu karna
-    robots: { index: false, follow: false },
+    // Google mein aaye — asli pata chhota wala (aadant28.in/<name>), purana /site/<name> nahi
+    robots: { index: true, follow: true },
+    alternates: { canonical: `${SITE_URL}/${s.name}` },
     openGraph: { title: b.name, description, type: "website", siteName: b.name, url: `/${s.name}`, images: s.coverUrl ? [s.coverUrl] : [] },
     twitter: { card: s.coverUrl ? "summary_large_image" : "summary", title: b.name, description, images: s.coverUrl ? [s.coverUrl] : [] },
   };

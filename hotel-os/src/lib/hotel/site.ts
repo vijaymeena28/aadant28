@@ -4,13 +4,12 @@ import { db } from "@/lib/db";
 import { blobConfigured } from "@/lib/menu-images";
 import { restaurantHasAccess } from "@/lib/subscription";
 import { listOutlets } from "@/lib/outlets";
-import { hotelPreview } from "@/lib/hotel/preview";
 import { newToken } from "@/lib/hotel/requests";
 import { advancePercentOf, isOwnSitePhoto } from "@/lib/hotel/site-rules";
 import { getPaySettings, payOptions } from "@/lib/hotel/pay";
 
 // Hotel ki apni website — aadant28.in/<name> (restro-os middleware us pate ko yahan /hotel/site/<name> pe bhejta hai). Jaankari "My Website" screen se (business_sites, site_photos);
-// naam / logo / room types / rate hotel ke data se apne aap. Abhi sirf preview wale hotels (lib/hotel/preview.ts).
+// naam / logo / room types / rate hotel ke data se apne aap. Har hotel ke liye (plan chalu ho tab).
 
 export const WEBSITE_QR_LABEL = "Website";
 
@@ -55,7 +54,7 @@ async function loadSite(name: string) {
     select: { id: true, name: true, logo: true, address: true, city: true, phone: true, email: true, whatsappNumber: true, instagramUrl: true, facebookUrl: true, checkInTime: true, checkOutTime: true },
   });
   if (!hotel) return null;
-  if (!(await hotelPreview(hotel.id)) || !(await restaurantHasAccess(hotel.id))) return null;
+  if (!(await restaurantHasAccess(hotel.id))) return null;
   const main = (await listOutlets(hotel.id))[0];
   if (!main) return null;
 

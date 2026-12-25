@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Globe, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, Globe, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { confirmDialog } from "@/components/dialogs";
 import { PageSkeleton } from "@/app/dashboard/page-skeleton";
 import { api, btnPrimary, btnSoft, input, peekApi } from "@/lib/hotel/ui";
@@ -94,6 +94,23 @@ export default function ChannelsPage() {
           <p className="text-gray-500 text-sm">Airbnb, Booking.com, Agoda and other sites that support iCal. If a site counts rooms by room type (MakeMyTrip, or Booking.com with more than one room in a type), use Room counts below.</p>
         </div>
         {anyImports && <button disabled={busy} onClick={() => sync()} className={`${btnSoft} inline-flex items-center gap-2`}><RefreshCw className="w-4 h-4" aria-hidden="true" /> Sync all now</button>}
+      </div>
+
+      {/* Channel manager (OTA ke saath apne aap do-tarfa sync) — abhi bana nahi, sirf "Coming soon". Neeche ka iCal sync + Room counts chalta rahega. */}
+      <div className="relative overflow-hidden rounded-xl border border-blue-200 bg-gradient-to-r from-[#0B2545] to-[#1E6FD9] p-4 sm:p-5 mb-4 text-white">
+        <div className="flex flex-wrap items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15"><Sparkles className="h-5 w-5" aria-hidden="true" /></span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold">Channel manager</h2>
+              <span className="rounded-full bg-amber-300 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-950">Coming soon</span>
+            </div>
+            <p className="mt-1 text-sm text-white/85">
+              Rooms and bookings will sync on their own with MakeMyTrip, Goibibo, Booking.com, Agoda and Airbnb, with no room counts to change by hand.
+              Until then, keep using the calendar sync and Room counts below.
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4 text-sm text-gray-700 space-y-1">

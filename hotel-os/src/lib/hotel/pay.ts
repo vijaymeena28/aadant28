@@ -3,7 +3,6 @@ import { createHmac, timingSafeEqual } from "crypto";
 import QRCode from "qrcode";
 import { db } from "@/lib/db";
 import { decrypt } from "@/lib/crypto";
-import { hotelPreview } from "@/lib/hotel/preview";
 
 // Hotel ka advance — paisa hotel owner ke apne UPI / Razorpay account mein jaata hai (AADANT28 beech mein nahi).
 // Settings "payment_settings" table mein (restaurantId = hotel ka id).
@@ -89,8 +88,6 @@ export async function settleAdvance(requestId: string, opts: { force?: boolean }
     });
     if (!r || r.status !== "ACCEPTED" || !r.bookingId || !r.razorpayOrderId) return false;
     if (r.advanceStatus !== "PENDING" && r.advanceStatus !== "CLAIMED") return false;
-    // Abhi sirf preview wale hotels mein (lib/hotel/preview.ts)
-    if (!(await hotelPreview(r.restaurantId))) return false;
     const s = await getPaySettings(r.restaurantId);
     // Razorpay band kar diya ho tab bhi — key hai toh pehle diye paise ka pata lagao
     if (!s?.razorpayKeyId || !s.razorpayKeySecretEnc) return false;

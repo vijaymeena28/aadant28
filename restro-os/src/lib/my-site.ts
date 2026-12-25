@@ -4,13 +4,12 @@ import { db } from "@/lib/db";
 import { blobConfigured } from "@/lib/menu-images";
 import { restaurantHasAccess } from "@/lib/subscription";
 import { listOutlets } from "@/lib/outlets";
-import { sitePreview } from "@/lib/site-preview";
 import { isOwnSitePhoto } from "@/lib/my-site-rules";
 import { getPaymentSettings } from "@/lib/payments";
 import { onlineMode } from "@/lib/site-checkout";
 
 // Restaurant ki apni website — aadant28.in/<name> (middleware.ts us pate ko /site/<name> page pe bhejta hai). Jaankari "My Website" screen se (business_sites, site_photos);
-// naam / logo / address / menu restaurant ke data se apne aap. Abhi sirf preview wale restaurants (lib/site-preview.ts).
+// naam / logo / address / menu restaurant ke data se apne aap. Har restaurant ke liye (plan chalu ho tab).
 // (Hotel ki site hotel-os mein hai: wahi chhota pata, andar /hotel/site/<name>, wahi do tables.)
 
 export function sitePath(name: string) {
@@ -40,7 +39,7 @@ async function loadSite(name: string) {
     select: { id: true, name: true, logo: true, description: true, address: true, city: true, phone: true, email: true, whatsappNumber: true, instagramUrl: true, facebookUrl: true, currency: true },
   });
   if (!r) return null;
-  if (!(await sitePreview(r.id)) || !(await restaurantHasAccess(r.id))) return null;
+  if (!(await restaurantHasAccess(r.id))) return null;
   const main = (await listOutlets(r.id))[0];
   if (!main) return null;
 

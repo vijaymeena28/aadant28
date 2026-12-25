@@ -11,7 +11,7 @@ import { MAX_SOURCE_BYTES, isAllowedImage, resizeToFit } from "@/lib/image-resiz
 import { SITE_ABOUT_MAX, SITE_CAPTION_MAX, SITE_TAGLINE_MAX, SITE_THEMES, SITE_THEME_KEYS, SITE_TIMINGS_MAX, siteNameProblem, type SiteThemeKey } from "@/lib/my-site-rules";
 
 // My Website — restaurant ki apni site (aadant28.in/<name>). Naam, logo, address, menu apne aap; yahan sirf site ki
-// apni jaankari aur photos. Abhi sirf preview wale restaurants ko dikhta hai (lib/site-preview.ts).
+// apni jaankari aur photos.
 interface Photo {
   id: string;
   url: string;

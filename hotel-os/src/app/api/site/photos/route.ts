@@ -3,7 +3,6 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { listOutlets } from "@/lib/outlets";
-import { hotelPreview } from "@/lib/hotel/preview";
 import { deleteSitePhotoFiles, refreshSite } from "@/lib/hotel/site";
 import { SITE_CAPTION_MAX, SITE_MAX_PHOTOS, isOwnSitePhoto } from "@/lib/hotel/site-rules";
 
@@ -11,7 +10,6 @@ import { SITE_CAPTION_MAX, SITE_MAX_PHOTOS, isOwnSitePhoto } from "@/lib/hotel/s
 async function guard() {
   const auth = await requireAuth("settings");
   if (auth.error) return { error: auth.error };
-  if (!(await hotelPreview(auth.ctx.restaurantId))) return { error: jsonError("Your website is not available on this account yet.", 404) };
   return { ctx: auth.ctx };
 }
 

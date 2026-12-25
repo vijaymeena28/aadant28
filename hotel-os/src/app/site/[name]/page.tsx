@@ -38,6 +38,9 @@ function waLink(num: string, hotel: string) {
   return `https://wa.me/${d.length === 10 ? `91${d}` : d}?text=${encodeURIComponent(`Hello ${hotel}, I would like to book a room.`)}`;
 }
 
+// Public pata (restro-os ka domain) — hotel site wahin chhote pate pe khulti hai
+const PUBLIC_SITE = "https://www.aadant28.in";
+
 const safeUrl = (u: string | null) => (u && /^https:\/\//.test(u) ? u : null);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -49,9 +52,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `${s.hotel.name}${where} — rooms and booking`,
     description,
-    // Abhi sirf test hotel pe (preview) — Google mein na aaye. Sabke liye kholte waqt yahan index chalu karna
-    robots: { index: false, follow: false },
-    openGraph: { title: s.hotel.name, description, type: "website", images: s.coverUrl ? [s.coverUrl] : undefined },
+    // Google mein aaye — asli pata chhota wala (aadant28.in/<name>), andar ka /hotel/site/<name> nahi
+    robots: { index: true, follow: true },
+    alternates: { canonical: `${PUBLIC_SITE}/${s.name}` },
+    openGraph: { title: s.hotel.name, description, type: "website", url: `${PUBLIC_SITE}/${s.name}`, images: s.coverUrl ? [s.coverUrl] : undefined },
   };
 }
 

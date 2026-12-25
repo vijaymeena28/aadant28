@@ -14,7 +14,6 @@ import { getMembership } from "@/lib/api";
 import { resolveOutlet, type OutletInfo } from "@/lib/outlets";
 import { Hourglass, Lock } from "lucide-react";
 import { loginIsShared } from "@/lib/sales";
-import { sitePreview } from "@/lib/site-preview";
 import { SeasonStrip } from "@/components/season-strip";
 import { getSeasonOffer } from "@/lib/plan-pricing";
 
@@ -122,7 +121,6 @@ export default async function DashboardLayout({
         restaurantName={session.restaurantName || null}
         role={role}
         locked={!hasAccess}
-        preview={!!session.restaurantId && (await sitePreview(session.restaurantId))}
         outlets={outletLocked ? [] : outlets.map((o) => ({ id: o.id, name: o.name }))}
         currentOutlet={outlet ? { id: outlet.id, name: outlet.name } : null}
       />
