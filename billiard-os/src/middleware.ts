@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { unsealData } from "iron-session";
-import { SESSION_COOKIE, sessionOptions } from "@/lib/session-config";
+import { sealData, unsealData } from "iron-session";
+import { SESSION_COOKIE, SESSION_RENEW_AFTER_MS, sessionOptions } from "@/lib/session-config";
 import { floodLimit, USER_PER_MINUTE } from "@/lib/flood-limit";
 
 // Safety net — har private page/API pe login check
@@ -25,14 +25,17 @@ export async function middleware(request: NextRequest) {
 
   let loggedIn = false;
   let userId = "";
+  let sessionData: { userId?: string; renewedAt?: number } = {};
   const cookie = request.cookies.get(SESSION_COOKIE)?.value;
   if (cookie) {
     try {
-      const data = await unsealData<{ userId?: string }>(cookie, {
+      const data = await unsealData<{ userId?: string; renewedAt?: number }>(cookie, {
         password: sessionOptions.password,
+        ttl: sessionOptions.ttl,
       });
       loggedIn = !!data.userId;
       userId = data.userId || "";
+      sessionData = data;
     } catch {
       loggedIn = false;
     }
@@ -44,7 +47,18 @@ export async function middleware(request: NextRequest) {
     // Dashboard layout ko current page chahiye (subscription page ko block na kare)
     const headers = new Headers(request.headers);
     headers.set("x-pathname", pathname);
-    return NextResponse.next({ request: { headers } });
+    const response = NextResponse.next({ request: { headers } });
+    // Login apne aap khatam na ho: page kholne pe (din mein ek baar) cookie ki 1 saal ki ginti dobara shuru.
+    // Sirf page pe, API pe nahi — wahan route khud cookie likhta / hatata hai (logout, password, branch).
+    // Sirf asli page load (Accept: text/html) — link ke prefetch / andar ke data request pe nahi, warna purani cookie logout ke saath takra sakti hai.
+    const isPage = request.method === "GET" && !pathname.startsWith("/api/") && (request.headers.get("accept") || "").includes("text/html");
+    if (isPage && Date.now() - (sessionData.renewedAt || 0) > SESSION_RENEW_AFTER_MS) {
+      try {
+        const sealed = await sealData({ ...sessionData, renewedAt: Date.now() }, { password: sessionOptions.password, ttl: sessionOptions.ttl });
+        response.cookies.set(SESSION_COOKIE, sealed, sessionOptions.cookieOptions);
+      } catch {}
+    }
+    return response;
   }
 
   if (pathname.startsWith("/api/")) {

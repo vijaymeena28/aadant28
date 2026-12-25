@@ -13,6 +13,8 @@ export interface SessionData {
   // Owner/manager ne kaunsi branch chuni hai (multi-branch)
   outletId?: string;
   sessionVersion?: number;
+  // Cookie pichli baar kab nayi hui (middleware) — login apne aap khatam na ho
+  renewedAt?: number;
   // Admin panel ka email code diya (restro-os lib/admin-code.ts) — kis user ne, kis password-version pe, kab tak
   adminOk?: { u: string; v: number; until: number };
 }
