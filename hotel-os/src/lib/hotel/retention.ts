@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { deleteIdPhotoBlobs } from "@/lib/hotel/id-photo-store";
 
@@ -70,5 +71,18 @@ let lastRun = 0;
 export function purgeSoon() {
   if (Date.now() - lastRun < 60 * 60_000) return;
   lastRun = Date.now();
-  purgeOldIdPhotos().catch((e) => console.error("ID photo cleanup error:", e));
+  const run = async () => {
+    try {
+      await purgeOldIdPhotos();
+    } catch (e) {
+      console.error("ID photo cleanup error:", e);
+    }
+  };
+  // after() — jawab jaane ke baad bhi Vercel function ko safai poori hone tak chalne deta hai. Pehle yeh bina after ke
+  // chalti thi: jawab jaate hi function ruk jaata tha aur beech ki database query toot ke galti (alert email) deti thi
+  try {
+    after(run);
+  } catch {
+    void run(); // request ke bahar se bulaya gaya
+  }
 }

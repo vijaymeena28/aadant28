@@ -60,6 +60,23 @@ export function describeError(v: unknown): string {
     return `${typeof e.name === "string" ? e.name : "Error"}${code}: ${msg}`.slice(0, 400);
   }
   if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return String(v).slice(0, 400);
+  // Razorpay ki galti mein "message" nahi hota: { statusCode, error: { code, description, field, reason } } —
+  // pehle aisi galti ka email bina "Details" ke jaata tha (wajah sirf Vercel logs mein milti thi)
+  if (v && typeof v === "object") {
+    const o = v as { statusCode?: unknown; error?: unknown; description?: unknown };
+    const inner = (o.error && typeof o.error === "object" ? o.error : o) as Record<string, unknown>;
+    const text = (x: unknown) => (typeof x === "string" || typeof x === "number" ? String(x) : "");
+    const desc = text(inner.description);
+    if (desc) {
+      const extra = [
+        text(inner.code),
+        text(o.statusCode) && `status ${text(o.statusCode)}`,
+        text(inner.field) && `field ${text(inner.field)}`,
+        text(inner.reason) && `reason ${text(inner.reason)}`,
+      ].filter(Boolean);
+      return `Razorpay: ${desc}${extra.length ? ` (${extra.join(", ")})` : ""}`.slice(0, 400);
+    }
+  }
   return "";
 }
 
