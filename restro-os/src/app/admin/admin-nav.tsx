@@ -23,6 +23,7 @@ const groups: { title: string | null; tabs: { href: string; label: string }[] }[
     tabs: [
       { href: "/admin/signups", label: "New Signups" },
       { href: "/admin/enquiries", label: "Enquiries" },
+      { href: "/admin/whatsapp", label: "WhatsApp" },
       { href: "/admin/plans", label: "Plans" },
       { href: "/admin/coupons", label: "Coupons" },
       { href: "/admin/trial-codes", label: "Trial Codes" },
@@ -36,6 +37,22 @@ export function AdminNav() {
   const pathname = usePathname();
   // Naye Contact Us requests ki ginti — Enquiries tab pe badge
   const [newEnquiries, setNewEnquiries] = useState(0);
+  // WhatsApp API number pe naye (bina dekhe) message — WhatsApp tab pe badge
+  const [newWhatsApp, setNewWhatsApp] = useState(0);
+  useEffect(() => {
+    const load = () =>
+      fetch("/api/admin/whatsapp?count=1")
+        .then((r) => r.json())
+        .then((j) => j.success && setNewWhatsApp(j.data.count))
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 60000);
+    window.addEventListener("whatsapp-changed", load);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("whatsapp-changed", load);
+    };
+  }, []);
   useEffect(() => {
     const load = () =>
       fetch("/api/admin/enquiries?count=1")
@@ -56,7 +73,7 @@ export function AdminNav() {
           )}
       {g.tabs.map((t) => {
         const active = t.href === "/admin" ? pathname === "/admin" : pathname.startsWith(t.href);
-        const badge = t.href === "/admin/enquiries" && newEnquiries > 0 ? newEnquiries : 0;
+        const badge = t.href === "/admin/enquiries" ? newEnquiries : t.href === "/admin/whatsapp" ? newWhatsApp : 0;
         return (
           <Link
             key={t.href}
