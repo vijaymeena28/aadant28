@@ -41,9 +41,11 @@ export default async function CareersPage() {
               <li key={j.id} className="rounded-2xl border border-[#E3EDF7] p-5 sm:p-6">
                 <h3 className="text-xl font-bold text-[#0B2545]">{j.title}</h3>
                 <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-[#5B6B82]">
-                  <li className="inline-flex items-center gap-1.5">
-                    <MapPin size={15} aria-hidden="true" /> {jobPlace(j)}
-                  </li>
+                  {jobPlace(j) && (
+                    <li className="inline-flex items-center gap-1.5">
+                      <MapPin size={15} aria-hidden="true" /> {jobPlace(j)}
+                    </li>
+                  )}
                   <li className="inline-flex items-center gap-1.5">
                     <Clock size={15} aria-hidden="true" /> {jobTypeLabel(j.jobType)}
                   </li>

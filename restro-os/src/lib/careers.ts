@@ -18,11 +18,12 @@ export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 export const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = { NEW: "New", CONTACTED: "Contacted", SELECTED: "Selected", REJECTED: "Rejected" };
 
 export const jobTypeLabel = (v: string) => JOB_TYPE_LABEL[v as JobType] ?? v;
-// "Work from home" / "Jaipur" / "Jaipur · Office + home"
+// "Work from home" / "Jaipur" / "Jaipur · Office + home" / "" (jagah nahi dikhani)
 export function jobPlace(job: { workMode: string; city: string | null }) {
   if (job.workMode === "REMOTE") return WORK_MODE_LABEL.REMOTE;
   if (job.workMode === "HYBRID") return [job.city, WORK_MODE_LABEL.HYBRID].filter(Boolean).join(" · ");
-  return job.city || WORK_MODE_LABEL.ONSITE;
+  // Office + city khaali = jagah wali line dikhti hi nahi (jaise sales partner)
+  return job.city || "";
 }
 
 // Resume / portfolio ka link — sirf http(s); "drive.google.com/..." likha ho toh aage https:// lag jaata hai. Galat = null

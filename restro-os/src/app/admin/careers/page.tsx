@@ -214,7 +214,7 @@ export default function AdminCareers() {
                   <div>
                     <p className="font-semibold text-[#0B2545]">{j.title}</p>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      {jobPlace(j)} · {jobTypeLabel(j.jobType)}
+                      {[jobPlace(j), jobTypeLabel(j.jobType)].filter(Boolean).join(" · ")}
                       {j.salary ? ` · ${j.salary}` : ""} · added {fmt(j.createdAt)}
                     </p>
                   </div>
