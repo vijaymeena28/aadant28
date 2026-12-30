@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { demoBusinessIds } from "@/lib/demo";
 
 // SHARED — admin home ke numbers, Restaurant, Hotel aur Billiard alag-alag
 export async function GET() {
@@ -13,7 +14,8 @@ export async function GET() {
     const in7Days = new Date(now.getTime() + 7 * 86400000);
 
     const [businesses, activeSubs, expiringSubs, subRevenue, qrPending, qrRevenue] = await Promise.all([
-      db.restaurant.findMany({ select: { id: true, businessType: true } }),
+      // Team ke demo business ginti mein nahi
+      db.restaurant.findMany({ where: { id: { notIn: await demoBusinessIds() } }, select: { id: true, businessType: true } }),
       db.subscription.findMany({
         where: { status: "ACTIVE", endDate: { gte: now } },
         select: { restaurantId: true, userId: true, product: true },

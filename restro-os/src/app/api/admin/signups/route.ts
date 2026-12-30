@@ -13,7 +13,8 @@ export async function GET() {
     const [candidates, plans] = await Promise.all([
       // Business ka owner ya staff nahi — sirf account bana hai
       db.user.findMany({
-        where: { isSaasAdmin: false, restaurantUsers: { none: {} } },
+        // Team Login wale (Admin → Team) signup nahi hain
+        where: { isSaasAdmin: false, restaurantUsers: { none: {} }, teamMember: { is: null } },
         orderBy: { createdAt: "desc" },
         take: 1000,
         select: { id: true, name: true, email: true, phone: true, createdAt: true, signupProduct: true, signupSource: true, signupCampaign: true, isSaasAdmin: true },

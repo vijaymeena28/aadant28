@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sealData, unsealData } from "iron-session";
-import { SESSION_COOKIE, SESSION_RENEW_AFTER_MS, sessionOptions } from "@/lib/session-config";
+import { SESSION_COOKIE, SESSION_RENEW_AFTER_MS, TEAM_COOKIE, sessionOptions } from "@/lib/session-config";
+import { demoBlocked } from "@/lib/demo-block";
 import { floodLimit, PUBLIC_PER_MINUTE, USER_PER_MINUTE } from "@/lib/flood-limit";
 import { shortSiteName } from "@/lib/site-routes";
 
@@ -71,11 +72,11 @@ export async function middleware(request: NextRequest) {
 
   let loggedIn = false;
   let userId = "";
-  let sessionData: { userId?: string; renewedAt?: number } = {};
+  let sessionData: { userId?: string; renewedAt?: number; demo?: object } = {};
   const cookie = request.cookies.get(SESSION_COOKIE)?.value;
   if (cookie) {
     try {
-      const data = await unsealData<{ userId?: string; renewedAt?: number }>(cookie, {
+      const data = await unsealData<{ userId?: string; renewedAt?: number; demo?: object }>(cookie, {
         password: sessionOptions.password,
         ttl: sessionOptions.ttl,
       });
@@ -90,6 +91,10 @@ export async function middleware(request: NextRequest) {
   if (loggedIn) {
     // Ek login se API ki baadh — 429 (pages pe nahi, sirf API pe)
     if (pathname.startsWith("/api/") && !floodLimit(`u:${userId}`, USER_PER_MINUTE)) return tooMany();
+    // Common demo account — kuch kaam band (lib/demo-block.ts)
+    if (sessionData.demo && demoBlocked(request.method, pathname)) {
+      return NextResponse.json({ success: false, error: "This is turned off in the demo account.", code: "DEMO" }, { status: 403 });
+    }
     // Dashboard layout ko current page chahiye (subscription page ko block na kare)
     const headers = new Headers(request.headers);
     headers.set("x-pathname", pathname);
@@ -106,6 +111,9 @@ export async function middleware(request: NextRequest) {
     }
     return response;
   }
+
+  // Team / sales panel — alag team cookie se bhi (route khud poori jaanch karta hai: lib/team.ts, lib/sales.ts)
+  if (/^\/api\/(team|sales)\//.test(pathname) && request.cookies.has(TEAM_COOKIE)) return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });

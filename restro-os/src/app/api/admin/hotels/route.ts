@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { demoBusinessIds } from "@/lib/demo";
 import { planStatuses } from "@/lib/admin-plans";
 
 export async function GET() {
@@ -9,9 +10,12 @@ export async function GET() {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
+    const demoIds = await demoBusinessIds();
+
     const [hotels, plans] = await Promise.all([
       db.restaurant.findMany({
-        where: { businessType: "HOTEL" },
+        // Team ka demo business (Admin → Team) is list mein nahi
+        where: { businessType: "HOTEL", id: { notIn: demoIds } },
         orderBy: { createdAt: "desc" },
         select: {
           id: true,

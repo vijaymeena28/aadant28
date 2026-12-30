@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getSession } from "@/lib/auth";
+import { getTeamSession } from "@/lib/team";
 import { getSalesAgent } from "@/lib/sales";
 import { FullLogo } from "@/components/Logo";
 import { SalesLogoutButton } from "./logout-button";
@@ -9,10 +10,9 @@ export const dynamic = "force-dynamic";
 
 // Sales page — sirf AADANT28 sales team (admin ka banaya account)
 export default async function SalesPortalLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
-  if (!session.userId) redirect("/sales/login");
   const agent = await getSalesAgent();
   if (!agent) {
+    if (!(await getSession()).userId && !(await getTeamSession()).userId) redirect("/sales/login");
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F6FAFF] p-4">
         <div className="bg-white rounded-2xl border p-8 max-w-sm text-center">

@@ -1,6 +1,7 @@
 import { getIronSession } from "iron-session";
 import { cookies } from "next/headers";
 import { sessionOptions } from "@/lib/session-config";
+import { teamUser } from "@/lib/demo";
 
 export interface SessionData {
   userId: string;
@@ -17,6 +18,8 @@ export interface SessionData {
   renewedAt?: number;
   // Admin panel ka email code diya (restro-os lib/admin-code.ts) — kis user ne, kis password-version pe, kab tak
   adminOk?: { u: string; v: number; until: number };
+  // Common demo account khula hai — kis team member ne khola (lib/demo.ts)
+  demo?: { u: string; v: number };
 }
 
 // Password badla (sessionVersion +1) toh purane cookies mismatch — dobara login
@@ -26,5 +29,11 @@ export function sessionIsCurrent(session: { sessionVersion?: number }, user: { s
 
 export async function getSession() {
   const session = await getIronSession<SessionData>(await cookies(), sessionOptions);
+  // Demo: kholne wala team mein nahi raha (admin ne off kiya / password badla) toh ye login bhi khatam
+  if (session.demo && !(await teamUser(session.demo.u, session.demo.v))) {
+    session.userId = "";
+    delete session.restaurantId;
+    delete session.demo;
+  }
   return session;
 }

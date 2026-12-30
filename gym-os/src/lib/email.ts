@@ -21,6 +21,8 @@ export async function sendEmail(
   html: string,
   text: string
 ): Promise<{ sent: boolean; error?: string; status?: number; code?: string }> {
+  // Demo account / mitaya hua account (".invalid" pata) — asli inbox hai hi nahi, bhejne se sirf bounce hota
+  if (/\.invalid$/i.test(to.trim())) return { sent: false, error: "This address cannot receive email." };
   if (!emailConfigured()) {
     console.log(`\n[EMAIL NOT CONFIGURED] To: ${to}\nSubject: ${subject}\n${text}\n`);
     return { sent: false, error: "Email is not set up: RESEND_API_KEY or EMAIL_FROM is missing on the server." };

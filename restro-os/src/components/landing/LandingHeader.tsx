@@ -16,6 +16,7 @@ const menuLinks = [
   { label: "Features guide", href: "/features" },
   { label: "Pricing", href: "/pricing" },
   { label: "About Us", href: "/about" },
+  { label: "Careers", href: "/careers" },
   { label: "Contact Us", href: "/contact" },
 ];
 
@@ -116,6 +117,10 @@ export function LandingHeader({ initialBusiness = null }: { initialBusiness?: Bu
             <AuthLink href={auth.register} className="block mt-1 px-4 py-2.5 rounded-lg text-sm font-semibold text-center text-white bg-[#1E6FD9] hover:bg-[#1558B0]">
               {auth.registerLong}
             </AuthLink>
+            {/* AADANT28 ki apni team (developer, editor, sales partner) — business ka login upar wala hai */}
+            <a href="/team/login" className="block mt-1 px-4 py-2.5 rounded-lg text-sm font-medium text-[#5B6B82] hover:bg-[#E8F3FE]">
+              Team Login
+            </a>
           </nav>
         </>
       )}

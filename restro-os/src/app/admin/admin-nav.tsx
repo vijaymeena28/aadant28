@@ -28,6 +28,8 @@ const groups: { title: string | null; tabs: { href: string; label: string }[] }[
       { href: "/admin/coupons", label: "Coupons" },
       { href: "/admin/trial-codes", label: "Trial Codes" },
       { href: "/admin/sales", label: "Sales Team" },
+      { href: "/admin/team", label: "Team" },
+      { href: "/admin/careers", label: "Careers" },
       { href: "/admin/settings", label: "Settings" },
     ],
   },
@@ -53,6 +55,18 @@ export function AdminNav() {
       window.removeEventListener("whatsapp-changed", load);
     };
   }, []);
+  // Careers page se aayi nayi job applications — Careers tab pe badge
+  const [newApplications, setNewApplications] = useState(0);
+  useEffect(() => {
+    const load = () =>
+      fetch("/api/admin/careers?count=1")
+        .then((r) => r.json())
+        .then((j) => j.success && setNewApplications(j.data.count))
+        .catch(() => {});
+    load();
+    window.addEventListener("careers-changed", load);
+    return () => window.removeEventListener("careers-changed", load);
+  }, []);
   useEffect(() => {
     const load = () =>
       fetch("/api/admin/enquiries?count=1")
@@ -73,7 +87,7 @@ export function AdminNav() {
           )}
       {g.tabs.map((t) => {
         const active = t.href === "/admin" ? pathname === "/admin" : pathname.startsWith(t.href);
-        const badge = t.href === "/admin/enquiries" ? newEnquiries : t.href === "/admin/whatsapp" ? newWhatsApp : 0;
+        const badge = t.href === "/admin/enquiries" ? newEnquiries : t.href === "/admin/whatsapp" ? newWhatsApp : t.href === "/admin/careers" ? newApplications : 0;
         return (
           <Link
             key={t.href}

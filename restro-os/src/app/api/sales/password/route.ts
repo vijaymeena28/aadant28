@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { getTeamSession, saveTeamSession } from "@/lib/team";
 import { forgetMembership, jsonError } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
 import { requireSales } from "@/lib/sales";
@@ -32,11 +33,15 @@ export async function POST(request: Request) {
     const [updated] = await db.$transaction([
       db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(newPassword, 12), sessionVersion: { increment: 1 } } }),
       db.salesAgent.update({ where: { id: agent.id }, data: { mustChangePassword: false } }),
+      db.teamMember.updateMany({ where: { userId: user.id }, data: { mustChangePassword: false } }),
     ]);
     forgetMembership(user.id);
     const session = await getSession();
-    session.sessionVersion = updated.sessionVersion;
-    await session.save();
+    if (session.userId === user.id) {
+      session.sessionVersion = updated.sessionVersion;
+      await session.save();
+    }
+    if ((await getTeamSession()).userId === user.id) await saveTeamSession(updated);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Sales password change failed:", error);

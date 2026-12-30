@@ -12,6 +12,7 @@ import { userHasAccess } from "@/lib/subscription";
 import { accessOf, getMembership } from "@/lib/api";
 import { resolveOutlet, type OutletInfo } from "@/lib/outlets";
 import { Hourglass, Lock } from "lucide-react";
+import { DemoBar } from "@/components/demo-bar";
 import { SeasonStrip } from "@/components/season-strip";
 import { getSeasonOffer } from "@/lib/plan-pricing";
 
@@ -109,7 +110,7 @@ export default async function DashboardLayout({
   }
 
   // Naya owner (register ke baad, setup ho chuka) — pehli baar Training video ka popup
-  const welcomeUserId = await trainingWelcomeFor(session.userId, role, !!session.restaurantId && hasAccess);
+  const welcomeUserId = session.demo ? null : await trainingWelcomeFor(session.userId, role, !!session.restaurantId && hasAccess);
 
   const seasonOffer = getSeasonOffer();
 
@@ -127,7 +128,9 @@ export default async function DashboardLayout({
       />
       <main className="md:ml-[var(--sidebar-w,17rem)] md:transition-[margin] md:duration-200 p-4 pt-20 md:p-6 pb-24 min-w-0">
         {/* Christmas + New Year offer ki patti — sirf owner ko, offer ke dino mein */}
-        {role === "OWNER" && seasonOffer && <SeasonStrip offer={seasonOffer} />}
+        {role === "OWNER" && seasonOffer && !session.demo && <SeasonStrip offer={seasonOffer} />}
+        {/* AADANT28 team ka common demo account */}
+        {session.demo && <DemoBar />}
         {children}
       </main>
       {session.restaurantId && hasAccess && <GymAlerts />}

@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { rateLimit, clientIp, loginLocked, noteLoginFail } from "@/lib/rate-limit";
 import { loginIsShared } from "@/lib/sales";
+import { teamLoginIsShared } from "@/lib/team";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().min(1).max(200),
@@ -80,6 +81,8 @@ export async function POST(request: Request) {
     session.sessionVersion = user.sessionVersion;
     // Naya login — pichhla admin code yahan nahi chalega
     delete session.adminOk;
+    // Demo khula tha toh ab nahi
+    delete session.demo;
 
     // Agar user kisi restaurant se linked hai
     if (user.restaurantUsers.length > 0) {
@@ -102,6 +105,13 @@ export async function POST(request: Request) {
     const hasSales = !!(await db.salesAgent.findFirst({ where: { userId: user.id, isActive: true }, select: { id: true } }));
     const isSales = hasSales && user.restaurantUsers.length === 0 && !(await loginIsShared(user.id));
 
+    // Sirf AADANT28 team ka login (developer, editor...) — koi business nahi, Team page pe bhejna
+    const isTeam =
+      !hasSales &&
+      user.restaurantUsers.length === 0 &&
+      !!(await db.teamMember.findFirst({ where: { userId: user.id, isActive: true }, select: { id: true } }).catch(() => null)) &&
+      !(await teamLoginIsShared(user.id));
+
     return NextResponse.json({
       success: true,
       data: {
@@ -111,6 +121,7 @@ export async function POST(request: Request) {
         hasRestaurant: user.restaurantUsers.length > 0,
         isAdmin: user.isSaasAdmin,
         isSales,
+        isTeam,
         hasSales,
       },
     });

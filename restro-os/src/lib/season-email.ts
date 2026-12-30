@@ -84,7 +84,9 @@ async function recipients() {
     where: {
       isActive: true,
       isSaasAdmin: false,
-      email: { notIn: testEmails() },
+      // Demo account (".invalid") aur team ke login ko offer ka email nahi
+      email: { notIn: testEmails(), not: { endsWith: ".invalid" } },
+      teamMember: null,
       OR: [{ restaurantUsers: { some: { role: "OWNER" } } }, { restaurantUsers: { none: {} }, salesAgent: null }],
     },
     select: { id: true, email: true, name: true, signupProduct: true },

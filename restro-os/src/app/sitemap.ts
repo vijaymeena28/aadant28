@@ -18,6 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/pricing", 0.8, "monthly"],
     ["/about", 0.5, "yearly"],
     ["/contact", 0.5, "yearly"],
+    ["/careers", 0.5, "weekly"],
     ["/register", 0.6, "yearly"],
     ["/login", 0.4, "yearly"],
     ["/hotel/register", 0.5, "yearly"],

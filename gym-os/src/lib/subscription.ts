@@ -1,6 +1,7 @@
 import type { BusinessType, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { PRODUCT } from "@/lib/product";
+import { DEMO_EMAIL } from "@/lib/demo";
 
 // Subscription enforcement — bina active plan ke dashboard/ordering band
 // SUBSCRIPTION_REQUIRED="false" (.env) se poora enforcement band ho jaata hai
@@ -18,7 +19,8 @@ function freeEmails() {
 }
 
 export function isFreeUser(user: { email: string; isSaasAdmin: boolean }) {
-  return user.isSaasAdmin || freeEmails().includes(user.email.toLowerCase());
+  // AADANT28 team ka demo business — iska plan kabhi khatam nahi hota
+  return user.isSaasAdmin || user.email === DEMO_EMAIL[PRODUCT] || freeEmails().includes(user.email.toLowerCase());
 }
 
 // Free list ka email — sign-up pe dekha jaata hai (bina email code ke is email se naya account nahi banta)

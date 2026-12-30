@@ -2,11 +2,12 @@
 
 import { LogOut } from "lucide-react";
 import { clearPageCache } from "@/lib/page-cache";
+import { teamLogout } from "@/lib/team-logout";
 
 // Sales page se logout — wapas sales login pe
 export function SalesLogoutButton({ dark = false }: { dark?: boolean }) {
   const logout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await teamLogout();
     clearPageCache();
     window.location.assign("/sales/login");
   };

@@ -6,9 +6,9 @@
 
 export const APP_ROUTES: ReadonlySet<string> = new Set([
   // src/app
-  "about", "admin", "api", "bill", "billiard-software", "cafe-billing-software", "contact", "dashboard", "features", "fonts",
+  "about", "admin", "api", "bill", "billiard-software", "cafe-billing-software", "careers", "contact", "dashboard", "features", "fonts",
   "gym-software", "hotel-software", "kot-software", "pricing", "print", "privacy", "qr-menu-ordering", "r", "refund-policy",
-  "restaurant-billing-app", "restaurant-billing-software", "restaurant-pos-software", "sales", "site", "sitemap", "robots", "terms",
+  "restaurant-billing-app", "restaurant-billing-software", "restaurant-pos-software", "sales", "site", "sitemap", "robots", "team", "terms",
   // src/app/(auth)
   "change-password", "forgot-password", "login", "register", "reset-password",
   // public/ ke folder

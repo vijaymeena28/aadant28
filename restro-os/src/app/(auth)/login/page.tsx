@@ -77,8 +77,8 @@ export default function LoginPage() {
       // AADANT28 admin (bina restaurant ke) seedha admin panel pe — sirf restaurant login se; baaki apps apna dashboard hi kholte hain
       let dest: string = b === "restaurant" && data.data.isAdmin && !data.data.hasRestaurant ? "/admin" : "/dashboard";
       // Sales team — apna Sales page (sirf restaurant login batata hai)
-      if (b === "restaurant" && data.data.isSales) {
-        window.location.assign("/sales");
+      if (b === "restaurant" && (data.data.isSales || data.data.isTeam)) {
+        window.location.assign(data.data.isTeam ? "/team" : "/sales");
         return;
       }
       // Register pe trial code nahi chala tha — Subscription page pe kaaran dikhao, wahan dobara try

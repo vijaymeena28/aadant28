@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { forgetMembership } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
+import { demoOff } from "@/lib/demo";
 
 const schema = z.object({
   currentPassword: z.string().min(1, "Please enter your current password"),
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
   try {
     const session = await getSession();
     if (!session.userId) return NextResponse.json({ success: false, error: "Not logged in" }, { status: 401 });
+    if (session.demo) return demoOff();
     if (!(await rateLimit(`chpw:${session.userId}`, 5, 15 * 60_000))) {
       return NextResponse.json({ success: false, error: "Too many attempts. Please try again later." }, { status: 429 });
     }

@@ -1,5 +1,7 @@
 // Session cookie config — auth.ts aur middleware dono yahi use karte hain
 export const SESSION_COOKIE = "restroos-session";
+// AADANT28 team ka alag login (aadant28.in/team) — lib/team.ts
+export const TEAM_COOKIE = "aadant28-team";
 
 // Secret na ho toh saaf error — warna login pe ajeeb iron-session crash aata hai
 const SESSION_SECRET = process.env.SESSION_SECRET;

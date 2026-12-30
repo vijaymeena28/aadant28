@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type { BusinessType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getSession, sessionIsCurrent } from "@/lib/auth";
+import { getTeamSession } from "@/lib/team";
 import { getSalesTerms } from "@/lib/sales-terms";
 import { cleanCity, isPartnerType, type PartnerType } from "@/lib/sales-types";
 
@@ -24,8 +25,13 @@ const YEARLY_DAYS = 360;
 // ---------------------------------------------------------------------------
 // Login wala sales person (active) — warna null
 
+// Aam login se; nahi toh Team login se (restaurant demo khulne pe aam login demo ka ho jaata hai — sales panel phir bhi chale)
 export async function getSalesAgent() {
   const session = await getSession();
+  return (session.demo ? null : await agentOf(session)) ?? (await agentOf(await getTeamSession()));
+}
+
+async function agentOf(session: { userId?: string; sessionVersion?: number }) {
   if (!session.userId) return null;
   const agent = await db.salesAgent.findUnique({
     where: { userId: session.userId },
@@ -101,10 +107,11 @@ export async function cityPartnerIn(city: string, exceptAgentId?: string) {
 export async function loginIsShared(userId: string) {
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { isSaasAdmin: true, signupProduct: true, _count: { select: { restaurantUsers: true } } },
+    select: { isSaasAdmin: true, signupProduct: true, teamMember: { select: { id: true } }, _count: { select: { restaurantUsers: true } } },
   });
   if (!user) return false;
-  if (user.isSaasAdmin || user.signupProduct || user._count.restaurantUsers > 0) return true;
+  // teamMember = AADANT28 team ka login bhi hai (Admin → Team) — sales band / delete karne se woh na mite
+  if (user.isSaasAdmin || user.signupProduct || user.teamMember || user._count.restaurantUsers > 0) return true;
   return !!(await db.subscription.findFirst({ where: { userId }, select: { id: true } }));
 }
 

@@ -18,9 +18,9 @@ const RESERVED = new Set([
 // Site ka pata aadant28.in/<name> hai — restro-os ke apne top-level pages ke naam bhi koi site nahi le sakti.
 // restro-os/src/lib/site-routes.ts ki APP_ROUTES ki copy — wahan naam jude toh yahan bhi jodo (dono same rakho).
 export const APP_ROUTES: ReadonlySet<string> = new Set([
-  "about", "admin", "api", "bill", "billiard-software", "cafe-billing-software", "contact", "dashboard", "features", "fonts",
+  "about", "admin", "api", "bill", "billiard-software", "cafe-billing-software", "careers", "contact", "dashboard", "features", "fonts",
   "gym-software", "hotel-software", "kot-software", "pricing", "print", "privacy", "qr-menu-ordering", "r", "refund-policy",
-  "restaurant-billing-app", "restaurant-billing-software", "restaurant-pos-software", "sales", "site", "sitemap", "robots", "terms",
+  "restaurant-billing-app", "restaurant-billing-software", "restaurant-pos-software", "sales", "site", "sitemap", "robots", "team", "terms",
   "change-password", "forgot-password", "login", "register", "reset-password",
   "offers",
   "hotel", "billiard", "gym",

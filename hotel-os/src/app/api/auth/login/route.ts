@@ -79,6 +79,8 @@ export async function POST(request: Request) {
     session.sessionVersion = user.sessionVersion;
     // Naya login — pichhla admin code yahan nahi chalega
     delete session.adminOk;
+    // Demo khula tha toh ab nahi
+    delete session.demo;
 
     // Agar user kisi restaurant se linked hai
     if (user.restaurantUsers.length > 0) {

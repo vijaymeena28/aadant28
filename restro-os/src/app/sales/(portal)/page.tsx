@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, KeyRound } from "lucide-react";
+import { DEMO_NOTE, DemoCards } from "@/components/team/demo-cards";
 import { ClientsList, CommissionList, DetailsList, PayoutList, RulesText, TermsCard, TotalsCards, card, fmtDate, sectionTitle, type SalesReport } from "@/components/sales/report-view";
 
 const input = "w-full h-11 px-3 border border-gray-300 rounded-lg text-[15px] focus:outline-none focus:ring-2 focus:ring-[#1E6FD9]";
@@ -82,6 +83,12 @@ export default function SalesHome() {
             ))}
           </div>
         )}
+      </section>
+
+      <section>
+        <h2 className={sectionTitle}>Demo accounts</h2>
+        <p className="text-sm text-gray-500 mb-3">Show these to a new business. {DEMO_NOTE}</p>
+        <DemoCards />
       </section>
 
       <section className={card}>
