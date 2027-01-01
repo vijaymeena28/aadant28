@@ -3,7 +3,11 @@ import Link from "next/link";
 import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
 
-export const metadata: Metadata = { title: "Refund & Cancellation Policy" };
+export const metadata: Metadata = {
+  title: "Refund & Cancellation Policy",
+  description: "How cancellations and refunds work for AADANT28 subscriptions: when a refund applies, how to ask for it and how the money is returned.",
+  alternates: { canonical: "/refund-policy" },
+};
 
 export default function RefundPolicyPage() {
   const b = BUSINESS.brand;

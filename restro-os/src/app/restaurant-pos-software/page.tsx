@@ -5,7 +5,7 @@ import { FaqSection } from "@/components/landing/FaqSection";
 
 // Search ke liye alag page — "restaurant POS software / POS system" dhoondhne walon ke liye
 export const metadata: Metadata = {
-  title: "Restaurant POS Software for India — Orders, KOT, GST Bills",
+  title: "Restaurant POS Software with KOT & GST Bills",
   description:
     "AADANT28 restaurant POS software: take orders at the counter or by table QR, send KOT to the kitchen, print GST bills and see daily sales. No hardware to buy.",
   alternates: { canonical: "/restaurant-pos-software" },

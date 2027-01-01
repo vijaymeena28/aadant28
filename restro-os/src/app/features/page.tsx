@@ -4,7 +4,7 @@ import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = {
-  title: "Features Guide — QR Menu, KOT, GST Billing, Loyalty & Reports",
+  title: "Restaurant Software Features: QR Menu, KOT, GST",
   alternates: { canonical: "/features" },
   description:
     "Every AADANT28 feature explained simply: QR menu, KOT, GST billing, reservations, offline billing, offers, loyalty and daily reports.",

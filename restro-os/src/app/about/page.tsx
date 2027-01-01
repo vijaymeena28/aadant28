@@ -3,7 +3,8 @@ import Link from "next/link";
 import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
 
-export const metadata: Metadata = { title: "About Us — Restaurant & Hotel Software from Jaipur",
+export const metadata: Metadata = { title: "About Us — Business Software from Jaipur",
+  alternates: { canonical: "/about" },
   description: "About AADANT28 (Aadant 28), a Jaipur team building simple software for Indian restaurants, cafés, hotels and billiard clubs.",
 };
 

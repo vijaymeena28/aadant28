@@ -5,7 +5,7 @@ export const SITE_URL = "https://www.aadant28.in";
 
 // Business ke baaki profiles (Google Business, Facebook, LinkedIn, YouTube, JustDial...) — banne ke baad yahan URL daalo,
 // JSON-LD "sameAs" mein jaate hain taki Google samjhe ye sab ek hi AADANT28 hai. Instagram admin settings se aata hai.
-export const SOCIAL_PROFILES: string[] = [];
+export const SOCIAL_PROFILES: string[] = ["https://www.youtube.com/@aadant28"];
 
 export const SITE_DESCRIPTION =
   "AADANT28 (Aadant): software for restaurants, hotels, billiard clubs and gyms. QR menu ordering, KOT, GST billing, room booking and table timers.";

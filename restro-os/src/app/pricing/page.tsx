@@ -9,7 +9,7 @@ import { platformFeePercent } from "@/lib/payments";
 
 // 5 min cache — admin plan / coupon badle toh revalidatePublicPages() turant naya banata hai
 export const revalidate = 300;
-export const metadata: Metadata = { title: "Pricing — Restaurant, Hotel, Billiard & Gym Software Plans",
+export const metadata: Metadata = { title: "Pricing — Restaurant, Hotel, Snooker & Gym Plans",
   description: "AADANT28 plans for restaurant, hotel, billiard club and gym software. All features included, pay monthly or yearly, no setup fee, taxes included.",
   alternates: { canonical: "/pricing" } };
 

@@ -5,7 +5,7 @@ import { FaqSection } from "@/components/landing/FaqSection";
 
 // Search ke liye alag page — "QR code menu / table ordering" dhoondhne walon ke liye
 export const metadata: Metadata = {
-  title: "QR Code Menu & Table Ordering System for Restaurants",
+  title: "QR Code Menu & Table Ordering System",
   description:
     "AADANT28 QR menu: guests scan the table QR, order in English or Hindi and pay by UPI. No app download. Orders reach the kitchen instantly.",
   alternates: { canonical: "/qr-menu-ordering" },

@@ -5,7 +5,7 @@ import { FaqSection } from "@/components/landing/FaqSection";
 
 // Search ke liye alag page — "KOT software / kitchen display system" dhoondhne walon ke liye
 export const metadata: Metadata = {
-  title: "KOT Software & Kitchen Display System for Restaurants",
+  title: "KOT Software & Kitchen Display System",
   description:
     "AADANT28 KOT software: every order reaches the kitchen screen or thermal printer at once, with table number, notes, a kitchen timer and late alerts.",
   alternates: { canonical: "/kot-software" },

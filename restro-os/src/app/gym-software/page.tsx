@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { GymSection } from "@/components/landing/GymSection";
+import { FaqSection } from "@/components/landing/FaqSection";
+import { RelatedPages } from "@/components/landing/RelatedPages";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { publicFontVars } from "@/lib/fonts";
 import { getPublicPlans, getWebsiteOffer } from "@/lib/plans";
@@ -15,9 +17,9 @@ export const revalidate = 300;
 // Gym ka alag public page — search mein "gym management software" ke liye (home page pe Gym tab sirf click pe khulta hai).
 // /gym nahi — woh path gym-os app ka hai (restro-os rewrite).
 export const metadata: Metadata = {
-  title: { absolute: "AADANT28 Gym (Aadant 28) — Gym Management Software for India" },
+  title: { absolute: "AADANT28 Gym — Gym Management Software India" },
   description:
-    "AADANT28 gym software: members, plans, dues, renewals, WhatsApp reminders, QR attendance, counter QR with UPI renewal, workout & diet charts and Excel import from your old software.",
+    "AADANT28 gym software: members, plans, dues, renewals, WhatsApp reminders, QR attendance, UPI renewal, workout and diet charts, and Excel import.",
   alternates: { canonical: "/gym-software" },
   openGraph: {
     title: "AADANT28 Gym (Aadant 28) — Gym Management Software for India",
@@ -25,6 +27,34 @@ export const metadata: Metadata = {
     url: "/gym-software",
   },
 };
+
+// Sawaal-jawab — sirf wahi jo app mein abhi chal raha hai
+const FAQS = [
+  {
+    q: "Can I bring my members from my old software?",
+    a: "Yes. Export them to Excel or CSV and upload the file. The columns are matched and every row is checked before it is added.",
+  },
+  {
+    q: "How are renewal reminders sent?",
+    a: "The software shows whose plan is ending. Each name has a WhatsApp button with the message ready, and you send it from your own WhatsApp.",
+  },
+  {
+    q: "Do I need a machine for attendance?",
+    a: "No. Members scan the gate QR to check in, or staff enter the member number at the desk.",
+  },
+  {
+    q: "Can trainers give diet and workout charts?",
+    a: "Yes. Trainers can use ready templates, give them to many members and track weight and measurements.",
+  },
+  {
+    q: "Can I try it before I pay?",
+    a: "Yes. New accounts get a 7-day free trial, and there is no setup fee.",
+  },
+];
+
+const RELATED = [
+  { label: "Gym membership and billing", href: "/gym-membership-software" },
+];
 
 export default async function GymSoftwarePage() {
   const [plans, offer, videos] = await Promise.all([getPublicPlans("GYM"), getWebsiteOffer("GYM"), getTutorials()]);
@@ -39,6 +69,8 @@ export default async function GymSoftwarePage() {
       </div>
       <main>
         <GymSection plans={plans} videos={videos.gym} />
+        <FaqSection faqs={FAQS} />
+        <RelatedPages links={RELATED} />
       </main>
       <SiteFooter />
     </div>

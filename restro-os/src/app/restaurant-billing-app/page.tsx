@@ -5,7 +5,7 @@ import { FaqSection } from "@/components/landing/FaqSection";
 
 // Search ke liye alag page — "restaurant billing app" (phone / tablet pe billing) dhoondhne walon ke liye
 export const metadata: Metadata = {
-  title: "Restaurant Billing App for Phone, Tablet & Computer",
+  title: "Restaurant Billing App for Phone & Computer",
   description:
     "AADANT28 restaurant billing app: make GST bills on your Android phone, iPhone, tablet or computer. KOT, Bluetooth printer, WhatsApp bill and offline billing.",
   alternates: { canonical: "/restaurant-billing-app" },

@@ -5,7 +5,7 @@ import { FaqSection } from "@/components/landing/FaqSection";
 
 // Search ke liye alag page — "cafe billing software / cafe POS" dhoondhne walon ke liye
 export const metadata: Metadata = {
-  title: "Café Billing Software & POS — QR Menu, KOT, GST Bills",
+  title: "Café Billing Software & POS with QR Menu",
   description:
     "AADANT28 café billing software: quick counter billing, QR menu on every table, KOT to the kitchen, combos, happy hours, stamp cards and GST bills.",
   alternates: { canonical: "/cafe-billing-software" },

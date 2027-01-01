@@ -4,7 +4,11 @@ import { PublicPage } from "@/components/landing/PublicPage";
 import { BUSINESS } from "@/lib/business";
 import { platformFeePercent } from "@/lib/payments";
 
-export const metadata: Metadata = { title: "Terms & Conditions" };
+export const metadata: Metadata = {
+  title: "Terms & Conditions",
+  description: "The terms for using AADANT28 software for restaurants, hotels, billiard clubs and gyms: accounts, plans, payments and responsibilities.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function TermsPage() {
   const b = BUSINESS.brand;

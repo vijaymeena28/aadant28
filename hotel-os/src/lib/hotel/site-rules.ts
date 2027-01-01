@@ -21,6 +21,8 @@ export const APP_ROUTES: ReadonlySet<string> = new Set([
   "about", "admin", "api", "bill", "billiard-software", "cafe-billing-software", "careers", "contact", "dashboard", "features", "fonts",
   "gym-software", "hotel-software", "kot-software", "pricing", "print", "privacy", "qr-menu-ordering", "r", "refund-policy",
   "restaurant-billing-app", "restaurant-billing-software", "restaurant-pos-software", "sales", "site", "sitemap", "robots", "team", "terms",
+  "snooker-table-timer-software", "snooker-club-billing-software", "hotel-software-for-small-hotels",
+  "hotel-gst-billing-software", "guest-house-software", "gym-membership-software",
   "change-password", "forgot-password", "login", "register", "reset-password",
   "offers",
   "hotel", "billiard", "gym",

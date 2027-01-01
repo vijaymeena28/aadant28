@@ -3,7 +3,11 @@ import { PublicPage } from "@/components/landing/PublicPage";
 import { CookieChoiceButton } from "@/components/cookie-choice-button";
 import { BUSINESS } from "@/lib/business";
 
-export const metadata: Metadata = { title: "Privacy Policy" };
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description: "How AADANT28 collects, uses, stores and protects personal data in its restaurant, hotel, billiard and gym software, and how to ask for a change or deletion.",
+  alternates: { canonical: "/privacy" },
+};
 
 // DPDP Act 2023 + DPDP Rules 2025 ke hisaab se (chaaron app: restaurant, hotel, billiard, gym). Text badle toh
 // BUSINESS.policiesUpdated bhi badlo — sign-up pe di gayi marzi isi tareekh se judti hai (audit log SIGNUP_CONSENT)

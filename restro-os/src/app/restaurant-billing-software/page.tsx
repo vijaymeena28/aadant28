@@ -5,9 +5,9 @@ import { FaqSection } from "@/components/landing/FaqSection";
 
 // Search ke liye alag page — "restaurant billing / POS software" dhoondhne walon ke liye
 export const metadata: Metadata = {
-  title: "Restaurant Billing Software with GST, KOT & QR Menu",
+  title: "Restaurant Billing Software with GST & KOT",
   description:
-    "AADANT28 restaurant billing software for India: GST bills, KOT to kitchen screen or printer, table and parcel orders, split payment, offline billing and daily reports.",
+    "AADANT28 restaurant billing software for India: GST bills, KOT on screen or printer, table and parcel orders, split payment, offline billing and reports.",
   alternates: { canonical: "/restaurant-billing-software" },
   openGraph: {
     title: "Restaurant Billing Software for India — AADANT28",
