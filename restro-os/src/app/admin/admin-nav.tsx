@@ -24,6 +24,7 @@ const groups: { title: string | null; tabs: { href: string; label: string }[] }[
       { href: "/admin/signups", label: "New Signups" },
       { href: "/admin/enquiries", label: "Enquiries" },
       { href: "/admin/whatsapp", label: "WhatsApp" },
+      { href: "/admin/subscriptions", label: "Subscriptions" },
       { href: "/admin/plans", label: "Plans" },
       { href: "/admin/coupons", label: "Coupons" },
       { href: "/admin/trial-codes", label: "Trial Codes" },
