@@ -277,16 +277,19 @@ export async function PATCH(request: Request) {
       quickNotes = Array.from(new Set(body.quickNotes.map((n: unknown) => String(n ?? "").trim().slice(0, 30)).filter(Boolean))).slice(0, 12) as string[];
     }
 
+    // Box khaali karke save kiya = purani cheez hata do; bheja hi nahi = waisa hi rehne do
+    const blank = (v: unknown) => (v === undefined ? undefined : String(v ?? "").trim() || null);
+
     const updated = await db.restaurant.update({
       where: { id: ctx.restaurantId },
       data: {
         name: body.name?.trim() || undefined,
-        description: body.description?.trim() || undefined,
-        address: body.address?.trim() || undefined,
-        city: body.city?.trim() || undefined,
-        phone: body.phone?.trim() || undefined,
-        email: body.email?.trim() || undefined,
-        gstNumber: body.gstNumber?.trim() || undefined,
+        description: blank(body.description),
+        address: blank(body.address),
+        city: blank(body.city),
+        phone: blank(body.phone),
+        email: blank(body.email),
+        gstNumber: blank(body.gstNumber),
         googleReviewUrl: googleReviewUrl as string | null | undefined,
         instagramUrl: instagramUrl as string | null | undefined,
         facebookUrl: facebookUrl as string | null | undefined,
