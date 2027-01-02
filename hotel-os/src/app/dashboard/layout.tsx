@@ -145,8 +145,8 @@ export default async function DashboardLayout({
         {session.demo && <DemoBar />}
         {children}
       </main>
-      {session.restaurantId && hasAccess && (canAccess(role, "frontdesk") || canAccess(role, "housekeeping")) && (
-        <RequestAlerts bookings={canAccess(role, "frontdesk")} service={canAccess(role, "housekeeping")} discounts={canApprove} />
+      {session.restaurantId && hasAccess && (canAccess(role, "frontdesk") || canAccess(role, "roomservice")) && (
+        <RequestAlerts bookings={canAccess(role, "frontdesk")} service={canAccess(role, "roomservice")} discounts={canApprove} />
       )}
       <DashTranslator />
     </div>

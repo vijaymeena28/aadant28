@@ -12,7 +12,7 @@ const STATUS: Record<string, string> = { RESERVED: "Upcoming", CHECKED_IN: "In h
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireAuth("reports");
+    const auth = await requireAuth("finance");
     if (auth.error) return auth.error;
     const { ctx } = auth;
     const range = reportRange(new URL(request.url));

@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { computeBill, finalBill } from "@/lib/hotel";
 import { TAX_SELECT, extrasTaxLines, half, readTax } from "@/lib/hotel/tax";
 import { getPaySettings, payOptions, upiInfo } from "@/lib/hotel/pay";
+import { invoiceLines, sacRows, type SacRow } from "@/lib/hotel/invoice";
+import { LedgerInvoice } from "../ledger-invoice";
 import { PrintButton } from "./print-button";
 
 const ID_LABEL: Record<string, string> = { AADHAAR: "Aadhaar", DL: "Driving licence", PASSPORT: "Passport", VOTER: "Voter ID", OTHER: "ID" };
@@ -37,8 +39,11 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
 
   const final = b.status === "CHECKED_OUT" && b.total != null;
   // Check-out ho gaya toh save hua bill (baad mein GST / service charge setting badle toh bhi wahi)
-  const bill = finalBill(computeBill(b, readTax(hotel)), b);
+  const tax = readTax(hotel);
+  const bill = finalBill(computeBill(b, tax), b);
   const xt = extrasTaxLines(bill);
+  // Kisi charge ka apna GST % (amenity) — ek hi % likhna galat hoga
+  const ownRates = b.charges.some((c) => c.gstPercent != null);
 
   // Baaki rakam ho aur UPI chalu ho — bill pe scan karke pay
   const pay = await getPaySettings(b.restaurantId);
@@ -47,16 +52,67 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
   const address = [b.outlet.address || hotel.address, b.outlet.city || hotel.city].filter(Boolean).join(", ");
   const phone = b.outlet.phone || hotel.phone;
 
+  // Advanced billing — har rakam ki apni line, SAC summary, B2B (company ka naam + GSTIN)
+  if (tax.advanced) {
+    const rows = new Map<string, SacRow>();
+    const lines = invoiceLines(b, bill, b.room.number, rows);
+    // Judi hui rooms (group booking)
+    const linked = b.groupId
+      ? (await db.booking.findMany({ where: { groupId: b.groupId, id: { not: b.id }, status: { in: ["RESERVED", "CHECKED_IN", "CHECKED_OUT"] } }, select: { room: { select: { number: true } } } })).map((x) => x.room.number)
+      : [];
+    const byMethod = new Map<string, number>();
+    for (const p of b.payments) byMethod.set(p.method, (byMethod.get(p.method) ?? 0) + Number(p.amount));
+    const b2b = !!(b.billToName || b.billToGstin);
+    return (
+      <LedgerInvoice
+        hotel={{ name: hotel.name, logo: hotel.logo, address, phone, email: hotel.email, gstNumber: hotel.gstNumber }}
+        title={final ? (bill.taxAmount + bill.planTax + bill.extrasTax > 0 ? "Tax Invoice" : "Bill") : "Proforma Invoice"}
+        left={[
+          { label: "Guest", value: b.guest.name },
+          { label: "Mobile", value: b.guest.phone },
+          ...(b.guest.address ? [{ label: "Address", value: b.guest.address }] : []),
+          ...(showGuestId && b.guest.idNumber ? [{ label: ID_LABEL[b.guest.idType ?? "OTHER"] ?? "ID", value: b.guest.idNumber }] : []),
+          ...(b2b
+            ? [
+                { label: "Company", value: b.billToName || "-" },
+                ...(b.billToGstin ? [{ label: "Company GSTIN", value: b.billToGstin }] : []),
+                ...(b.billToAddress ? [{ label: "Company address", value: b.billToAddress }] : []),
+              ]
+            : []),
+          ...(linked.length ? [{ label: "Linked rooms", value: linked.sort((x, y) => x.localeCompare(y, undefined, { numeric: true })).join(", ") }] : []),
+        ]}
+        right={[
+          { label: "Invoice no", value: b.billNumber ?? "-" },
+          { label: "Invoice date", value: fmtTime(b.checkedOutAt ?? new Date()) },
+          { label: "Arrival", value: b.checkedInAt ? fmtTime(b.checkedInAt) : fmtDate(b.checkIn) },
+          { label: "Departure", value: b.checkedOutAt ? fmtTime(b.checkedOutAt) : fmtDate(b.checkOut) },
+          { label: "Pax", value: `${b.adults + b.children} (A: ${b.adults} C: ${b.children})` },
+          { label: "Room no", value: b.room.number },
+          { label: "Nights", value: String(bill.nights) },
+          { label: "Booking no", value: b.bookingNumber },
+          { label: "Room type / plan", value: `${b.roomType.name} / ${b.mealPlan}` },
+        ]}
+        lines={lines}
+        sac={sacRows(rows)}
+        total={bill.total}
+        paid={bill.paid}
+        settlement={Array.from(byMethod, ([method, amount]) => ({ method, amount }))}
+        upi={upi}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-100 print:bg-white py-6 print:py-0 px-3">
       <style>{`@media print { @page { size: A4; margin: 12mm } }`}</style>
       <div className="mx-auto max-w-2xl bg-white rounded-xl print:rounded-none shadow print:shadow-none p-6 sm:p-8 text-sm text-gray-900">
+        {hotel.logo && (
+          // Logo upar beech mein, bada — har hotel ka apna
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={hotel.logo} alt="" className="h-20 max-w-[220px] object-contain mx-auto mb-3" />
+        )}
         <div className="flex items-start justify-between gap-4 border-b pb-4">
           <div className="flex items-start gap-3">
-            {hotel.logo && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={hotel.logo} alt="" className="w-14 h-14 rounded-lg object-cover border" />
-            )}
             <div>
               <p className="text-xl font-bold">{hotel.name}</p>
               {address && <p className="text-gray-600">{address}</p>}
@@ -147,6 +203,19 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
               <td className="py-2">Room total</td>
               <td className="py-2 text-right">{inr(bill.roomTotal)}</td>
             </tr>
+            {/* Advanced billing band ho gaya ho tab bhi purani booking ka meal plan wala hissa dikhe */}
+            {bill.planCharges > 0 && (
+              <>
+                <tr className="border-b border-dashed">
+                  <td className="py-2">Meal plan — {bill.nights} night{bill.nights === 1 ? "" : "s"}<span className="block text-xs text-gray-500">SAC 996331{bill.planTax > 0 ? ` · GST @ ${bill.planTaxPercent}% ${inr(bill.planTax)}` : ""}</span></td>
+                  <td className="py-2 text-right">{inr(bill.planCharges + bill.planService)}</td>
+                </tr>
+                <tr className="font-semibold">
+                  <td className="py-2">Meal plan total</td>
+                  <td className="py-2 text-right">{inr(bill.planTotal)}</td>
+                </tr>
+              </>
+            )}
             {b.charges.length > 0 && (
               <tr>
                 <td colSpan={2} className="pt-4 text-xs font-semibold uppercase tracking-wide text-gray-500">Room service &amp; extras</td>
@@ -168,17 +237,17 @@ export async function BillView({ where, showGuestId = true }: { where: { id?: st
             {xt.inside > 0 && (
               <tr className="border-b border-dashed">
                 {/* Rakam upar ki lines mein pehle se — total mein dobara nahi */}
-                <td colSpan={2} className="py-1 text-gray-600">Above amounts include GST @ {bill.extrasTaxPercent}% ({inr(xt.inside)}: CGST {inr(half(xt.inside))} + SGST {inr(xt.inside - half(xt.inside))})</td>
+                <td colSpan={2} className="py-1 text-gray-600">Above amounts include GST {ownRates ? "as per item" : `@ ${bill.extrasTaxPercent}%`} ({inr(xt.inside)}: CGST {inr(half(xt.inside))} + SGST {inr(xt.inside - half(xt.inside))})</td>
               </tr>
             )}
             {xt.added > 0 && (
               <>
                 <tr>
-                  <td className="py-1 text-gray-600">CGST @ {bill.extrasTaxPercent / 2}%</td>
+                  <td className="py-1 text-gray-600">CGST{ownRates ? " (as per item)" : ` @ ${bill.extrasTaxPercent / 2}%`}</td>
                   <td className="py-1 text-right text-gray-600">{inr(half(xt.added))}</td>
                 </tr>
                 <tr className="border-b border-dashed">
-                  <td className="py-1 text-gray-600">SGST @ {bill.extrasTaxPercent / 2}%</td>
+                  <td className="py-1 text-gray-600">SGST{ownRates ? " (as per item)" : ` @ ${bill.extrasTaxPercent / 2}%`}</td>
                   <td className="py-1 text-right text-gray-600">{inr(xt.added - half(xt.added))}</td>
                 </tr>
               </>

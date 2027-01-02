@@ -13,7 +13,7 @@ const fmtDay = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", mont
 // "1 night" ya agle din ki date nahi — asli aane / jaane ka samay aur ghante.
 export default async function HourlyBillPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const auth = await requireAuth("frontdesk");
+  const auth = await requireAuth("bills");
   if (auth.error) {
     if (auth.error.status === 401) redirect("/login");
     return <p className="p-6 text-center text-red-600">You do not have permission to view this bill.</p>;
@@ -49,12 +49,13 @@ export default async function HourlyBillPage({ params }: { params: Promise<{ id:
     <div className="min-h-screen bg-gray-100 print:bg-white py-6 print:py-0 px-3">
       <style>{`@media print { @page { size: A4; margin: 12mm } }`}</style>
       <div className="mx-auto max-w-2xl bg-white rounded-xl print:rounded-none shadow print:shadow-none p-6 sm:p-8 text-sm text-gray-900">
+        {hotel.logo && (
+          // Logo upar beech mein, bada — har hotel ka apna
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={hotel.logo} alt="" className="h-20 max-w-[220px] object-contain mx-auto mb-3" />
+        )}
         <div className="flex items-start justify-between gap-4 border-b pb-4">
           <div className="flex items-start gap-3">
-            {hotel.logo && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={hotel.logo} alt="" className="w-14 h-14 rounded-lg object-cover border" />
-            )}
             <div>
               <p className="text-xl font-bold">{hotel.name}</p>
               {address && <p className="text-gray-600">{address}</p>}

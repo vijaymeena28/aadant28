@@ -14,7 +14,7 @@ import {
   money, nightsBetween, parseDateKey, today,
 } from "@/lib/hotel";
 import { MEAL_LABEL, MEAL_PLANS, planRate } from "@/lib/hotel/meal-plans";
-import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
+import { TAX_SELECT, readTax, splitTariff } from "@/lib/hotel/tax";
 import { decodeIdPhotos, idPhotosSchema } from "@/lib/hotel/guest-cards";
 import { deleteIdPhotoBlobs, storeIdPhotos } from "@/lib/hotel/id-photo-store";
 import { STAFF_ID_PHOTOS } from "@/lib/hotel/id-photos";
@@ -66,7 +66,7 @@ export async function GET(request: Request) {
           guest: { select: { name: true, phone: true } },
           room: { select: { number: true } },
           roomType: { select: { name: true } },
-          charges: { select: { amount: true } },
+          charges: { select: { amount: true, gstPercent: true } },
           payments: { select: { amount: true } },
         },
       }),
@@ -114,7 +114,17 @@ const guestSchema = z.object({
   foreignInfo: foreignSchema,
 });
 
+// GSTIN — 15 akshar (2 ank state + PAN + 1 + Z + 1)
+const gstin = z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, "Please enter a valid 15-character GSTIN").optional().or(z.literal(""));
+
 const createSchema = z.object({
+  // Advanced billing — ek raat ka gross tariff (GST ke saath) aur usme room wala hissa; baaki meal plan mein
+  grossTariff: z.coerce.number().min(0).max(500000).optional(),
+  roomPart: z.coerce.number().min(0).max(500000).optional(),
+  // B2B bill — company ka naam (trade name), GSTIN, pata
+  billToName: z.string().trim().max(120).optional(),
+  billToGstin: gstin,
+  billToAddress: z.string().trim().max(300).optional(),
   roomId: z.string().min(1, "Please choose a room"),
   checkIn: z.string(),
   checkOut: z.string(),
@@ -170,6 +180,11 @@ export async function POST(request: Request) {
     const decoded = decodeIdPhotos(d.idPhotos.map((p) => ({ data: p.data, guest: 0 })));
     if ("error" in decoded) return jsonError(decoded.error!, 400);
 
+    const tax = readTax(await db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: TAX_SELECT }));
+    // Gross tariff ka bantwara — room wala hissa limit se upar nahi
+    const cap = tax.roomTariffCap ?? Infinity;
+    const split = tax.advanced && d.grossTariff ? splitTariff(d.grossTariff, Math.min(d.roomPart ?? d.grossTariff, cap), tax) : null;
+
     // ID photo Blob mein taale ke saath (database mein sirf pata) — booking na bane (room bhar gaya) toh Blob wali bhi hatao
     const stored = await storeIdPhotos(decoded.docs);
     const booking = await db
@@ -197,8 +212,10 @@ export async function POST(request: Request) {
         const site = block ? (await tx.roomCalendarImport.findUnique({ where: { id: block.importId }, select: { name: true } }))?.name ?? "Other site" : null;
 
         // Meal plan ka rate — room type pe woh plan na ho toh mana
-        const mealRate = planRate(room.roomType, d.mealPlan);
-        if (mealRate == null) throw new HotelError(`${room.roomType.name} does not offer ${MEAL_LABEL[d.mealPlan]}`);
+        const typeMealRate = planRate(room.roomType, d.mealPlan);
+        if (typeMealRate == null) throw new HotelError(`${room.roomType.name} does not offer ${MEAL_LABEL[d.mealPlan]}`);
+        // Gross tariff diya ho toh meal plan ka paisa usi ke "plan" wale hisse mein hai
+        const mealRate = split ? 0 : typeMealRate;
 
         const clash = await findClash(tx, room.id, checkIn, checkOut, undefined, block?.id);
         if (clash) throw new HotelError(clashMessage(clash), 409);
@@ -223,10 +240,11 @@ export async function POST(request: Request) {
         // Rate calendar — har raat ka rate (normal / weekend / tyohar). Staff ne apna rate likha toh woh har raat (flat)
         const calendar = await nightlyRates(tx, room.roomTypeId, checkIn, checkOut);
         const typeRate = calendar.length ? sumRates(calendar) / calendar.length : Number(room.roomType.baseRate);
-        const flat = d.ratePerNight !== undefined;
-        const wantedRate = flat ? d.ratePerNight! : typeRate;
+        const flat = split != null || d.ratePerNight !== undefined;
+        const wantedRate = split ? split.ratePerNight : flat ? d.ratePerNight! : typeRate;
         // Calendar se kam rate — ijazat na ho toh calendar ka rate lagao aur kam rate manzoori ke liye bhejo
-        const rateOk = !flat || wantedRate >= typeRate || (await canGiveDiscount(ctx, tx));
+        const rateOk = !flat || (split ? split.ratePerNight + split.planPerNight : wantedRate) >= typeRate || (await canGiveDiscount(ctx, tx));
+        if (split && !rateOk) throw new HotelError(`This tariff is lower than the room rate (${Math.round(typeRate)} a night before GST). Ask the owner or manager to make this booking.`, 403);
         const useCalendar = !flat || !rateOk;
 
         const seq = await nextSeq(tx, `booking:${ctx.outletId}`);
@@ -247,6 +265,11 @@ export async function POST(request: Request) {
             extraBeds: d.extraBeds,
             mealPlan: d.mealPlan,
             mealRate,
+            planPerNight: split?.planPerNight ?? 0,
+            planTaxPercent: split?.planTaxPercent ?? 0,
+            billToName: tax.advanced ? d.billToName || null : null,
+            billToGstin: tax.advanced ? d.billToGstin || null : null,
+            billToAddress: tax.advanced ? d.billToAddress || null : null,
             ratePerNight: useCalendar ? (calendar[0]?.rate ?? typeRate) : wantedRate,
             nightRates: useCalendar && calendar.length ? toStored(calendar) : undefined,
             extraBedRate: room.roomType.extraBedRate,

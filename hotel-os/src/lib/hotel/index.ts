@@ -2,7 +2,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { todayKey } from "@/lib/time";
-import { extrasTax, readBreakup, roomTax, type SavedBreakup, type TaxSettings } from "@/lib/hotel/tax";
+import { extrasOf, readBreakup, roomTax, type SavedBreakup, type TaxSettings } from "@/lib/hotel/tax";
 import { hourlyClashForNights } from "@/lib/hotel/hourly-clash";
 import { holdClash } from "@/lib/hotel/hold";
 
@@ -118,8 +118,12 @@ export interface BillInput {
   extraBeds: number;
   extraBedRate: Num;
   discount: Num;
-  charges: { amount: Num }[];
+  // gstPercent = charge ka apna GST % (amenity); na ho toh hotel ki setting
+  charges: { amount: Num; gstPercent?: Num }[];
   payments: { amount: Num }[];
+  // Advanced billing — tariff ka meal plan wala hissa (har raat, GST ke bina) aur uska GST %
+  planPerNight?: Num;
+  planTaxPercent?: Num;
   // Rate calendar — raat-raat ka rate; na ho / kam pade toh ratePerNight
   nightRates?: unknown;
   // Meal plan — har guest har raat (room kiraye mein judta hai, GST bhi usi ke saath)
@@ -161,6 +165,14 @@ export interface Bill {
   extrasTax: number;
   extrasTaxIncluded: boolean;
   extrasTotal: number;
+  // Extras ka GST jo bill pe upar se juda (GST andar ho toh sirf service charge ka)
+  extrasTaxAdded: number;
+  // Advanced billing — meal plan wala hissa: rakam, service charge, GST (na ho toh sab 0)
+  planCharges: number;
+  planService: number;
+  planTaxPercent: number;
+  planTax: number;
+  planTotal: number;
   total: number;
   paid: number;
   due: number;
@@ -178,17 +190,22 @@ export function computeBill(b: BillInput, tax: TaxSettings, checkOutOverride?: D
   const taxable = money(roomCharges - discount);
   // Slab discount ke baad wale ek raat ke rate se
   const room = roomTax(taxable, nights, tax);
-  const extraCharges = money(b.charges.reduce((s, c) => s + n(c.amount), 0));
-  const extras = extrasTax(extraCharges, tax);
-  const total = money(room.roomTotal + extras.extrasTotal);
+  const extras = extrasOf(b.charges, tax);
+  // Meal plan wala hissa — alag line, apna GST (discount sirf room pe)
+  const planCharges = money(n(b.planPerNight ?? 0) * nights);
+  const planTaxPercent = planCharges > 0 ? n(b.planTaxPercent ?? 0) : 0;
+  const planService = money((planCharges * tax.servicePercent) / 100);
+  const planTax = money(((planCharges + planService) * planTaxPercent) / 100);
+  const planTotal = money(planCharges + planService + planTax);
+  const total = money(room.roomTotal + planTotal + extras.extrasTotal);
   const paid = money(b.payments.reduce((s, p) => s + n(p.amount), 0));
-  return { nights, perNight, roomCharges, mealCharges, discount, taxable, ...room, extraCharges, ...extras, total, paid, due: money(total - paid) };
+  return { nights, perNight, roomCharges, mealCharges, discount, taxable, ...room, ...extras, planCharges, planService, planTaxPercent, planTax, planTotal, total, paid, due: money(total - paid) };
 }
 
 // Check-out pe booking mein save hone wala hissa
 export function breakupOf(bill: Bill): SavedBreakup {
-  const { servicePercent, roomService, extrasBase, extrasService, extrasTaxPercent, extrasTax, extrasTaxIncluded } = bill;
-  return { servicePercent, roomService, extrasBase, extrasService, extrasTaxPercent, extrasTax, extrasTaxIncluded };
+  const { servicePercent, roomService, extrasBase, extrasService, extrasTaxPercent, extrasTax, extrasTaxIncluded, extrasTaxAdded, planCharges, planService, planTaxPercent, planTax } = bill;
+  return { servicePercent, roomService, extrasBase, extrasService, extrasTaxPercent, extrasTax, extrasTaxIncluded, extrasTaxAdded, planCharges, planService, planTaxPercent, planTax };
 }
 
 // Check-out ho gaya toh save hua bill (baad mein GST / service charge setting badle toh bhi wahi); paid hamesha abhi ka
@@ -215,6 +232,7 @@ export function finalBill(
     extraCharges,
     ...saved,
     extrasTotal: money(saved.extrasBase + saved.extrasService + saved.extrasTax),
+    planTotal: money(saved.planCharges + saved.planService + saved.planTax),
     total,
     due: money(total - live.paid),
   };

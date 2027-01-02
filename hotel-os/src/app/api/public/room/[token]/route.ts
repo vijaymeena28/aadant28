@@ -87,6 +87,8 @@ export async function GET(request: Request, { params }: Params) {
             taxPercent: b.taxPercent,
             taxAmount: b.taxAmount,
             roomTotal: b.roomTotal,
+            // Advanced billing — tariff ka meal plan wala hissa (GST ke saath)
+            planTotal: b.planTotal,
             extras: stay.charges.map((c) => ({ description: c.description, amount: Number(c.amount), date: dateKey(c.createdAt) })),
             extraCharges: b.extraCharges,
             extrasService: b.extrasService,
@@ -184,7 +186,7 @@ export async function POST(request: Request, { params }: Params) {
     const common = { restaurantId: entry.outlet.restaurantId, outletId: entry.outlet.id, roomId: room.id, bookingId: stay.id };
     // Room service staff ke phone pe — app band ho tab bhi
     const ping = (what: string) =>
-      notifyHotel(entry.outlet.restaurantId, { title: `Room ${room.number}`, body: what, url: "/hotel/dashboard/room-service", tag: "room-service" }, "housekeeping", entry.outlet.id).catch(() => {});
+      notifyHotel(entry.outlet.restaurantId, { title: `Room ${room.number}`, body: what, url: "/hotel/dashboard/room-service", tag: "room-service" }, "roomservice", entry.outlet.id).catch(() => {});
 
     if (body.action === "cancel") {
       const { count } = await db.serviceRequest.updateMany({

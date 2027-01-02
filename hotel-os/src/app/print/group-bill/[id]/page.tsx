@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/api";
 import { dateKey, nightsBetween } from "@/lib/hotel";
-import { readBreakup } from "@/lib/hotel/tax";
+import { TAX_SELECT, readBreakup, readTax } from "@/lib/hotel/tax";
+import { computeBill, finalBill } from "@/lib/hotel";
+import { invoiceLines, sacRows, type SacRow } from "@/lib/hotel/invoice";
+import { LedgerInvoice } from "@/app/print/bill/ledger-invoice";
 import { PrintButton } from "@/app/print/bill/[id]/print-button";
 
 // Group GST bill — company ke naam (GSTIN ke saath), har room ki line, ek total
@@ -11,7 +14,7 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigi
 export default async function GroupBillPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // API jaisi poori jaanch: login abhi bhi sahi (password badla toh purana band), staff active, role, plan
-  const auth = await requireAuth("frontdesk");
+  const auth = await requireAuth("bills");
   if (auth.error) {
     if (auth.error.status === 401) redirect("/login");
     return <p className="p-6 text-center text-red-600">You do not have permission to view this bill.</p>;
@@ -21,11 +24,11 @@ export default async function GroupBillPage({ params }: { params: Promise<{ id: 
   const g = await db.bookingGroup.findFirst({ where: { id, restaurantId: session.restaurantId } });
   if (!g) return <p className="p-6 text-center text-gray-500">Group not found.</p>;
   const [hotel, outlet, bookings] = await Promise.all([
-    db.restaurant.findUnique({ where: { id: session.restaurantId }, select: { name: true, logo: true, address: true, city: true, phone: true, gstNumber: true } }),
+    db.restaurant.findUnique({ where: { id: session.restaurantId }, select: { name: true, logo: true, address: true, city: true, phone: true, email: true, gstNumber: true, ...TAX_SELECT } }),
     db.outlet.findUnique({ where: { id: g.outletId }, select: { address: true, city: true, phone: true } }),
     db.booking.findMany({
       where: { groupId: g.id, status: "CHECKED_OUT" },
-      include: { room: { select: { number: true } }, roomType: { select: { name: true } }, payments: { select: { amount: true } } },
+      include: { room: { select: { number: true } }, roomType: { select: { name: true } }, guest: { select: { name: true } }, charges: { orderBy: { createdAt: "asc" } }, payments: { orderBy: { createdAt: "asc" } } },
     }),
   ]);
   bookings.sort((a, b) => a.room.number.localeCompare(b.room.number, undefined, { numeric: true }));
@@ -52,10 +55,61 @@ export default async function GroupBillPage({ params }: { params: Promise<{ id: 
   });
   const due = Math.round((total - paid) * 100) / 100;
 
+  // Advanced billing — sab judi hui rooms ka ek invoice: har room ki lines, ek SAC summary
+  const taxSettings = readTax(hotel);
+  if (hotel && taxSettings.advanced) {
+    const rows = new Map<string, SacRow>();
+    const byMethod = new Map<string, number>();
+    let gst = 0;
+    const all = bookings.flatMap((b) => {
+      const bill = finalBill(computeBill(b, taxSettings), b);
+      gst += bill.taxAmount + bill.planTax + bill.extrasTax;
+      for (const p of b.payments) byMethod.set(p.method, (byMethod.get(p.method) ?? 0) + Number(p.amount));
+      return invoiceLines(b, bill, b.room.number, rows);
+    });
+    const first = bookings.reduce<Date | null>((m, b) => (!m || b.checkIn < m ? b.checkIn : m), null);
+    const last = bookings.reduce<Date | null>((m, b) => (!m || b.checkOut > m ? b.checkOut : m), null);
+    const nights = bookings.reduce((s, b) => s + nightsBetween(b.checkIn, b.checkOut), 0);
+    return (
+      <LedgerInvoice
+        hotel={{ name: hotel.name, logo: hotel.logo, address: [outlet?.address || hotel.address, outlet?.city || hotel.city].filter(Boolean).join(", "), phone: outlet?.phone || hotel.phone, email: hotel.email, gstNumber: hotel.gstNumber }}
+        title={gst > 0 ? "Tax Invoice" : "Bill"}
+        left={[
+          { label: "Guest", value: g.contactName },
+          { label: "Mobile", value: g.contactPhone },
+          ...(g.companyName ? [{ label: "Company", value: g.companyName }] : []),
+          ...(g.companyGstin ? [{ label: "Company GSTIN", value: g.companyGstin }] : []),
+          ...(g.companyAddress ? [{ label: "Company address", value: g.companyAddress }] : []),
+          { label: "Group", value: g.name },
+          { label: "Linked rooms", value: bookings.map((b) => b.room.number).join(", ") },
+        ]}
+        right={[
+          { label: "Invoice no", value: g.billNumber ?? "-" },
+          { label: "Invoice date", value: new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" }) },
+          { label: "Arrival", value: first ? dateKey(first) : "-" },
+          { label: "Departure", value: last ? dateKey(last) : "-" },
+          { label: "Rooms", value: String(bookings.length) },
+          { label: "Room nights", value: String(nights) },
+          { label: "Group no", value: g.groupNumber },
+        ]}
+        lines={all}
+        sac={sacRows(rows)}
+        total={Math.round(total * 100) / 100}
+        paid={Math.round(paid * 100) / 100}
+        settlement={Array.from(byMethod, ([method, amount]) => ({ method, amount }))}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-100 print:bg-white py-6 print:py-0 px-3">
       <style>{`@media print { @page { size: A4; margin: 12mm } }`}</style>
       <div className="mx-auto max-w-3xl bg-white rounded-xl print:rounded-none shadow print:shadow-none p-6 sm:p-8 text-sm text-gray-900">
+        {hotel?.logo && (
+          // Logo upar beech mein, bada — har hotel ka apna
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={hotel.logo} alt="" className="h-20 max-w-[220px] object-contain mx-auto mb-3" />
+        )}
         <div className="flex items-start justify-between gap-4 border-b pb-4">
           <div>
             <p className="text-xl font-bold">{hotel?.name}</p>

@@ -6,7 +6,7 @@ import { BillView } from "./bill-view";
 export default async function HotelBillPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // API jaisi poori jaanch: login abhi bhi sahi (password badla toh purana band), staff active, role, plan
-  const auth = await requireAuth("frontdesk");
+  const auth = await requireAuth("bills");
   if (auth.error) {
     if (auth.error.status === 401) redirect("/login");
     return <p className="p-6 text-center text-red-600">You do not have permission to view this bill.</p>;

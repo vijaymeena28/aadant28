@@ -59,7 +59,7 @@ export async function hotelReport(outletId: string, r: ReportRange) {
     // Kamai — in dino check-out hue bills
     db.booking.findMany({
       where: { outletId, status: "CHECKED_OUT", checkedOutAt: { gte: fromTime, lte: toTime } },
-      include: { payments: { select: { amount: true } }, charges: { select: { amount: true } } },
+      include: { payments: { select: { amount: true } }, charges: { select: { amount: true, gstPercent: true } } },
     }),
     db.bookingPayment.findMany({
       where: { createdAt: { gte: fromTime, lte: toTime }, booking: { outletId } },
@@ -113,6 +113,8 @@ export async function hotelReport(outletId: string, r: ReportRange) {
   let roomRevenue = 0;
   let tax = 0;
   let extras = 0;
+  // Advanced billing — meal plan ki kamai room se alag
+  let mealPlan = 0;
   let total = 0;
   let billedNights = 0;
   let pendingDue = 0;
@@ -121,9 +123,17 @@ export async function hotelReport(outletId: string, r: ReportRange) {
     const t = b.total != null ? Number(b.total) : computeBill(b, taxSettings).total;
     // Service charge room ki kamai mein; GST = room + extras; extras GST ke bina
     const br = readBreakup(b.taxBreakup, Number(b.extraCharges ?? 0));
-    const room = Number(b.roomCharges ?? 0) - Number(b.discount ?? 0) + br.roomService;
+    let room = Number(b.roomCharges ?? 0) - Number(b.discount ?? 0) + br.roomService;
+    let plan = br.planCharges + br.planService;
+    if (taxSettings.advanced) {
+      // Room tariff ke andar wala ("har guest har raat") meal plan bhi meal plan ki kamai mein
+      const inRoom = Math.min(Math.max(0, room), Number(b.mealRate ?? 0) * (b.adults + b.children) * nightsBetween(b.checkIn, b.checkOut));
+      room -= inRoom;
+      plan += inRoom;
+    }
     roomRevenue += room;
-    tax += Number(b.taxAmount ?? 0) + br.extrasTax;
+    mealPlan += plan;
+    tax += Number(b.taxAmount ?? 0) + br.planTax + br.extrasTax;
     extras += br.extrasBase + br.extrasService;
     total += t;
     billedNights += nightsBetween(b.checkIn, b.checkOut);
@@ -156,6 +166,8 @@ export async function hotelReport(outletId: string, r: ReportRange) {
     roomRevenue: money(roomRevenue),
     tax: money(tax),
     extras: money(extras),
+    mealPlan: money(mealPlan),
+    advanced: taxSettings.advanced,
     total: money(total),
     adr: billedNights ? money(roomRevenue / billedNights) : 0,
     revPar: roomCount && days ? money(roomRevenue / (roomCount * days)) : 0,

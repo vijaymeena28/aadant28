@@ -46,6 +46,7 @@ interface Data {
   bills: Bill[];
   groups: GroupBill[];
   totals: { count: number; total: number; paid: number; due: number };
+  readOnly?: boolean;
 }
 
 const VIEWS = [
@@ -234,7 +235,7 @@ export default function BillsPage() {
                   <a href={`/hotel/print/group-bill/${g.id}`} target="_blank" rel="noreferrer" className={`${action} border-gray-200 hover:bg-gray-50`}>
                     <Printer className="w-4 h-4" aria-hidden="true" /> Print
                   </a>
-                  <Link href={`/dashboard/groups/${g.id}`} className={`${action} border-gray-200 hover:bg-gray-50`}>Open</Link>
+                  {!data.readOnly && <Link href={`/dashboard/groups/${g.id}`} className={`${action} border-gray-200 hover:bg-gray-50`}>Open</Link>}
                 </div>
               </div>
             ))}
@@ -294,9 +295,11 @@ export default function BillsPage() {
                     <button onClick={() => copyLink(b.id)} className={`${action} border-gray-200 hover:bg-gray-50`} aria-label={`Copy bill link for ${b.guestName}`}>
                       <Link2 className="w-4 h-4" aria-hidden="true" /> Link
                     </button>
-                    <Link href={`/dashboard/bookings/${b.id}`} className={`${action} border-gray-200 hover:bg-gray-50`}>
-                      {b.due > 0.5 ? "Collect" : "Open"}
-                    </Link>
+                    {!data.readOnly && (
+                      <Link href={`/dashboard/bookings/${b.id}`} className={`${action} border-gray-200 hover:bg-gray-50`}>
+                        {b.due > 0.5 ? "Collect" : "Open"}
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))}

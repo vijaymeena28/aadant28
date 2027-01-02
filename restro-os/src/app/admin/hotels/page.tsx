@@ -15,6 +15,7 @@ interface Row {
   rooms: number;
   bookings: number;
   inHouse: number;
+  advancedBilling: boolean;
   owners: { name: string; email: string; phone: string | null }[];
   status: PlanStatus;
   validTill: string | null;
@@ -28,6 +29,8 @@ export default function AdminHotels() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"ALL" | PlanStatus>("ALL");
   const [grantFor, setGrantFor] = useState<Row | null>(null);
+  // Team ka demo hotel — Advanced billing pehle yahin try hota hai
+  const [demoHotel, setDemoHotel] = useState<{ id: string; name: string; advancedBilling: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -36,6 +39,7 @@ export default function AdminHotels() {
       if (j.success) {
         setRows(j.data.hotels);
         setPlans(j.data.plans);
+        setDemoHotel(j.data.demoHotel ?? null);
       }
     } finally {
       setLoading(false);
@@ -45,6 +49,17 @@ export default function AdminHotels() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Advanced billing — tariff + meal plan alag, amenities, SAC summary, B2B bill. Band karne se purane bill nahi badalte
+  const setAdvanced = async (id: string, name: string, on: boolean) => {
+    if (!(await confirmDialog(on ? `Turn on Advanced billing for ${name}? Their bill changes to the new format and Settings shows new options.` : `Turn off Advanced billing for ${name}? New bills go back to the normal format.`))) return;
+    const res = await fetch("/api/admin/hotels", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, advancedBilling: on }) });
+    const j = await res.json().catch(() => null);
+    if (!j?.success) return alertFail(j?.error);
+    load();
+  };
+  const alertFail = (msg?: string) => setFail(msg || "Could not save. Try again.");
+  const [fail, setFail] = useState("");
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -82,6 +97,18 @@ export default function AdminHotels() {
         />
       </div>
 
+      {fail && <p className="mb-3 text-sm text-red-600" role="alert">{fail}</p>}
+      {demoHotel && (
+        <div className="mb-4 bg-white border rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p>
+            <b>Advanced billing</b> on the team demo hotel ({demoHotel.name}):{" "}
+            <span className={demoHotel.advancedBilling ? "text-green-700 font-semibold" : "text-gray-500"}>{demoHotel.advancedBilling ? "On" : "Off"}</span>
+          </p>
+          <button onClick={() => setAdvanced(demoHotel.id, demoHotel.name, !demoHotel.advancedBilling)} className="px-3 py-1.5 rounded-lg border font-medium text-[#1E6FD9] hover:bg-blue-50">
+            {demoHotel.advancedBilling ? "Turn off" : "Turn on"}
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2 mb-4">
         {(["ALL", "ACTIVE", "EXPIRED", "NEVER", "FREE_ACCOUNT"] as const).map((f) => (
           <button
@@ -151,6 +178,9 @@ export default function AdminHotels() {
                     {r.inHouse > 0 && <span className="block text-xs text-blue-700">{r.inHouse} in house</span>}
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button onClick={() => setAdvanced(r.id, r.name, !r.advancedBilling)} className={`text-sm font-medium hover:underline mr-3 ${r.advancedBilling ? "text-green-700" : "text-gray-500"}`}>
+                      Adv. billing: {r.advancedBilling ? "On" : "Off"}
+                    </button>
                     <button onClick={() => setGrantFor(r)} className="text-sm font-medium text-[#1E6FD9] hover:underline mr-3">
                       <Gift className="w-4 h-4 inline" aria-hidden="true" /> Give free plan
                     </button>

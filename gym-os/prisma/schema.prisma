@@ -131,6 +131,12 @@ model Restaurant {
   extrasGstIncluded    Boolean      @default(true)
   // Hotel — service charge (serviceChargePercent) extra charges pe bhi; warna sirf room pe
   serviceOnExtras      Boolean      @default(false)
+  // Hotel — "Advanced billing" (tariff + plan alag, amenities, SAC summary, B2B bill); AADANT28 admin chalu karta hai
+  advancedBilling      Boolean      @default(false)
+  // Hotel — ek raat ka room tariff (GST ke saath) isse upar na jaye; baaki rakam meal plan mein (null = limit nahi)
+  roomTariffCap        Decimal?     @db.Decimal(10, 2)
+  // Hotel — meal plan wale hisse pe GST %
+  planGstPercent       Decimal      @default(5) @db.Decimal(5, 2)
   // Hotel — weekend raatein (0 = Ravivar ... 6 = Shanivar); in raaton pe room type ka weekend rate
   weekendDays          Int[]        @default([5, 6])
   // Billiard — customer QR se game shuru kare toh staff "Start" dabaye tab timer chale
@@ -1767,6 +1773,13 @@ model Booking {
   // Meal plan — EP / CP / MAP / AP; rate har guest har raat (booking ke waqt ka, room kiraye mein judta hai)
   mealPlan      String        @default("EP")
   mealRate      Decimal       @default(0) @db.Decimal(10, 2)
+  // Advanced billing — tariff ka meal plan wala hissa: har raat (GST ke bina), apna GST % (bill pe alag line, SAC 996331)
+  planPerNight  Decimal       @default(0) @db.Decimal(10, 2)
+  planTaxPercent Decimal      @default(0) @db.Decimal(5, 2)
+  // B2B bill — guest ki company ka naam (trade name), GSTIN, pata
+  billToName    String?
+  billToGstin   String?
+  billToAddress String?
   // Guest ne aane se pehle link se ID / saath ke guests bhare (pre check-in)
   preCheckinAt  DateTime?
   // Guest ka bataya aane ka samay — "15:30"
@@ -1822,6 +1835,9 @@ model BookingCharge {
   bookingId   String
   description String
   amount      Decimal  @db.Decimal(10, 2)
+  // Advanced billing — is charge ka apna SAC code aur GST % (null = hotel ki "extra charges" wali setting)
+  sacCode     String?
+  gstPercent  Decimal? @db.Decimal(5, 2)
   createdById String?
   createdAt   DateTime @default(now())
 
@@ -1829,6 +1845,24 @@ model BookingCharge {
 
   @@index([bookingId])
   @@map("booking_charges")
+}
+
+// Advanced billing — hotel ki suvidhayein (water park, bonfire, room decoration...) jo ek tap mein room bill mein judti hain
+model HotelAmenity {
+  id           String   @id @default(uuid())
+  restaurantId String
+  outletId     String
+  name         String
+  price        Decimal  @db.Decimal(10, 2)
+  sacCode      String?
+  gstPercent   Decimal  @default(0) @db.Decimal(5, 2)
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([outletId, isActive])
+  @@map("hotel_amenities")
 }
 
 // Advance / beech mein / check-out pe liya paisa
@@ -2063,6 +2097,8 @@ model HotelStaffPermission {
   restaurantId String
   userId       String
   canDiscount  Boolean  @default(false)
+  // Advanced billing — "Other staff" (KITCHEN) ko ek desk: RESTAURANT (room service ke order + menu) ya ACCOUNTS (bills, reports, cash — sirf dekhna)
+  desk         String?
   updatedAt    DateTime @updatedAt
 
   @@unique([restaurantId, userId])

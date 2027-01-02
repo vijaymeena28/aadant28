@@ -15,7 +15,7 @@ import {
   type BookingStatus,
 } from "@/lib/hotel/ui";
 import { MEAL_LABEL, isMealPlan } from "@/lib/hotel/meal-plans";
-import { extrasTax, extrasTaxLines, half, roomTax, type TaxSettings } from "@/lib/hotel/tax";
+import { extrasTaxLines, half, roomTax, type TaxSettings } from "@/lib/hotel/tax";
 
 interface Bill {
   nights: number;
@@ -36,9 +36,24 @@ interface Bill {
   extrasTax: number;
   extrasTaxIncluded: boolean;
   extrasTotal: number;
+  extrasTaxAdded?: number;
+  // Advanced billing — tariff ka meal plan wala hissa (alag line, apna GST)
+  planCharges: number;
+  planService: number;
+  planTaxPercent: number;
+  planTax: number;
+  planTotal: number;
   total: number;
   paid: number;
   due: number;
+}
+
+interface Amenity {
+  id: string;
+  name: string;
+  price: number;
+  sacCode: string | null;
+  gstPercent: number;
 }
 
 interface Booking {
@@ -58,6 +73,12 @@ interface Booking {
   extraBedRate: number;
   mealPlan: string;
   mealRate: number;
+  planPerNight: number;
+  planTaxPercent: number;
+  // Ek raat ka tariff GST ke saath — room, plan, dono
+  gross: { roomGross: number; planGross: number; gross: number };
+  billTo: { name: string; gstin: string; address: string };
+  groupId: string | null;
   preCheckinAt: string | null;
   arrivalTime: string | null;
   // Booking ki ID photos (pre check-in mein guest ne bheji ya front desk ne li) — guest: 0 = main, 1.. = otherGuests[n-1]
@@ -68,7 +89,7 @@ interface Booking {
   guest: { id: string; name: string; phone: string; email: string | null; address: string | null; idType: string | null; idNumber: string | null; foreignInfo: ForeignInfo | null };
   room: { id: string; number: string; floor: string | null; status: string };
   roomType: { id: string; name: string; maxAdults: number; maxChildren: number };
-  charges: { id: string; description: string; amount: number; createdAt: string }[];
+  charges: { id: string; description: string; amount: number; sacCode: string | null; gstPercent: number | null; createdAt: string }[];
   payments: { id: string; amount: number; method: string; note: string | null; createdAt: string }[];
   bill: Bill;
   // Owner ki GST / service charge setting — check-out popup ka andaaza
@@ -90,10 +111,17 @@ function estimate(b: Booking, checkOut: string, discount: number, payNow: number
   const roomCharges = perNight * nights;
   const disc = Math.min(discount, roomCharges);
   const room = roomTax(roomCharges - disc, nights, b.tax);
-  const extras = extrasTax(b.bill.extraCharges, b.tax);
-  const total = Math.round((room.roomTotal + extras.extrasTotal) * 100) / 100;
-  const due = Math.round((total - b.bill.paid - payNow) * 100) / 100;
-  return { nights, roomCharges, disc, ...room, ...extras, total, due };
+  // Extra charges check-out popup mein nahi badalte — server ka hisaab hi
+  const extras = { extrasService: b.bill.extrasService, extrasTax: b.bill.extrasTax, extrasTotal: b.bill.extrasTotal };
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  // Meal plan wala hissa — raatein badlein toh yeh bhi
+  const planCharges = r2((b.planPerNight ?? 0) * nights);
+  const planService = r2((planCharges * b.tax.servicePercent) / 100);
+  const planTax = r2(((planCharges + planService) * (b.planTaxPercent ?? 0)) / 100);
+  const planTotal = r2(planCharges + planService + planTax);
+  const total = r2(room.roomTotal + planTotal + extras.extrasTotal);
+  const due = r2(total - b.bill.paid - payNow);
+  return { nights, roomCharges, disc, ...room, ...extras, planCharges, planTotal, total, due };
 }
 
 // Is booking ke discount jo manzoori ka intezaar kar rahe hain
@@ -189,6 +217,8 @@ export default function BookingDetailPage() {
   const overdue = b.status === "RESERVED" && b.checkIn < b.today;
   const { bill } = b;
   const xt = extrasTaxLines(bill);
+  // Kisi charge ka apna GST % (amenity) — ek hi % likhna galat hoga
+  const ownRates = b.charges.some((c) => c.gstPercent != null);
   const closed = b.status === "CANCELLED" || b.status === "NO_SHOW";
 
   // Ek guest (0 = main) ki ID photos — booking ki (pre check-in mein guest ne bheji ya front desk ne li) + QR booking wali.
@@ -383,11 +413,39 @@ export default function BookingDetailPage() {
           <span>{inr(bill.roomTotal)}</span>
         </div>
 
+        {/* Advanced billing — tariff ka meal plan wala hissa alag */}
+        {(bill.planCharges ?? 0) > 0 && (
+          <>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mt-4">Meal plan</p>
+            <Line label={`Plan${isMealPlan(b.mealPlan) && b.mealPlan !== "EP" ? ` (${b.mealPlan})` : ""}: ${inr(b.planPerNight)} × ${bill.nights} night${bill.nights === 1 ? "" : "s"}`} value={bill.planCharges} />
+            {bill.planService > 0 && <Line label={`Service charge ${bill.servicePercent}%`} value={bill.planService} />}
+            {bill.planTax > 0 && (
+              <>
+                <Line label={`CGST ${bill.planTaxPercent / 2}%`} value={half(bill.planTax)} muted />
+                <Line label={`SGST ${bill.planTaxPercent / 2}%`} value={bill.planTax - half(bill.planTax)} muted />
+              </>
+            )}
+            <div className="flex justify-between py-1 font-semibold border-t mt-1">
+              <span>Meal plan total</span>
+              <span>{inr(bill.planTotal)}</span>
+            </div>
+            <p className="text-xs text-gray-500">Gross tariff {inr(b.gross.gross)} a night with GST = room {inr(b.gross.roomGross)} + meal plan {inr(b.gross.planGross)}</p>
+          </>
+        )}
+        {b.tax.advanced && (b.billTo.name || b.billTo.gstin) && (
+          <p className="text-xs text-gray-600 mt-2">B2B bill to: <b>{b.billTo.name || "—"}</b>{b.billTo.gstin ? ` · GSTIN ${b.billTo.gstin}` : ""}</p>
+        )}
+
         <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mt-4">Room service &amp; extras</p>
         {b.charges.length === 0 && <p className="text-gray-400 py-1">None</p>}
         {b.charges.map((c) => (
           <div key={c.id} className="flex items-center justify-between py-1">
-            <span className="text-gray-700">{c.description}</span>
+            <span className="text-gray-700">
+              {c.description}
+              {b.tax.advanced && (c.sacCode || c.gstPercent != null) && (
+                <span className="text-xs text-gray-400"> · {[c.sacCode ? `SAC ${c.sacCode}` : "", c.gstPercent != null ? `GST ${c.gstPercent}%` : ""].filter(Boolean).join(" · ")}</span>
+              )}
+            </span>
             <span className="flex items-center gap-1">
               {inr(c.amount)}
               {b.status === "CHECKED_IN" && (
@@ -399,8 +457,8 @@ export default function BookingDetailPage() {
           </div>
         ))}
         {bill.extrasService > 0 && <Line label={`Service charge ${bill.servicePercent}%`} value={bill.extrasService} />}
-        {xt.added > 0 && <Line label={`GST ${bill.extrasTaxPercent}%`} value={xt.added} muted />}
-        {xt.inside > 0 && <p className="text-xs text-gray-500 py-1">Amounts include GST {bill.extrasTaxPercent}% ({inr(xt.inside)})</p>}
+        {xt.added > 0 && <Line label={ownRates ? "GST (as per item)" : `GST ${bill.extrasTaxPercent}%`} value={xt.added} muted />}
+        {xt.inside > 0 && <p className="text-xs text-gray-500 py-1">Amounts include GST {ownRates ? "as per item" : `${bill.extrasTaxPercent}%`} ({inr(xt.inside)})</p>}
         {b.charges.length > 0 && (
           <div className="flex justify-between py-1 font-semibold border-t mt-1">
             <span>Services total</span>
@@ -457,7 +515,7 @@ export default function BookingDetailPage() {
           }}
         />
       )}
-      {modal === "charge" && <ChargeModal bookingId={b.id} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
+      {modal === "charge" && <ChargeModal bookingId={b.id} advanced={b.tax.advanced} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
       {modal === "payment" && <PaymentModal b={b} refund={closed} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
       {modal === "edit" && <EditModal b={b} busy={busy} onClose={() => setModal(null)} onSubmit={(body) => act({ action: "update", ...body })} />}
     </div>
@@ -632,6 +690,7 @@ function CheckOutModal({ b, busy, onClose, onSubmit }: {
           {e.disc > 0 && <div className="flex justify-between"><span>Discount</span><span>{inr(-e.disc)}</span></div>}
           {e.roomService > 0 && <div className="flex justify-between"><span>Service charge {e.servicePercent}%</span><span>{inr(e.roomService)}</span></div>}
           {e.taxAmount > 0 && <div className="flex justify-between text-gray-500"><span>GST {e.taxPercent}%</span><span>{inr(e.taxAmount)}</span></div>}
+          {e.planCharges > 0 && <div className="flex justify-between"><span>Meal plan × {e.nights} night{e.nights === 1 ? "" : "s"} (with GST)</span><span>{inr(e.planTotal)}</span></div>}
           {b.bill.extraCharges > 0 && <div className="flex justify-between"><span>Extra charges{e.extrasService + e.extrasTax > 0 ? " (with service charge / GST)" : ""}</span><span>{inr(e.extrasTotal)}</span></div>}
           <div className="flex justify-between font-bold border-t pt-1"><span>Total</span><span>{inr(e.total)}</span></div>
           {b.bill.paid !== 0 && <div className="flex justify-between text-green-700"><span>Already paid</span><span>{inr(b.bill.paid)}</span></div>}
@@ -670,14 +729,31 @@ function CheckOutModal({ b, busy, onClose, onSubmit }: {
   );
 }
 
-function ChargeModal({ bookingId, onClose, onDone }: { bookingId: string; onClose: () => void; onDone: () => void }) {
+function ChargeModal({ bookingId, advanced, onClose, onDone }: { bookingId: string; advanced: boolean; onClose: () => void; onDone: () => void }) {
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  // Advanced billing — hotel ki amenities (rate, SAC, GST list se) ya apna SAC + GST %
+  const [amenities, setAmenities] = useState<Amenity[]>([]);
+  const [picked, setPicked] = useState<Amenity | null>(null);
+  const [qty, setQty] = useState("1");
+  const [sacCode, setSacCode] = useState("");
+  const [gstPercent, setGstPercent] = useState("");
+  useEffect(() => {
+    if (advanced) api<Amenity[]>("/hotel/api/amenities").then((r) => r.ok && setAmenities(r.data));
+  }, [advanced]);
+  const pick = (a: Amenity) => {
+    setPicked(a);
+    setQty("1");
+    setDescription(a.name);
+    setAmount(String(a.price));
+  };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const r = await api(`/hotel/api/bookings/${bookingId}/charges`, "POST", { description, amount });
+    const r = await api(`/hotel/api/bookings/${bookingId}/charges`, "POST", picked
+      ? { amenityId: picked.id, qty, amount }
+      : { description, amount, ...(advanced ? { sacCode, gstPercent: gstPercent === "" ? undefined : gstPercent } : {}) });
     setBusy(false);
     if (!r.ok) return toast.error(r.error);
     toast.success("Charge added");
@@ -686,16 +762,59 @@ function ChargeModal({ bookingId, onClose, onDone }: { bookingId: string; onClos
   return (
     <Modal title="Add charge to room bill" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
+        {amenities.length > 0 && (
+          <div>
+            <p className="text-xs font-semibold text-gray-500 mb-1">Amenities</p>
+            <div className="flex flex-wrap gap-2">
+              {amenities.map((a) => (
+                <button type="button" key={a.id} onClick={() => pick(a)} className={`px-3 py-1.5 rounded-full border text-xs ${picked?.id === a.id ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "hover:bg-gray-50"}`}>
+                  {a.name} · {inr(a.price)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {QUICK_CHARGES.map((q) => (
-            <button type="button" key={q} onClick={() => setDescription(q)} className={`px-3 py-1.5 rounded-full border text-xs ${description === q ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "hover:bg-gray-50"}`}>
+            <button type="button" key={q} onClick={() => { setPicked(null); setDescription(q); }} className={`px-3 py-1.5 rounded-full border text-xs ${!picked && description === q ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "hover:bg-gray-50"}`}>
               {q}
             </button>
           ))}
         </div>
-        <input className={input} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What for?" required maxLength={80} aria-label="Description" />
-        <input className={input} type="number" min={1} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (₹, final)" required aria-label="Amount" />
-        <p className="text-xs text-gray-500">Enter the final amount including any tax. It is added to the bill as is.</p>
+        {picked ? (
+          <>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <label className="font-medium text-gray-700">
+                How many
+                <input className={`${input} mt-1`} type="number" min={1} max={100} value={qty} onChange={(e) => { setQty(e.target.value); setAmount(String(Math.round(picked.price * (Number(e.target.value) || 1) * 100) / 100)); }} required />
+              </label>
+              <label className="font-medium text-gray-700">
+                Amount (₹)
+                <input className={`${input} mt-1`} type="number" min={1} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              </label>
+            </div>
+            <p className="text-xs text-gray-500">{picked.name}{picked.sacCode ? ` · SAC ${picked.sacCode}` : ""} · GST {picked.gstPercent}%. GST is worked out on the bill from this rate.</p>
+          </>
+        ) : (
+          <>
+            <input className={input} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What for?" required maxLength={80} aria-label="Description" />
+            <input className={input} type="number" min={1} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={advanced ? "Amount (₹)" : "Amount (₹, final)"} required aria-label="Amount" />
+            {advanced ? (
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <label className="font-medium text-gray-700">
+                  SAC code
+                  <input className={`${input} mt-1`} value={sacCode} onChange={(e) => setSacCode(e.target.value.replace(/\D/g, ""))} maxLength={8} placeholder="Optional" />
+                </label>
+                <label className="font-medium text-gray-700">
+                  GST %
+                  <input className={`${input} mt-1`} type="number" min={0} max={28} step="0.01" value={gstPercent} onChange={(e) => setGstPercent(e.target.value)} placeholder="As in Settings" />
+                </label>
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500">Enter the final amount including any tax. It is added to the bill as is.</p>
+            )}
+          </>
+        )}
         <div className="flex gap-2">
           <button disabled={busy} className={`${btnPrimary} flex-1`}>Add</button>
           <button type="button" onClick={onClose} className={btnSoft}>Cancel</button>
@@ -758,7 +877,15 @@ function EditModal({ b, busy, onClose, onSubmit }: { b: Booking; busy: boolean; 
     name: b.guest.name,
     idType: b.guest.idType || "AADHAAR",
     idNumber: b.guest.idNumber || "",
+    // Advanced billing — gross tariff (GST ke saath), room wala hissa, B2B
+    gross: b.planPerNight > 0 ? String(b.gross.gross) : "",
+    roomPart: b.planPerNight > 0 ? String(b.gross.roomGross) : "",
+    billToName: b.billTo.name,
+    billToGstin: b.billTo.gstin,
+    billToAddress: b.billTo.address,
   });
+  const advanced = b.tax.advanced;
+  const cap = b.tax.roomTariffCap;
   const [foreign, setForeign] = useState<ForeignInfo | null>(b.guest.foreignInfo ?? null);
   const [rooms, setRooms] = useState<{ id: string; number: string; status: string; free: boolean }[] | null>(null);
 
@@ -783,7 +910,15 @@ function EditModal({ b, busy, onClose, onSubmit }: { b: Booking; busy: boolean; 
       children: f.children,
       extraBeds: f.extraBeds,
       // Rate sirf tab bhejo jab staff ne badla (warna calendar wali booking calendar pe hi rahe)
-      ratePerNight: f.ratePerNight === "" || Number(f.ratePerNight) === b.ratePerNight ? undefined : f.ratePerNight,
+      ratePerNight: (advanced && Number(f.gross) > 0) || f.ratePerNight === "" || Number(f.ratePerNight) === b.ratePerNight ? undefined : f.ratePerNight,
+      ...(advanced
+        ? {
+            ...(Number(f.gross) > 0 ? { grossTariff: f.gross, roomPart: f.roomPart === "" ? undefined : f.roomPart } : {}),
+            billToName: f.billToName,
+            billToGstin: f.billToGstin,
+            billToAddress: f.billToAddress,
+          }
+        : {}),
       discount: f.discount || 0,
       notes: f.notes,
       guest: { name: f.name, idType: f.idNumber ? f.idType : "", idNumber: f.idNumber, foreignInfo: foreign },
@@ -826,9 +961,23 @@ function EditModal({ b, busy, onClose, onSubmit }: { b: Booking; busy: boolean; 
           <label className="font-medium text-gray-700">Extra beds<input type="number" min={0} max={5} className={`${input} mt-1`} value={f.extraBeds} onChange={(e) => setF({ ...f, extraBeds: e.target.value })} /></label>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <label className="font-medium text-gray-700">Rate / night (₹)<input type="number" min={0} className={`${input} mt-1`} value={f.ratePerNight} onChange={(e) => setF({ ...f, ratePerNight: e.target.value })} /></label>
+          <label className="font-medium text-gray-700">Rate / night (₹)<input type="number" min={0} className={`${input} mt-1`} value={f.ratePerNight} disabled={advanced && Number(f.gross) > 0} onChange={(e) => setF({ ...f, ratePerNight: e.target.value })} /></label>
           <label className="font-medium text-gray-700">Discount (₹)<input type="number" min={0} className={`${input} mt-1`} value={f.discount} onChange={(e) => setF({ ...f, discount: e.target.value })} placeholder="0" /></label>
         </div>
+        {advanced && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="font-medium text-gray-700">Gross tariff / night (₹, with GST)<input type="number" min={0} step="0.01" className={`${input} mt-1`} value={f.gross} onChange={(e) => setF({ ...f, gross: e.target.value })} placeholder="Optional" /></label>
+              <label className="font-medium text-gray-700">Room part (₹, with GST)<input type="number" min={0} step="0.01" max={cap ?? undefined} className={`${input} mt-1`} value={f.roomPart} disabled={!(Number(f.gross) > 0)} onChange={(e) => setF({ ...f, roomPart: e.target.value })} placeholder={cap ? `up to ${cap}` : ""} /></label>
+            </div>
+            <p className="text-xs text-gray-500">The room part{cap ? ` stays within ${inr(cap)} and` : ""} is billed as room tariff; the rest is billed as meal plan on its own line.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="font-medium text-gray-700">Company / trade name<input className={`${input} mt-1`} value={f.billToName} onChange={(e) => setF({ ...f, billToName: e.target.value })} maxLength={120} placeholder="For a B2B bill" /></label>
+              <label className="font-medium text-gray-700">Company GSTIN<input className={`${input} mt-1 uppercase`} value={f.billToGstin} onChange={(e) => setF({ ...f, billToGstin: e.target.value.toUpperCase() })} maxLength={15} /></label>
+            </div>
+            <label className="block font-medium text-gray-700">Company address<input className={`${input} mt-1`} value={f.billToAddress} onChange={(e) => setF({ ...f, billToAddress: e.target.value })} maxLength={300} /></label>
+          </div>
+        )}
         <label className="block font-medium text-gray-700">Guest name<input className={`${input} mt-1`} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} minLength={2} maxLength={80} /></label>
         <div className="grid grid-cols-2 gap-3">
           <label className="font-medium text-gray-700">

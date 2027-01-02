@@ -5,12 +5,20 @@ import { UserRole } from "@prisma/client";
 import { db } from "@/lib/db";
 import { listOutlets } from "@/lib/outlets";
 import { requireAuth, jsonError, type AuthContext, forgetMembership } from "@/lib/api";
+import { DESKS, isDesk } from "@/lib/hotel/access";
 
 // Owner sab add kar sakta hai (owner chhod ke), Manager sirf neeche wale roles
 function assignableRoles(actorRole: string): UserRole[] {
   if (actorRole === "OWNER") return ["MANAGER", "CASHIER", "KITCHEN", "WAITER"];
   if (actorRole === "MANAGER") return ["CASHIER", "KITCHEN", "WAITER"];
   return [];
+}
+
+// Restaurant / Accounts desk — sirf "Advanced billing" wale hotel mein. Database mein role KITCHEN + hotel_staff_permissions.desk
+async function assignableDesks(ctx: AuthContext): Promise<string[]> {
+  if (ctx.role !== "OWNER" && ctx.role !== "MANAGER") return [];
+  const hotel = await db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { advancedBilling: true } });
+  return hotel?.advancedBilling ? [...DESKS] : [];
 }
 
 // Kisi staff member ko change karne ka haq hai ya nahi
@@ -43,12 +51,15 @@ export async function GET() {
     // Kise seedha discount dene ki ijazat (owner ko hamesha)
     const perms = await db.hotelStaffPermission.findMany({ where: { restaurantId: ctx.restaurantId, canDiscount: true }, select: { userId: true } });
     const discounters = new Set(perms.map((p) => p.userId));
+    const deskRows = await db.hotelStaffPermission.findMany({ where: { restaurantId: ctx.restaurantId, desk: { not: null } }, select: { userId: true, desk: true } });
+    const deskOf = new Map(deskRows.map((p) => [p.userId, p.desk]));
+    const desks = await assignableDesks(ctx);
     return NextResponse.json({
       success: true,
       data: {
         myRole: ctx.role,
         canSetDiscount: ctx.role === "OWNER",
-        assignableRoles: assignableRoles(ctx.role),
+        assignableRoles: [...assignableRoles(ctx.role), ...desks],
         // Ek se zyada branch ho toh staff ko branch de sakte hain
         outlets: outlets.map((o) => ({ id: o.id, name: o.name })),
         staff: members.map((m) => ({
@@ -57,7 +68,7 @@ export async function GET() {
           name: m.user.name,
           email: m.user.email,
           phone: m.user.phone,
-          role: m.role,
+          role: m.role === "KITCHEN" && isDesk(deskOf.get(m.userId)) ? deskOf.get(m.userId) : m.role,
           outletId: m.outletId,
           isActive: m.isActive && m.user.isActive,
           isMe: m.userId === ctx.userId,
@@ -77,7 +88,7 @@ const createSchema = z.object({
   email: z.string().trim().toLowerCase().email("Please enter a valid email"),
   phone: z.string().trim().max(15).optional(),
   password: z.string().min(8, "Password must be at least 8 characters").max(100),
-  role: z.enum(["MANAGER", "CASHIER", "KITCHEN", "WAITER"]),
+  role: z.enum(["MANAGER", "CASHIER", "KITCHEN", "WAITER", "RESTAURANT", "ACCOUNTS"]),
 });
 
 // POST — Naya staff member add karo
@@ -91,7 +102,8 @@ export async function POST(request: Request) {
     if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || "Invalid data", 400);
     const { name, email, phone, password, role } = parsed.data;
 
-    if (!assignableRoles(ctx.role).includes(role)) {
+    const desk = isDesk(role) ? role : null;
+    if (desk ? !(await assignableDesks(ctx)).includes(desk) : !assignableRoles(ctx.role).includes(role as UserRole)) {
       return jsonError(`You cannot add a ${role}`, 403);
     }
 
@@ -121,8 +133,11 @@ export async function POST(request: Request) {
           password: await bcrypt.hash(password, 12),
         },
       });
+      if (desk) {
+        await tx.hotelStaffPermission.create({ data: { restaurantId: ctx.restaurantId, userId: user.id, desk } });
+      }
       return tx.restaurantUser.create({
-        data: { userId: user.id, restaurantId: ctx.restaurantId, role },
+        data: { userId: user.id, restaurantId: ctx.restaurantId, role: desk ? "KITCHEN" : (role as UserRole) },
       });
     });
 
@@ -168,7 +183,8 @@ export async function PATCH(request: Request) {
     if (found.error) return found.error;
     const member = found.member;
 
-    if (role !== undefined && !assignableRoles(ctx.role).includes(role)) {
+    const desk = isDesk(role) ? role : null;
+    if (role !== undefined && (desk ? !(await assignableDesks(ctx)).includes(desk) : !assignableRoles(ctx.role).includes(role))) {
       return jsonError("You cannot assign this role", 403);
     }
 
@@ -189,11 +205,21 @@ export async function PATCH(request: Request) {
       await tx.restaurantUser.update({
         where: { id: member.id },
         data: {
-          role: role ?? undefined,
+          role: role === undefined ? undefined : desk ? "KITCHEN" : role,
           isActive: typeof isActive === "boolean" ? isActive : undefined,
           outletId: outletId === undefined ? undefined : outletId,
         },
       });
+      // Desk lagao / hatao — role badla toh purani desk saaf
+      if (desk) {
+        await tx.hotelStaffPermission.upsert({
+          where: { restaurantId_userId: { restaurantId: ctx.restaurantId, userId: member.userId } },
+          create: { restaurantId: ctx.restaurantId, userId: member.userId, desk },
+          update: { desk },
+        });
+      } else if (role !== undefined) {
+        await tx.hotelStaffPermission.updateMany({ where: { restaurantId: ctx.restaurantId, userId: member.userId }, data: { desk: null } });
+      }
       if (password) {
         await tx.user.update({
           where: { id: member.userId },
@@ -223,6 +249,7 @@ export async function DELETE(request: Request) {
     if (found.error) return found.error;
 
     await db.restaurantUser.delete({ where: { id: found.member.id } });
+    await db.hotelStaffPermission.updateMany({ where: { restaurantId: ctx.restaurantId, userId: found.member.userId }, data: { desk: null } });
     forgetMembership(found.member.userId);
 
     return NextResponse.json({ success: true });

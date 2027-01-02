@@ -10,7 +10,7 @@ import { nightlyRates, toStored } from "@/lib/hotel/rates";
 import { queueBookingWhatsApp } from "@/lib/hotel/wa-messages";
 import { otaCountsChanged, siteChangedItself } from "@/lib/hotel/ota-counts";
 import { readOtherGuests } from "@/lib/hotel/other-guests";
-import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
+import { TAX_SELECT, grossPerNight, readTax, splitTariff } from "@/lib/hotel/tax";
 import {
   HotelError, ID_TYPES, PAY_METHODS, foreignSchema, breakupOf, clashMessage, computeBill, finalBill, dateKey, findClash, lockRoom, nightsBetween,
   parseDateKey, today,
@@ -70,6 +70,12 @@ export async function GET(_request: Request, { params }: Params) {
         ratePerNight: Number(b.ratePerNight),
         mealPlan: b.mealPlan,
         mealRate: Number(b.mealRate),
+        // Advanced billing — tariff ka meal plan wala hissa, ek raat ka gross (GST ke saath), B2B, judi hui rooms
+        planPerNight: Number(b.planPerNight),
+        planTaxPercent: Number(b.planTaxPercent),
+        gross: grossPerNight(Number(b.ratePerNight), Number(b.planPerNight), Number(b.planTaxPercent), tax),
+        billTo: { name: b.billToName ?? "", gstin: b.billToGstin ?? "", address: b.billToAddress ?? "" },
+        groupId: b.groupId,
         // Pre check-in — guest ne link se details bhari
         preCheckinAt: b.preCheckinAt,
         arrivalTime: b.arrivalTime,
@@ -90,7 +96,7 @@ export async function GET(_request: Request, { params }: Params) {
         },
         room: b.room,
         roomType: b.roomType,
-        charges: b.charges.map((c) => ({ id: c.id, description: c.description, amount: Number(c.amount), createdAt: c.createdAt })),
+        charges: b.charges.map((c) => ({ id: c.id, description: c.description, amount: Number(c.amount), sacCode: c.sacCode, gstPercent: c.gstPercent == null ? null : Number(c.gstPercent), createdAt: c.createdAt })),
         payments: b.payments.map((p) => ({ id: p.id, amount: Number(p.amount), method: p.method, note: p.note, createdAt: p.createdAt })),
         bill,
         // Check-out popup ka andaaza isi se (server jaisa hisaab)
@@ -145,6 +151,12 @@ const schema = z.discriminatedUnion("action", [
     discount: z.coerce.number().min(0).max(5000000).optional(),
     notes: z.string().trim().max(500).optional(),
     guest: guestPatch,
+    // Advanced billing — gross tariff (GST ke saath) + room wala hissa; B2B naam / GSTIN / pata
+    grossTariff: z.coerce.number().min(0).max(500000).optional(),
+    roomPart: z.coerce.number().min(0).max(500000).optional(),
+    billToName: z.string().trim().max(120).optional(),
+    billToGstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, "Please enter a valid 15-character GSTIN").optional().or(z.literal("")),
+    billToAddress: z.string().trim().max(300).optional(),
   }),
 ]);
 
@@ -360,7 +372,20 @@ export async function PATCH(request: Request, { params }: Params) {
           let ratePerNight = body.ratePerNight;
           let discount = body.discount;
           const asked: string[] = [];
-          if (!canDiscount && ratePerNight !== undefined && ratePerNight < Number(b.ratePerNight)) {
+          // Gross tariff badla — room + plan dobara baanto (room wala hissa limit se upar nahi)
+          let plan: { planPerNight: number; planTaxPercent: number; mealRate?: number } | undefined;
+          if (tax.advanced && body.grossTariff) {
+            const sp = splitTariff(body.grossTariff, Math.min(body.roomPart ?? body.grossTariff, tax.roomTariffCap ?? Infinity), tax);
+            const same = sp.ratePerNight === Number(b.ratePerNight) && sp.planPerNight === Number(b.planPerNight);
+            if (!same) {
+              if (!canDiscount && sp.ratePerNight + sp.planPerNight < Number(b.ratePerNight) + Number(b.planPerNight)) {
+                throw new HotelError("This tariff is lower than the one on the booking. Ask the owner or manager to change it.", 403);
+              }
+              ratePerNight = sp.ratePerNight;
+              plan = { planPerNight: sp.planPerNight, planTaxPercent: sp.planTaxPercent, ...(sp.planPerNight > 0 ? { mealRate: 0 } : {}) };
+            } else ratePerNight = undefined;
+          }
+          if (!canDiscount && !plan && ratePerNight !== undefined && ratePerNight < Number(b.ratePerNight)) {
             await askDiscount(tx, ctx, b.id, "RATE", ratePerNight, Number(b.ratePerNight));
             asked.push(`rate ₹${ratePerNight}`);
             ratePerNight = undefined;
@@ -373,7 +398,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
           // Rate: staff ne likha = har raat wahi (flat); warna calendar booking ke naye dates / room ke hisaab se
           let nightRates: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
-          if (ratePerNight !== undefined && ratePerNight !== Number(b.ratePerNight)) nightRates = Prisma.DbNull;
+          if (plan || (ratePerNight !== undefined && ratePerNight !== Number(b.ratePerNight))) nightRates = Prisma.DbNull;
           else if (Array.isArray(b.nightRates) && datesOrRoomChanged) {
             const cal = await nightlyRates(tx, roomTypeId, checkIn, checkOut, { excludeBookingId: b.id });
             nightRates = toStored(cal);
@@ -392,6 +417,14 @@ export async function PATCH(request: Request, { params }: Params) {
               children: body.children,
               extraBeds: body.extraBeds,
               ratePerNight,
+              ...plan,
+              ...(tax.advanced
+                ? {
+                    billToName: body.billToName === undefined ? undefined : body.billToName || null,
+                    billToGstin: body.billToGstin === undefined ? undefined : body.billToGstin || null,
+                    billToAddress: body.billToAddress === undefined ? undefined : body.billToAddress || null,
+                  }
+                : {}),
               discount,
               notes: body.notes === undefined ? undefined : body.notes || null,
             },

@@ -6,14 +6,16 @@ import { createdIn, readRange } from "@/lib/hotel/date-range";
 // Room ke QR se aaye orders / requests. view=open (NEW + ACCEPTED) | done. ?count=1 — sirf naye ki ginti (alert)
 export async function GET(request: Request) {
   try {
-    const auth = await requireAuth("housekeeping");
+    const auth = await requireAuth("roomservice");
     if (auth.error) return auth.error;
     const { ctx } = auth;
     const url = new URL(request.url);
+    // Restaurant desk ko sirf khane ke order (safai / saman / shikayat front desk aur housekeeping ke)
+    const only = ctx.role === "RESTAURANT" ? { kind: "ORDER" as const } : {};
 
     if (url.searchParams.get("count") === "1") {
       const fresh = await db.serviceRequest.findMany({
-        where: { outletId: ctx.outletId, status: "NEW" },
+        where: { outletId: ctx.outletId, status: "NEW", ...only },
         orderBy: { createdAt: "desc" },
         select: { id: true },
       });
@@ -22,7 +24,7 @@ export async function GET(request: Request) {
 
     const done = url.searchParams.get("view") === "done";
     const rows = await db.serviceRequest.findMany({
-      where: { outletId: ctx.outletId, ...createdIn(readRange(url)), status: done ? { in: ["DONE", "CANCELLED"] } : { in: ["NEW", "ACCEPTED"] } },
+      where: { outletId: ctx.outletId, ...only, ...createdIn(readRange(url)), status: done ? { in: ["DONE", "CANCELLED"] } : { in: ["NEW", "ACCEPTED"] } },
       orderBy: { createdAt: done ? "desc" : "asc" },
       take: done ? 100 : 200,
     });

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
 import { HotelError } from "@/lib/hotel";
 import { lineText, type ServiceLine } from "@/lib/hotel/services";
+import { SAC_FOOD } from "@/lib/hotel/tax";
 
 // Staff: Accept (kaam shuru) → Done (pahuncha diya / ho gaya), ya Cancel.
 // Food order (ORDER) Done hote hi room ke bill mein charge judta hai.
@@ -17,7 +18,7 @@ const NEXT: Record<string, { from: ("NEW" | "ACCEPTED")[]; to: "ACCEPTED" | "DON
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireAuth("housekeeping");
+    const auth = await requireAuth("roomservice");
     if (auth.error) return auth.error;
     const { ctx } = auth;
     const { id } = await params;
@@ -28,6 +29,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     await db.$transaction(async (tx) => {
       const r = await tx.serviceRequest.findFirst({ where: { id, outletId: ctx.outletId } });
       if (!r) throw new HotelError("Request not found", 404);
+      if (ctx.role === "RESTAURANT" && r.kind !== "ORDER") throw new HotelError("You do not have permission to do this", 403);
 
       let chargeId: string | undefined;
       if (step.to === "DONE" && r.kind === "ORDER" && Number(r.total) > 0) {
@@ -38,7 +40,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         const lines = (r.items as ServiceLine[] | null) ?? [];
         const what = lines.map(lineText).join(", ");
         const charge = await tx.bookingCharge.create({
-          data: { bookingId: r.bookingId, description: `Room service: ${what}`.slice(0, 200), amount: r.total, createdById: ctx.userId },
+          data: { bookingId: r.bookingId, description: `Room service: ${what}`.slice(0, 200), amount: r.total, sacCode: SAC_FOOD, createdById: ctx.userId },
         });
         chargeId = charge.id;
       }

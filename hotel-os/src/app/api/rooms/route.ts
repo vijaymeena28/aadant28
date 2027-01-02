@@ -5,6 +5,7 @@ import { jsonError, requireAuth } from "@/lib/api";
 import { ACTIVE_BOOKING } from "@/lib/hotel";
 import { HOURLY_ACTIVE } from "@/lib/hotel/hourly-clash";
 import { otaCountsChanged } from "@/lib/hotel/ota-counts";
+import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
 
 // Rooms + room types — setup page, housekeeping aur booking form sab yahi padhte hain
 export async function GET() {
@@ -13,7 +14,7 @@ export async function GET() {
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
-    const [roomTypes, rooms] = await Promise.all([
+    const [roomTypes, rooms, hotel] = await Promise.all([
       db.roomType.findMany({
         where: { outletId: ctx.outletId, isActive: true },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -22,6 +23,7 @@ export async function GET() {
         where: { outletId: ctx.outletId, isActive: true },
         select: { id: true, number: true, floor: true, status: true, statusUpdatedAt: true, note: true, roomTypeId: true },
       }),
+      db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: TAX_SELECT }),
     ]);
 
     // "101" < "102" < "1001" — number ke hisaab se
@@ -45,6 +47,8 @@ export async function GET() {
           description: t.description,
         })),
         rooms,
+        // Booking form — GST ka andaaza aur Advanced billing (gross tariff ka bantwara)
+        tax: readTax(hotel),
       },
     });
   } catch (error) {

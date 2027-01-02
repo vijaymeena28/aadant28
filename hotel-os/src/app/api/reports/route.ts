@@ -5,7 +5,7 @@ import { hotelReport, reportRange } from "@/lib/hotel/reports";
 // Reports — ?from=YYYY-MM-DD&to=YYYY-MM-DD (IST, khaali = is mahine)
 export async function GET(request: Request) {
   try {
-    const auth = await requireAuth("reports");
+    const auth = await requireAuth("finance");
     if (auth.error) return auth.error;
     const { ctx } = auth;
     const range = reportRange(new URL(request.url));

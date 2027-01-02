@@ -21,6 +21,9 @@ interface Report {
   roomRevenue: number;
   tax: number;
   extras: number;
+  // Advanced billing — meal plan ki kamai alag
+  mealPlan?: number;
+  advanced?: boolean;
   total: number;
   adr: number;
   revPar: number;
@@ -91,7 +94,8 @@ export default function ReportsPage() {
           <p className="text-sm text-gray-600 mb-3">{shortDate(r.from)} – {shortDate(r.to)} · {r.days} day{r.days === 1 ? "" : "s"} · {r.rooms} rooms</p>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
             {card("Total income (bills)", inr(r.total), `${r.bills} bill${r.bills === 1 ? "" : "s"}`, "text-[#1558B0]")}
-            {card("Room revenue", inr(r.roomRevenue), "after discount, without GST")}
+            {card("Room revenue", inr(r.roomRevenue), r.advanced ? "room tariff only, after discount, without GST" : "after discount, without GST")}
+            {r.advanced && card("Meal plan revenue", inr(r.mealPlan ?? 0), "meal plan part of the tariff, without GST")}
             {card("GST collected", inr(r.tax), "CGST + SGST")}
             {card("Room service & extras", inr(r.extras), `${r.roomService.orders} food orders · ${inr(r.roomService.total)}`)}
             {card("Occupancy", `${r.occupancy}%`, `${r.roomNightsSold} room-nights sold`, "text-green-700")}

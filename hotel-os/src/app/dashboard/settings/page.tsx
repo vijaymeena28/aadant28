@@ -42,6 +42,9 @@ export default function SettingsPage() {
     serviceOnExtras: false,
     weekendDays: [5, 6] as number[],
     reportHour: "23",
+    advancedBilling: false,
+    roomTariffCap: "",
+    planGstPercent: "5",
   });
 
   useEffect(() => {
@@ -70,6 +73,9 @@ export default function SettingsPage() {
             serviceOnExtras: !!r.serviceOnExtras,
             weekendDays: Array.isArray(r.weekendDays) ? r.weekendDays : [5, 6],
             reportHour: r.reportHour == null ? "off" : String(r.reportHour),
+            advancedBilling: !!r.advancedBilling,
+            roomTariffCap: r.roomTariffCap == null ? "" : String(Number(r.roomTariffCap)),
+            planGstPercent: String(Number(r.planGstPercent ?? 5)),
           };
           setLogo(r.logo || null);
           setForm(loaded);
@@ -124,6 +130,7 @@ export default function SettingsPage() {
           roomGstRate: roomGstMode === "fixed" ? Number(form.roomGstRate) : null,
           extrasGstPercent: Number(form.extrasGstPercent) || 0,
           serviceChargePercent: Number(form.serviceChargePercent) || 0,
+          ...(form.advancedBilling ? { roomTariffCap: form.roomTariffCap === "" ? null : Number(form.roomTariffCap), planGstPercent: Number(form.planGstPercent) || 0 } : { roomTariffCap: undefined, planGstPercent: undefined }),
         }),
       });
       const data = await res.json();

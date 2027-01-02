@@ -23,6 +23,7 @@ export async function GET() {
           city: true,
           phone: true,
           isActive: true,
+          advancedBilling: true,
           createdAt: true,
           restaurantUsers: {
             where: { role: "OWNER" },
@@ -51,6 +52,7 @@ export async function GET() {
         city: h.city,
         phone: h.phone,
         isActive: h.isActive,
+        advancedBilling: h.advancedBilling,
         createdAt: h.createdAt,
         rooms: count(roomCounts, h.id),
         bookings: count(bookingCounts, h.id),
@@ -62,9 +64,33 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ success: true, data: { hotels: data, plans } });
+    // Team ka demo hotel list mein nahi hai — par "Advanced billing" pehle usi par try hota hai
+    const demoHotel = await db.restaurant.findFirst({ where: { businessType: "HOTEL", id: { in: demoIds } }, select: { id: true, name: true, advancedBilling: true } });
+
+    return NextResponse.json({ success: true, data: { hotels: data, plans, demoHotel } });
   } catch (error) {
     console.error("Admin hotels error:", error);
+    return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
+  }
+}
+
+// Hotel ka "Advanced billing" chalu / band (tariff + plan alag, amenities, SAC summary, B2B bill) — sirf admin
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAdmin();
+    if (auth.error) return auth.error;
+    const body = await request.json().catch(() => null);
+    const id = typeof body?.id === "string" ? body.id : "";
+    if (!id || typeof body?.advancedBilling !== "boolean") return NextResponse.json({ success: false, error: "Invalid details" }, { status: 400 });
+
+    const { count } = await db.restaurant.updateMany({ where: { id, businessType: "HOTEL" }, data: { advancedBilling: body.advancedBilling } });
+    if (!count) return NextResponse.json({ success: false, error: "Hotel not found" }, { status: 404 });
+    await db.auditLog.create({
+      data: { userId: auth.admin.id, restaurantId: id, action: body.advancedBilling ? "ADMIN_ADVANCED_BILLING_ON" : "ADMIN_ADVANCED_BILLING_OFF", entity: "Restaurant", entityId: id },
+    });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Admin hotel advanced billing error:", error);
     return NextResponse.json({ success: false, error: "Something went wrong" }, { status: 500 });
   }
 }

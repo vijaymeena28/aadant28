@@ -20,7 +20,7 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
     select: { name: true, memberNo: true, phone: true, photo: true, bloodGroup: true, portalToken: true, joinedAt: true, leftAt: true, memberships: { where: { status: "ACTIVE" }, select: MEMBERSHIP_LITE } },
   });
   if (!m) notFound();
-  const gym = await db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { name: true, phone: true } });
+  const gym = await db.restaurant.findUnique({ where: { id: ctx.restaurantId }, select: { name: true, logo: true, phone: true } });
   const h = await headers();
   const host = h.get("x-forwarded-host") || h.get("host") || "www.aadant28.in";
   const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
@@ -41,7 +41,13 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
           <p className="text-xl font-black">#{m.memberNo}</p>
         </div>
         <div className="flex-1 p-3 flex flex-col">
-          <p className="text-[11px] font-bold text-[#1E6FD9] uppercase tracking-wide truncate">{gym?.name}</p>
+          <div className="flex items-center gap-1.5 min-w-0">
+            {gym?.logo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={gym.logo} alt="" className="w-6 h-6 rounded object-contain shrink-0" />
+            )}
+            <p className="text-[11px] font-bold text-[#1E6FD9] uppercase tracking-wide truncate">{gym?.name}</p>
+          </div>
           <p className="text-lg font-extrabold leading-tight mt-1 truncate">{m.name}</p>
           <p className="text-xs text-gray-500">{m.phone}{m.bloodGroup ? ` · ${m.bloodGroup}` : ""}</p>
           <p className="text-xs text-gray-500">Since {fmtDate(dateKey(m.joinedAt))}</p>

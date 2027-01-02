@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, requireAuth } from "@/lib/api";
+import { canAccess } from "@/lib/permissions";
 import { money } from "@/lib/hotel";
 
 // Cash drawer — har property mein ek waqt ek shift. Shift ke dauran aaye saare payment (cash / UPI / card / online) apne aap.
@@ -24,7 +25,7 @@ async function names(ids: (string | null)[]) {
 
 export async function GET() {
   try {
-    const auth = await requireAuth("frontdesk");
+    const auth = await requireAuth("cash");
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
@@ -51,6 +52,8 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       data: {
+        // Accounts desk — sirf dekhna (shift shuru / band front desk karta hai)
+        readOnly: !canAccess(ctx.role, "frontdesk"),
         current,
         history: history.map((h) => {
           const expected = Number(h.expectedCash ?? 0);

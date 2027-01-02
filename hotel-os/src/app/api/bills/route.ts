@@ -7,6 +7,7 @@ import { jsonError, requireAuth } from "@/lib/api";
 import { readRange } from "@/lib/hotel/date-range";
 import { computeBill, dateKey, finalBill, money } from "@/lib/hotel";
 import { TAX_SELECT, readTax } from "@/lib/hotel/tax";
+import { canAccess } from "@/lib/permissions";
 import { appOrigin, newToken } from "@/lib/hotel/requests";
 
 // Bills page — view: final (check-out ho gaye) / running (ruke hue, abhi tak ka) / due (check-out ho gaya, paisa baaki)
@@ -16,7 +17,7 @@ const istKey = (d: Date) => new Date(d.getTime() + IST).toISOString().slice(0, 1
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireAuth("frontdesk");
+    const auth = await requireAuth("bills");
     if (auth.error) return auth.error;
     const { ctx } = auth;
 
@@ -58,7 +59,7 @@ export async function GET(request: Request) {
           guest: { select: { name: true, phone: true } },
           room: { select: { number: true } },
           roomType: { select: { name: true } },
-          charges: { select: { amount: true } },
+          charges: { select: { amount: true, gstPercent: true } },
           payments: { select: { amount: true } },
         },
       }),
@@ -134,6 +135,8 @@ export async function GET(request: Request) {
         bills,
         groups: groups.map((g) => ({ ...g, rooms: bills.filter((b) => b.groupId === g.id).length })),
         totals: { count: bills.length, total: sum("total"), paid: sum("paid"), due: sum("due") },
+        // Accounts desk: bill dekh / print / bhej sakti hai, booking nahi khol sakti
+        readOnly: !canAccess(ctx.role, "frontdesk"),
       },
     });
   } catch (error) {
@@ -147,7 +150,7 @@ const linkSchema = z.object({ id: z.string().uuid() });
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireAuth("frontdesk");
+    const auth = await requireAuth("bills");
     if (auth.error) return auth.error;
     const { ctx } = auth;
     const parsed = linkSchema.safeParse(await request.json().catch(() => null));

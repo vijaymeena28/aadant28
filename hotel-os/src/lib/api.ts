@@ -5,6 +5,7 @@ import { getSession, sessionIsCurrent } from "@/lib/auth";
 import { canAccess, type Section } from "@/lib/permissions";
 import { userHasAccess } from "@/lib/subscription";
 import { resolveOutlet } from "@/lib/outlets";
+import { isDesk } from "@/lib/hotel/access";
 
 export function jsonError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -52,7 +53,12 @@ export async function getMembership(userId: string, restaurantId: string) {
   });
   if (membershipCache.size > 5000) membershipCache.clear();
   // Doosre product (restaurant / hotel) ka business is project mein nahi khulta
-  const own = value && value.restaurant.businessType === PRODUCT ? value : null;
+  let own: Membership | null = value && value.restaurant.businessType === PRODUCT ? value : null;
+  // "Other staff" ko desk di ho (Restaurant / Accounts) toh wahi uska role — sidebar aur har API isi se chalti hai
+  if (own && own.role === "KITCHEN") {
+    const p = await db.hotelStaffPermission.findUnique({ where: { restaurantId_userId: { restaurantId, userId } }, select: { desk: true } });
+    if (isDesk(p?.desk)) own = { ...own, role: p.desk };
+  }
   membershipCache.set(key, { at: Date.now(), value: own });
   return own;
 }

@@ -2,7 +2,8 @@
 // Is file mein server-only import mat daalna.
 import { HOTEL_ACCESS, hotelHomeFor, type HotelSection } from "@/lib/hotel/access";
 
-export type Role = "OWNER" | "MANAGER" | "CASHIER" | "KITCHEN" | "WAITER";
+// RESTAURANT / ACCOUNTS = "Other staff" ko di gayi desk (lib/hotel/access.ts) — database mein role KITCHEN
+export type Role = "OWNER" | "MANAGER" | "CASHIER" | "KITCHEN" | "WAITER" | "RESTAURANT" | "ACCOUNTS";
 
 export const ROLES: Role[] = ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"];
 
@@ -17,7 +18,7 @@ const ACCESS: Record<Section, Role[]> = {
   subscription: ["OWNER"],
   // Poora data download (guest details waghera) — sirf owner
   export: ["OWNER"],
-  hr: ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER"],
+  hr: ["OWNER", "MANAGER", "CASHIER", "KITCHEN", "WAITER", "RESTAURANT", "ACCOUNTS"],
   ...HOTEL_ACCESS,
 };
 

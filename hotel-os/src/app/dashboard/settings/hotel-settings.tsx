@@ -1,5 +1,7 @@
 "use client";
 
+import { Amenities } from "./amenities";
+
 // Settings page pe hotel ka hissa (GST, service charge, check-in/out samay).
 // Save Settings page ka common button karta hai; yahan sirf fields.
 
@@ -17,6 +19,10 @@ export interface HotelSettingsValue {
   weekendDays: number[];
   // "off" ya "0".."23"
   reportHour: string;
+  // Advanced billing — AADANT28 admin chalu karta hai (yahan sirf dikhta hai); limit aur plan ka GST owner bhare
+  advancedBilling: boolean;
+  roomTariffCap: string;
+  planGstPercent: string;
 }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -104,10 +110,36 @@ function TaxCharges({ value, onChange, isOwner }: { value: HotelSettingsValue; o
   );
 }
 
+// Advanced billing — tariff + meal plan alag, amenities. Sirf un hotels ko dikhta hai jinke liye chalu hai
+function AdvancedBilling({ value, onChange, isOwner }: { value: HotelSettingsValue; onChange: (patch: Partial<HotelSettingsValue>) => void; isOwner: boolean }) {
+  return (
+    <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
+      <div>
+        <h2 className="font-semibold text-gray-900">Advanced billing</h2>
+        <p className="text-xs text-gray-500 mt-0.5">Room tariff and meal plan as separate lines, amenities on the room bill, SAC summary and B2B bills.</p>
+      </div>
+      <fieldset disabled={!isOwner} className="grid grid-cols-1 sm:grid-cols-2 gap-4 disabled:opacity-70">
+        <div>
+          <label htmlFor="hotel-cap" className="block text-sm font-medium text-gray-700 mb-1">Room tariff limit per night (₹, with GST)</label>
+          <input id="hotel-cap" type="number" min={0} step="0.01" value={value.roomTariffCap} onChange={(e) => onChange({ roomTariffCap: e.target.value })} className={field} placeholder="No limit" />
+          <p className="text-xs text-gray-500 mt-1">When a booking has a gross tariff, the room part stays within this and the rest is billed as meal plan. Ask your CA what limit is right for you.</p>
+        </div>
+        <div>
+          <label htmlFor="hotel-plan-gst" className="block text-sm font-medium text-gray-700 mb-1">GST on the meal plan part (%)</label>
+          <input id="hotel-plan-gst" type="number" min={0} max={28} step="0.01" value={value.planGstPercent} onChange={(e) => onChange({ planGstPercent: e.target.value })} className={`${field} max-w-[8rem]`} />
+          <p className="text-xs text-gray-500 mt-1">Shown as CGST + SGST under the Plan line (SAC 996331).</p>
+        </div>
+      </fieldset>
+      <Amenities canEdit />
+    </div>
+  );
+}
+
 export function HotelSettings({ value, onChange, isOwner }: { value: HotelSettingsValue; onChange: (patch: Partial<HotelSettingsValue>) => void; isOwner: boolean }) {
   return (
     <>
     <TaxCharges value={value} onChange={onChange} isOwner={isOwner} />
+    {value.advancedBilling && <AdvancedBilling value={value} onChange={onChange} isOwner={isOwner} />}
     <div className="bg-white rounded-xl border p-6 space-y-4 mb-6">
       <h2 className="font-semibold text-gray-900">Rooms & timings</h2>
       <div>

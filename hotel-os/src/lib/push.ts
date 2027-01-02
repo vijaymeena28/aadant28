@@ -1,6 +1,8 @@
 import webpush from "web-push";
 import { db } from "@/lib/db";
 import { rolesFor, type Section } from "@/lib/permissions";
+import type { UserRole } from "@prisma/client";
+import { isDesk } from "@/lib/hotel/access";
 
 // Web Push — browser band ho tab bhi staff ke phone pe notification
 // Keys .env mein: VAPID_SUBJECT, VAPID_PRIVATE_KEY, NEXT_PUBLIC_VAPID_PUBLIC_KEY
@@ -29,11 +31,17 @@ export interface PushPayload {
 export async function notifyHotel(restaurantId: string, payload: PushPayload, section: Section, outletId?: string) {
   if (!setup()) return;
 
+  // Desk (Restaurant / Accounts) database mein role KITCHEN + hotel_staff_permissions.desk hai
+  const roles = rolesFor(section);
+  const desks = roles.filter(isDesk);
+  const deskUsers = desks.length
+    ? (await db.hotelStaffPermission.findMany({ where: { restaurantId, desk: { in: desks } }, select: { userId: true } })).map((p) => p.userId)
+    : [];
   const members = await db.restaurantUser.findMany({
     where: {
       restaurantId,
       isActive: true,
-      role: { in: rolesFor(section) },
+      AND: [{ OR: [{ role: { in: roles.filter((r) => !isDesk(r)) as UserRole[] } }, ...(deskUsers.length ? [{ role: "KITCHEN" as UserRole, userId: { in: deskUsers } }] : [])] }],
       user: { isActive: true },
       ...(outletId ? { OR: [{ outletId: null }, { outletId }] } : {}),
     },

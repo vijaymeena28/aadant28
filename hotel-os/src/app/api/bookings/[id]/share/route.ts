@@ -18,11 +18,12 @@ const rs = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigit
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireAuth("frontdesk");
+    const kind = new URL(request.url).searchParams.get("kind") as Kind;
+    // Bill bhejna Accounts desk bhi kar sakti hai; baaki message sirf front desk
+    const auth = await requireAuth(kind === "bill" ? "bills" : "frontdesk");
     if (auth.error) return auth.error;
     const { ctx } = auth;
     const { id } = await params;
-    const kind = new URL(request.url).searchParams.get("kind") as Kind;
     if (!KINDS.includes(kind)) return jsonError("Unknown message", 400);
 
     const b = await db.booking.findFirst({
@@ -31,7 +32,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         guest: { select: { name: true, phone: true } },
         room: { select: { number: true, qrToken: true } },
         roomType: { select: { name: true } },
-        charges: { select: { amount: true } },
+        charges: { select: { amount: true, gstPercent: true } },
         payments: { select: { amount: true } },
         outlet: { select: { address: true, city: true, phone: true } },
       },

@@ -36,14 +36,14 @@ const METHODS: [string, string][] = [["CASH", "Cash"], ["UPI", "UPI"], ["CARD", 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export default function CashDrawerPage() {
-  const [data, setData] = useState<{ current: Current | null; history: Past[] } | null>(() => peekApi("/hotel/api/cash-shift"));
+  const [data, setData] = useState<{ current: Current | null; history: Past[]; readOnly?: boolean } | null>(() => peekApi("/hotel/api/cash-shift"));
   const [opening, setOpening] = useState("");
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const r = await api<{ current: Current | null; history: Past[] }>("/hotel/api/cash-shift");
+    const r = await api<{ current: Current | null; history: Past[]; readOnly?: boolean }>("/hotel/api/cash-shift");
     if (r.ok) setData(r.data);
   };
   usePolling(load, 30000);
@@ -82,7 +82,9 @@ export default function CashDrawerPage() {
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Cash drawer</h1>
       <p className="text-gray-500 mb-5">Start a shift with the cash in the drawer. Every payment taken during the shift is added by itself. Count the cash when you close.</p>
 
-      {!c ? (
+      {!c && data.readOnly ? (
+        <p className="bg-white rounded-xl border border-gray-200 p-5 max-w-md text-sm text-gray-600">No shift is open right now. The front desk starts and closes the shift.</p>
+      ) : !c ? (
         <form onSubmit={open} className="bg-white rounded-xl border border-gray-200 p-5 max-w-md">
           <h2 className="font-semibold text-gray-900 mb-1 flex items-center gap-2"><Wallet className="w-4 h-4 text-[#1E6FD9]" aria-hidden="true" /> Start shift</h2>
           <label className="block text-sm font-medium text-gray-700 mt-3">
@@ -108,7 +110,7 @@ export default function CashDrawerPage() {
             <p className="text-xs text-gray-500 mt-1">Refunds given in cash are already taken out.</p>
           </section>
 
-          <form onSubmit={close} className="bg-white rounded-xl border border-gray-200 p-5">
+          {!data.readOnly && <form onSubmit={close} className="bg-white rounded-xl border border-gray-200 p-5">
             <h2 className="font-semibold text-gray-900">Close shift</h2>
             <label className="block text-sm font-medium text-gray-700 mt-3">
               Cash you counted (₹)
@@ -124,7 +126,7 @@ export default function CashDrawerPage() {
               <input className={`${input} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="e.g. ₹500 given to owner" />
             </label>
             <button disabled={busy} className={`${btnPrimary} mt-3`}>{busy ? "Closing…" : "Close shift"}</button>
-          </form>
+          </form>}
         </div>
       )}
 

@@ -42,6 +42,7 @@ interface RoomData {
     taxPercent: number;
     taxAmount: number;
     roomTotal: number;
+    planTotal?: number;
     extras: { description: string; amount: number; date: string }[];
     extraCharges: number;
     extrasService?: number;
@@ -388,6 +389,7 @@ function BillPanel({ bill }: { bill: NonNullable<RoomData["bill"]> }) {
       {(bill.roomService ?? 0) > 0 && row(`Service charge ${bill.servicePercent}%`, bill.roomService ?? 0)}
       {bill.taxAmount > 0 && row(`GST ${bill.taxPercent}%`, bill.taxAmount, true)}
       <div className="flex justify-between py-1 font-semibold border-t mt-1"><span>Room total</span><span>{inr(bill.roomTotal)}</span></div>
+      {(bill.planTotal ?? 0) > 0 && <div className="flex justify-between py-1 font-semibold"><span>Meal plan (with GST)</span><span>{inr(bill.planTotal ?? 0)}</span></div>}
 
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mt-4">Room service &amp; extras</p>
       {bill.extras.length === 0 ? (

@@ -36,7 +36,7 @@ export async function buildHotelExport(restaurantId: string, outletId: string, f
         guest: { select: { name: true, phone: true } },
         room: { select: { number: true } },
         roomType: { select: { name: true } },
-        charges: { select: { amount: true } },
+        charges: { select: { amount: true, gstPercent: true } },
         payments: { select: { amount: true } },
       },
     }),

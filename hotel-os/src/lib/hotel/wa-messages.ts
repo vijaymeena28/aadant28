@@ -88,7 +88,7 @@ export async function sendBookingWhatsApp(bookingId: string, kind: Exclude<WaKin
       guest: { select: { name: true, phone: true } },
       room: { select: { number: true } },
       roomType: { select: { name: true } },
-      charges: { select: { amount: true } },
+      charges: { select: { amount: true, gstPercent: true } },
       payments: { select: { amount: true } },
       outlet: { select: { address: true, city: true, phone: true } },
     },

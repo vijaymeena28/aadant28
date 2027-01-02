@@ -222,6 +222,20 @@ export async function PATCH(request: Request) {
     }
     const ownerBool = (v: unknown) => (isOwner && typeof v === "boolean" ? v : undefined);
 
+    // Advanced billing (admin ne chalu kiya ho tabhi) — room tariff ki limit (GST ke saath) aur meal plan ka GST %
+    const planGstPercent = pct(body.planGstPercent, 28);
+    let roomTariffCap: number | null | undefined;
+    if (isOwner && body.roomTariffCap !== undefined) {
+      const x = body.roomTariffCap === null || body.roomTariffCap === "" ? null : Number(body.roomTariffCap);
+      if (x !== null && (!Number.isFinite(x) || x < 0 || x > 500000)) {
+        return NextResponse.json({ success: false, error: "Room tariff limit must be a number" }, { status: 400 });
+      }
+      roomTariffCap = x === null || x === 0 ? null : Math.round(x * 100) / 100;
+    }
+    if (typeof planGstPercent === "number" && Number.isNaN(planGstPercent)) {
+      return NextResponse.json({ success: false, error: "GST on the meal plan must be 0 to 28%" }, { status: 400 });
+    }
+
     const updated = await db.restaurant.update({
       where: { id: ctx.restaurantId },
       data: {
@@ -241,6 +255,8 @@ export async function PATCH(request: Request) {
         extrasGstIncluded: ownerBool(body.extrasGstIncluded),
         serviceChargePercent,
         serviceOnExtras: ownerBool(body.serviceOnExtras),
+        roomTariffCap,
+        planGstPercent,
         // Roz ka report kitne baje (IST 0–23); null = band
         reportHour:
           body.reportHour === undefined

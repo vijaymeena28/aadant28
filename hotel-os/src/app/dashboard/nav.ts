@@ -9,11 +9,11 @@ export const HOTEL_NAV: NavGroup[] = [
       { name: "Room board", href: "/dashboard", icon: LayoutGrid, section: "frontdesk", tone: "bg-blue-50 text-blue-600" },
       { name: "Bookings", href: "/dashboard/bookings", icon: CalendarDays, section: "frontdesk", tone: "bg-emerald-50 text-emerald-600" },
       { name: "Hourly stays", href: "/dashboard/hourly", icon: Clock, section: "frontdesk", tone: "bg-sky-50 text-sky-700" },
-      { name: "Bills", href: "/dashboard/bills", icon: Receipt, section: "frontdesk", tone: "bg-cyan-50 text-cyan-700" },
-      { name: "Room service", href: "/dashboard/room-service", icon: ConciergeBell, section: "housekeeping", tone: "bg-orange-50 text-orange-600" },
+      { name: "Bills", href: "/dashboard/bills", icon: Receipt, section: "bills", tone: "bg-cyan-50 text-cyan-700" },
+      { name: "Room service", href: "/dashboard/room-service", icon: ConciergeBell, section: "roomservice", tone: "bg-orange-50 text-orange-600" },
       { name: "Group bookings", href: "/dashboard/groups", icon: Users, section: "frontdesk", tone: "bg-teal-50 text-teal-600" },
       { name: "Approvals", href: "/dashboard/approvals", icon: BadgePercent, section: "frontdesk", tone: "bg-rose-50 text-rose-600" },
-      { name: "Cash drawer", href: "/dashboard/cash", icon: Wallet, section: "frontdesk", tone: "bg-lime-50 text-lime-700" },
+      { name: "Cash drawer", href: "/dashboard/cash", icon: Wallet, section: "cash", tone: "bg-lime-50 text-lime-700" },
       { name: "Housekeeping", href: "/dashboard/housekeeping", icon: Sparkle, section: "housekeeping", tone: "bg-amber-50 text-amber-600" },
     ],
   },
@@ -29,7 +29,7 @@ export const HOTEL_NAV: NavGroup[] = [
     title: "Reports",
     items: [
       { name: "All properties", href: "/dashboard/overview", icon: Building2, section: "reports", tone: "bg-blue-50 text-blue-700" },
-      { name: "Reports", href: "/dashboard/reports", icon: BarChart3, section: "reports", tone: "bg-fuchsia-50 text-fuchsia-600" },
+      { name: "Reports", href: "/dashboard/reports", icon: BarChart3, section: "finance", tone: "bg-fuchsia-50 text-fuchsia-600" },
       { name: "Guest register", href: "/dashboard/register", icon: ClipboardList, section: "reports", tone: "bg-sky-50 text-sky-600" },
       { name: "Feedback", href: "/dashboard/feedback", icon: MessageSquareHeart, section: "reports", tone: "bg-amber-50 text-amber-600" },
     ],
@@ -64,4 +64,4 @@ export const HOTEL_NAV: NavGroup[] = [
 ];
 
 // Sidebar ke neeche role badge — hotel wale naam
-export const HOTEL_ROLE_BADGE: Record<string, string> = { CASHIER: "FRONT DESK", WAITER: "HOUSEKEEPING", KITCHEN: "STAFF" };
+export const HOTEL_ROLE_BADGE: Record<string, string> = { CASHIER: "FRONT DESK", WAITER: "HOUSEKEEPING", KITCHEN: "STAFF", RESTAURANT: "RESTAURANT", ACCOUNTS: "ACCOUNTS" };

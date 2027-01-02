@@ -9,6 +9,7 @@ import { IdPhotoPicker } from "./id-photo-picker";
 import { sendWhatsApp } from "@/lib/hotel/wa-share";
 import { ID_TYPES, PAY_METHODS, SOURCES, addDaysKey, api, btnPrimary, btnSoft, inr, input, nightsKey } from "@/lib/hotel/ui";
 import { MEAL_LABEL, planRate, plansOf, type MealPlan } from "@/lib/hotel/meal-plans";
+import { splitTariff, type TaxSettings } from "@/lib/hotel/tax";
 
 interface RoomType {
   id: string;
@@ -73,9 +74,18 @@ export function BookingForm({
   const [foreign, setForeign] = useState<ForeignInfo | null>(null);
   const [advance, setAdvance] = useState({ amount: "", method: "CASH" });
   const [saving, setSaving] = useState(false);
+  // Advanced billing — gross tariff (GST ke saath) room + meal plan mein bante; B2B bill ke liye company
+  const [tax, setTax] = useState<TaxSettings | null>(null);
+  const [gross, setGross] = useState("");
+  const [roomPart, setRoomPart] = useState("");
+  const [billTo, setBillTo] = useState({ name: "", gstin: "", address: "" });
 
   useEffect(() => {
-    api<{ roomTypes: RoomType[] }>("/hotel/api/rooms").then((r) => r.ok && setRoomTypes(r.data.roomTypes));
+    api<{ roomTypes: RoomType[]; tax?: TaxSettings }>("/hotel/api/rooms").then((r) => {
+      if (!r.ok) return;
+      setRoomTypes(r.data.roomTypes);
+      setTax(r.data.tax ?? null);
+    });
   }, []);
 
   // Walk-in = aaj se
@@ -155,8 +165,15 @@ export function BookingForm({
   // Room type badla aur woh plan wahan nahi — EP
   const plans = type ? plansOf(type) : (["EP"] as MealPlan[]);
   const plan: MealPlan = plans.includes(mealPlan) ? mealPlan : "EP";
-  const mealTotal = (type ? planRate(type, plan) ?? 0 : 0) * ((Number(adults) || 0) + (Number(children) || 0)) * nights;
-  const estimate = roomTotal + bedsPerNight * nights + mealTotal;
+  const advanced = !!tax?.advanced;
+  const grossNum = advanced ? Number(gross) || 0 : 0;
+  const cap = tax?.roomTariffCap ?? null;
+  // Room wala hissa — khaali ho toh limit tak (limit na ho toh poora)
+  const roomPartNum = grossNum ? Math.min(roomPart === "" ? grossNum : Number(roomPart) || 0, cap ?? grossNum, grossNum) : 0;
+  const split = tax && grossNum ? splitTariff(grossNum, roomPartNum, tax) : null;
+  // Gross tariff diya ho toh meal plan ka paisa usi mein hai
+  const mealTotal = split ? 0 : (type ? planRate(type, plan) ?? 0 : 0) * ((Number(adults) || 0) + (Number(children) || 0)) * nights;
+  const estimate = split ? (split.ratePerNight + split.planPerNight + bedsPerNight) * nights : roomTotal + bedsPerNight * nights + mealTotal;
   const perNight = nights ? estimate / nights : 0;
   const special = q?.nights.filter((x) => x.kind !== "base") ?? [];
 
@@ -180,7 +197,9 @@ export function BookingForm({
       children,
       extraBeds,
       mealPlan: plan,
-      ratePerNight: rate === "" ? undefined : rate,
+      ratePerNight: split || rate === "" ? undefined : rate,
+      ...(split ? { grossTariff: grossNum, roomPart: roomPartNum } : {}),
+      ...(advanced ? { billToName: billTo.name, billToGstin: billTo.gstin, billToAddress: billTo.address } : {}),
       source: walkIn ? "WALK_IN" : source,
       notes,
       walkIn,
@@ -320,9 +339,52 @@ export function BookingForm({
             </label>
             <label className="text-sm font-medium text-gray-700">
               Rate / night (₹)
-              <input type="number" min={0} className={`${input} mt-1`} value={rate} onChange={(e) => setRate(e.target.value)} placeholder={q ? `${Math.round(q.avg)} (calendar)` : type ? String(type.baseRate) : ""} />
+              <input type="number" min={0} className={`${input} mt-1`} value={split ? String(split.ratePerNight) : rate} disabled={!!split} onChange={(e) => setRate(e.target.value)} placeholder={q ? `${Math.round(q.avg)} (calendar)` : type ? String(type.baseRate) : ""} />
             </label>
           </div>
+          {/* Advanced billing — gross tariff (GST ke saath) ko room tariff + meal plan mein baanto */}
+          {advanced && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-sm font-medium text-gray-700">
+                  Gross tariff / night (₹, with GST)
+                  <input type="number" min={0} step="0.01" className={`${input} mt-1`} value={gross} onChange={(e) => setGross(e.target.value)} placeholder="e.g. 10500" />
+                </label>
+                <label className="text-sm font-medium text-gray-700">
+                  Room part (₹, with GST)
+                  <input type="number" min={0} step="0.01" max={cap ?? undefined} className={`${input} mt-1`} value={roomPart} onChange={(e) => setRoomPart(e.target.value)} disabled={!grossNum}
+                    placeholder={grossNum ? String(Math.min(grossNum, cap ?? grossNum)) : cap ? `up to ${cap}` : ""} />
+                </label>
+              </div>
+              {split ? (
+                <p className="text-xs text-gray-700">
+                  Room tariff {inr(split.ratePerNight)} + GST = <b>{inr(split.roomGross)}</b>
+                  {split.planPerNight > 0 && <> · Meal plan {inr(split.planPerNight)} + GST {split.planTaxPercent}% = <b>{inr(split.planGross)}</b></>}
+                  {" "}a night. Both show as separate lines on the bill.
+                </p>
+              ) : (
+                <p className="text-xs text-gray-500">
+                  Leave empty to use the normal rate. {cap ? `The room part stays within ${inr(cap)}; the rest goes to the meal plan.` : "Set the room tariff limit in Settings to split automatically."}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-sm font-medium text-gray-700">
+                  Company / trade name (B2B bill)
+                  <input className={`${input} mt-1`} value={billTo.name} onChange={(e) => setBillTo({ ...billTo, name: e.target.value })} maxLength={120} placeholder="Optional" />
+                </label>
+                <label className="text-sm font-medium text-gray-700">
+                  Company GSTIN
+                  <input className={`${input} mt-1 uppercase`} value={billTo.gstin} onChange={(e) => setBillTo({ ...billTo, gstin: e.target.value.toUpperCase() })} maxLength={15} placeholder="Optional" />
+                </label>
+              </div>
+              {(billTo.name || billTo.gstin) && (
+                <label className="block text-sm font-medium text-gray-700">
+                  Company address
+                  <input className={`${input} mt-1`} value={billTo.address} onChange={(e) => setBillTo({ ...billTo, address: e.target.value })} maxLength={300} placeholder="Optional" />
+                </label>
+              )}
+            </div>
+          )}
           {/* Meal plan — room type pe jo plan milte hain wahi */}
           {plans.length > 1 && (
             <div>
@@ -331,14 +393,15 @@ export function BookingForm({
                 {plans.map((p) => (
                   <button type="button" key={p} onClick={() => setMealPlan(p)} aria-pressed={plan === p}
                     className={`h-10 px-3 rounded-lg border text-sm font-medium ${plan === p ? "bg-[#1E6FD9] border-[#1E6FD9] text-white" : "bg-white hover:bg-gray-50"}`}>
-                    {MEAL_LABEL[p]}{p !== "EP" && type ? ` +${inr(planRate(type, p) ?? 0)}` : ""}
+                    {MEAL_LABEL[p]}{p !== "EP" && type && !split ? ` +${inr(planRate(type, p) ?? 0)}` : ""}
                   </button>
                 ))}
               </div>
-              {plan !== "EP" && <p className="text-xs text-gray-500 mt-1">Per guest per night · {inr(mealTotal)} for this stay</p>}
+              {plan !== "EP" && !split && <p className="text-xs text-gray-500 mt-1">Per guest per night · {inr(mealTotal)} for this stay</p>}
+              {plan !== "EP" && split && <p className="text-xs text-gray-500 mt-1">Included in the gross tariff above</p>}
             </div>
           )}
-          {rate === "" && special.length > 0 && (
+          {rate === "" && !split && special.length > 0 && (
             <p className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-2">
               Calendar rates: {special.map((x) => `${x.date.slice(8)}/${x.date.slice(5, 7)} ${x.kind === "weekend" ? "weekend" : x.kind === "dynamic" ? `smart ${x.label ?? ""}` : x.label || "special"} ${inr(x.rate)}`).join(" · ")}
             </p>
@@ -418,7 +481,11 @@ export function BookingForm({
 
         <div className="sticky bottom-0 bg-white border-t px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-gray-600">
-            {nights > 0 && perNight > 0 ? (
+            {nights > 0 && split ? (
+              <>
+                {nights} night{nights === 1 ? "" : "s"} × {inr(grossNum)} = <b className="text-gray-900">{inr(grossNum * nights)}</b> <span className="text-xs">with GST{bedsPerNight > 0 ? " + extra beds" : ""}</span>
+              </>
+            ) : nights > 0 && perNight > 0 ? (
               <>
                 {nights} night{nights === 1 ? "" : "s"} · avg {inr(perNight)} = <b className="text-gray-900">{inr(estimate)}</b> <span className="text-xs">+ GST if on</span>
               </>

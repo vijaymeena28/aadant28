@@ -14,7 +14,7 @@ async function loadGroup(id: string, outletId: string) {
   const [bookings, hotel] = await Promise.all([
     db.booking.findMany({
       where: { groupId: g.id },
-      include: { room: { select: { number: true } }, roomType: { select: { name: true } }, charges: { select: { amount: true } }, payments: { select: { amount: true } } },
+      include: { room: { select: { number: true } }, roomType: { select: { name: true } }, charges: { select: { amount: true, gstPercent: true } }, payments: { select: { amount: true } } },
     }),
     db.restaurant.findUnique({ where: { id: g.restaurantId }, select: TAX_SELECT }),
   ]);

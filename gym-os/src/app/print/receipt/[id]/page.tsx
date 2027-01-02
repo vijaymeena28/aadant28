@@ -20,7 +20,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   if (!p) notFound();
 
   const [gym, member, ms, product] = await Promise.all([
-    db.restaurant.findUnique({ where: { id: p.restaurantId }, select: { name: true, address: true, city: true, phone: true, gstNumber: true } }),
+    db.restaurant.findUnique({ where: { id: p.restaurantId }, select: { name: true, logo: true, address: true, city: true, phone: true, gstNumber: true } }),
     p.memberId ? db.gymMember.findUnique({ where: { id: p.memberId }, select: { name: true, memberNo: true, phone: true } }) : null,
     p.membershipId ? db.gymMembership.findUnique({ where: { id: p.membershipId } }) : null,
     p.productId ? db.gymProduct.findUnique({ where: { id: p.productId }, select: { name: true } }) : null,
@@ -32,6 +32,10 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
     <div className="min-h-screen bg-gray-100 print:bg-white py-6 print:py-0">
       <div className="max-w-sm mx-auto bg-white p-6 shadow print:shadow-none text-sm text-gray-900">
         <div className="text-center border-b pb-3 mb-3">
+          {gym?.logo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={gym.logo} alt="" className="h-16 max-w-[160px] object-contain mx-auto mb-2" />
+          )}
           <p className="text-lg font-extrabold">{gym?.name}</p>
           {(gym?.address || gym?.city) && <p className="text-xs text-gray-500">{[gym?.address, gym?.city].filter(Boolean).join(", ")}</p>}
           {gym?.phone && <p className="text-xs text-gray-500">📞 {gym.phone}</p>}

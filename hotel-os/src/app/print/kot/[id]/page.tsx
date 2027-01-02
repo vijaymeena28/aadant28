@@ -17,7 +17,7 @@ export default async function RoomKotPage({
   const width = w === "58" ? "58mm" : "80mm";
 
   // API jaisi poori jaanch: login abhi bhi sahi (password badla toh purana band), staff active, role, plan
-  const auth = await requireAuth("housekeeping");
+  const auth = await requireAuth("roomservice");
   if (auth.error) {
     if (auth.error.status === 401) redirect("/login");
     return <p className="p-6 text-center text-red-600">You do not have permission to print this.</p>;
